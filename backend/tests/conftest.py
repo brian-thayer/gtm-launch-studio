@@ -92,7 +92,7 @@ CATALOG_MIN = Path(__file__).parent / "fixtures" / "catalog_min"
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     """Test settings: ``env=test``, no .env file, all storage under tmp_path, and ``catalog_min`` as the
-    catalog, so a test never reads the real ``gtm_catalog/``."""
+    catalog, so a test doesn't read the real ``gtm_catalog/`` unless it says so (``test_real_catalog.py``)."""
     return Settings(
         env="test",
         db_url=f"sqlite:///{(tmp_path / 'gtm_studio.db').as_posix()}",

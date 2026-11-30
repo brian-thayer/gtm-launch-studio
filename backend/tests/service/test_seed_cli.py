@@ -5,27 +5,33 @@ import yaml
 from sqlalchemy import Engine
 from typer.testing import CliRunner
 
+from gtm_studio.auth.dev_users import load_dev_users
 from gtm_studio.cli import app
+from gtm_studio.domain.identity import SYSTEM_ROLES
 from gtm_studio.settings import REPO_ROOT, Settings
 
 runner = CliRunner()
+
+DEV_USERS = REPO_ROOT / "config" / "dev_users.yaml"
+USER_COUNT = len(load_dev_users(DEV_USERS))  # follows the file: a new catalog role adds a dev user
+APPROVER_ROLES = {role for seed in load_dev_users(DEV_USERS) for role in seed.roles} - SYSTEM_ROLES
 
 
 @pytest.fixture(autouse=True)
 def _point_the_cli_at_the_test_database(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GTM_ENV", "test")
     monkeypatch.setenv("GTM_DB_URL", settings.db_url)
-    monkeypatch.setenv("GTM_CATALOG_DIR", str(settings.catalog_dir))  # never the real gtm_catalog/
+    monkeypatch.setenv("GTM_CATALOG_DIR", str(settings.catalog_dir))  # by default never the real gtm_catalog/
 
 
 def test_seed_dev_users_is_idempotent(migrated_engine: Engine) -> None:
     first = runner.invoke(app, ["seed", "dev-users"])
     assert first.exit_code == 0, first.output
-    assert "7 created" in first.output
+    assert f"{USER_COUNT} created" in first.output
 
     second = runner.invoke(app, ["seed", "dev-users"])
     assert second.exit_code == 0, second.output
-    assert "dev users: 0 created, 0 updated, 7 unchanged; roles: 0 created" in second.output
+    assert f"dev users: 0 created, 0 updated, {USER_COUNT} unchanged; roles: 0 created" in second.output
 
 
 def test_seed_dev_users_takes_a_path(migrated_engine: Engine, tmp_path: Path) -> None:
@@ -74,14 +80,15 @@ def test_seeding_warns_about_roles_the_catalog_does_not_declare(
     result = runner.invoke(app, ["seed", "dev-users"])
     assert result.exit_code == 0, result.output  # a warning, never a failure
     assert "warning: the catalog at" in result.output
-    assert "cs, launch_owner, pmm, product, support" in result.output
+    assert ", ".join(sorted(APPROVER_ROLES)) in result.output
     assert "admin" not in result.output.split("declare these seeded roles:")[1]  # system roles always fine
 
 
-def test_seeding_is_quiet_when_the_demo_catalog_declares_every_role(
+def test_seeding_is_quiet_when_the_real_catalog_declares_every_role(
     migrated_engine: Engine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("GTM_CATALOG_DIR", str(REPO_ROOT / "fixtures" / "demo" / "catalog"))
+    """Reads the real gtm_catalog/ (S11): the dev users and its roles stay in step."""
+    monkeypatch.setenv("GTM_CATALOG_DIR", str(REPO_ROOT / "gtm_catalog"))
     result = runner.invoke(app, ["seed", "dev-users"])
     assert result.exit_code == 0, result.output
     assert "warning" not in result.output

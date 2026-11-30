@@ -1,0 +1,119 @@
+# The company's lifecycle gates and approver roles (S11).
+# source: sources/GTM Launch Studio POC Lifecycle Gates.md, sections "Approval roles and decision rights" and
+#   "Planning targets and readiness gates", plus user answers on 2026-11-30 (see each block).
+#
+# That document is a POC recommendation and lists its governance decisions as still open. Every line below
+# the document does not state outright is labelled "Confirmed by the user, 2026-11-30": the user accepted
+# the inferred approvers for the POC. The governance owners still have to ratify them before production
+# (the document lists that as an open decision).
+#
+# How approvers work in this catalog: a gate lists the roles that may approve it, and a holder of any ONE of
+# them is enough. An asset type can name its own approver roles in spec.yaml (S13), and those replace the
+# gate's. The document also asks for co-approvers and for claim-triggered reviewers (Legal, Security,
+# Finance and others, only where an asset makes a relevant claim). The catalog can't express "all of these"
+# or "only when this claim is made", so by the user's decision (2026-11-30) only the accountable approver is
+# encoded here. The co-approver rules are a follow-up for the review state machine (S36); see S11's Notes.
+
+# source: "Approval roles and decision rights" table: its 12 functions. The user split "Support / Customer
+#   Success / Professional Services" into three roles on 2026-11-30, because each asset needs exactly one
+#   accountable owner among them. Keys are mine (snake_case); labels are the document's names.
+# Role keys `pmm`, `product`, `cs` and `support` are reused on purpose: they are the dev users' roles too.
+roles:
+  - { key: product, label: Product Manager / Solution owner }
+  - { key: engineering_lead, label: Engineering lead / Architecture }
+  - { key: pmm, label: Product Marketing (PMM) }
+  - { key: product_enablement, label: Product Enablement }
+  - { key: sales_enablement, label: Sales Enablement }
+  - { key: support, label: Support }
+  - { key: cs, label: Customer Success }
+  - { key: professional_services, label: Professional Services }
+  - { key: legal_privacy_compliance, label: Legal / Privacy / Compliance }
+  - { key: security, label: Security }
+  - { key: finance_pricing, label: Finance / Pricing / Commercial owner }
+  - { key: sales_leadership_revops, label: Sales leadership / RevOps }
+  - { key: channel_partner, label: Channel / Partner owner }
+  - { key: brand_comms, label: Brand / Corporate Communications }
+
+# Gates, in the document's order (G0 to G6). `order` starts at 1 so that no value is zero; the G-number is
+# in each label. No colours: the source defines none.
+#
+# Approver roles: the user chose the "broader reviewer set" on 2026-11-30.
+#   source for G0 to G3: the document's workflow table ("Product owner reviews the hypothesis", "Product
+#     Manager confirms solution direction", "Engineering lead verifies technical claims ... Product Manager
+#     confirms scope") and the "Product Manager / Solution owner" row (required for all Solution asset plans).
+#   G2, G4 and G5 also list reviewers the document names only as reviewers (PMM, Product Enablement, Support,
+#     CS) or does not name at all (G4, G5). With "any one is enough", a PMM alone could confirm solution
+#     direction, which the document gives to the Product Manager.
+gates:
+  # source: "Recommended lifecycle gates" G0, anchored on the Aha! status "Hypothesis Formed". No asset
+  #   generation at this gate.
+  - key: opportunity_hypothesis
+    label: "G0: Opportunity hypothesis"
+    short: "G0 Hypothesis"
+    order: 1
+    approver_roles: [product]
+
+  # source: G1, anchored on "Solution Concept Identified" (the initial generation trigger). The
+  #   Launch Tier is confirmed here; every core asset's first draft is generated at this gate (user answer,
+  #   2026-11-30: "core at G1").
+  - key: solution_asset_plan
+    label: "G1: Solution asset plan and first drafts"
+    short: "G1 Asset plan"
+    order: 2
+    approver_roles: [product]
+
+  # source: G2, anchored on "Solution Concept Validation".
+  # Confirmed by the user, 2026-11-30: the document names the Product Manager as the one who confirms
+  #   direction. PMM and Product Enablement are added as approvers (the "broader reviewer set"), and any one
+  #   of them is enough.
+  - key: validated_direction
+    label: "G2: Validated direction"
+    short: "G2 Validated"
+    order: 3
+    approver_roles: [product, pmm, product_enablement]
+
+  # source: G3, anchored on "Ready for Engineering".
+  - key: engineering_handoff
+    label: "G3: Engineering handoff"
+    short: "G3 Handoff"
+    order: 4
+    approver_roles: [engineering_lead, product]
+
+  # source: G4, anchored on "Alpha / Beta, when used". Triggered early-access modules are due here (user
+  #   answer, 2026-11-30: "early-access modules at G4").
+  # Confirmed by the user, 2026-11-30: the document says "human reviewers confirm audience, eligibility,
+  #   prerequisites, known issues ..." and names no roles. Product Manager, Support and CS are inferred and
+  #   accepted for the POC.
+  - key: early_access_readiness
+    label: "G4: Early access readiness"
+    short: "G4 Early access"
+    order: 5
+    approver_roles: [product, support, cs]
+
+  # source: G5, anchored on "Before GA / GA transition". "GA status alone does not auto-approve content."
+  # Confirmed by the user, 2026-11-30: the document says "required role approvals recorded" per asset and
+  #   names no gate approver. Product Manager, PMM and Product Enablement are inferred and accepted for the
+  #   POC.
+  - key: ga_content_readiness
+    label: "G5: GA content readiness"
+    short: "G5 GA content"
+    order: 6
+    approver_roles: [product, pmm, product_enablement]
+
+  # source: G6, anchored on "In Evaluation / Investment Review". The Product Manager owns outcome evidence.
+  # Confirmed by the user, 2026-11-30: "follow-up owner and review date recorded" names no role. Product
+  #   Manager is inferred and accepted for the POC.
+  - key: post_launch_review
+    label: "G6: Post-launch review"
+    short: "G6 Post-launch"
+    order: 7
+    approver_roles: [product]
+
+# The value of the gate-approval column that counts as an approved gate decision.
+# source: user answer, 2026-11-30 (accepted as a stand-in): the source doesn't say what Aha! (or an import file) shows
+#   when a gate is approved. "Approved" is a placeholder taken from the old POC; S17 and S19 map the real
+#   column and values.
+approved_gate_values: ["Approved"]
+
+# No release-cutoff statuses and no go/no-go readiness categories: the source defines neither, so the
+# optional `release_cutoff_values` and `readiness_categories` are left out. No gate is a release gate.

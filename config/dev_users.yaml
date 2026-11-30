@@ -5,9 +5,12 @@
 #
 # Roles: `admin` and `viewer` are system roles. Every other role is an approver role, and the catalog
 # declares them (lifecycle.yaml `roles`): when the API starts it turns a role with the same key into a
-# catalog role, with the catalog's label. These five approver users match the demo catalog's roles
-# (fixtures/demo/catalog), one user per role. S11 re-aligns them to the real catalog.
-# `gtm seed dev-users` warns about roles the configured catalog doesn't declare.
+# catalog role, with the catalog's label. The approver users below match the real catalog in gtm_catalog/
+# (S11), one user per role, with neutral demo names. `gtm seed dev-users` warns about seeded roles the
+# configured catalog doesn't declare, and tests/service/test_real_catalog.py fails when the catalog has a role
+# no user holds, so add a user here when a catalog change adds a role. (Seeding next to the synthetic demo
+# catalog in fixtures/demo/catalog warns about every role it doesn't declare, such as engineering_lead, and no
+# user holds its launch_owner role. e2e signs in only as the admin and the viewer, so nothing needs one.)
 users:
   - id: "00000000-0000-4000-8000-000000000001"
     email: "avery.admin@example.test"
@@ -33,7 +36,45 @@ users:
     email: "sam.support@example.test"
     display_name: "Sam Support"
     roles: [support]
-  - id: "00000000-0000-4000-8000-000000000007"
-    email: "lee.launch@example.test"
-    display_name: "Lee Launch Owner"
-    roles: [launch_owner]
+  # ID ...0007 was the demo catalog's launch owner. It is retired, not reused for someone else. A database
+  # seeded before S11 may still have that user.
+  - id: "00000000-0000-4000-8000-000000000008"
+    email: "eli.engineering@example.test"
+    display_name: "Eli Engineering"
+    roles: [engineering_lead]
+  - id: "00000000-0000-4000-8000-000000000009"
+    email: "peyton.enablement@example.test"
+    display_name: "Peyton Product Enablement"
+    roles: [product_enablement]
+  - id: "00000000-0000-4000-8000-000000000010"
+    email: "sasha.sales@example.test"
+    display_name: "Sasha Sales Enablement"
+    roles: [sales_enablement]
+  - id: "00000000-0000-4000-8000-000000000011"
+    email: "parker.services@example.test"
+    display_name: "Parker Professional Services"
+    roles: [professional_services]
+  - id: "00000000-0000-4000-8000-000000000012"
+    email: "logan.legal@example.test"
+    display_name: "Logan Legal"
+    roles: [legal_privacy_compliance]
+  - id: "00000000-0000-4000-8000-000000000013"
+    email: "sidney.security@example.test"
+    display_name: "Sidney Security"
+    roles: [security]
+  - id: "00000000-0000-4000-8000-000000000014"
+    email: "finley.finance@example.test"
+    display_name: "Finley Finance"
+    roles: [finance_pricing]
+  - id: "00000000-0000-4000-8000-000000000015"
+    email: "reese.revops@example.test"
+    display_name: "Reese RevOps"
+    roles: [sales_leadership_revops]
+  - id: "00000000-0000-4000-8000-000000000016"
+    email: "chandler.channel@example.test"
+    display_name: "Chandler Channel"
+    roles: [channel_partner]
+  - id: "00000000-0000-4000-8000-000000000017"
+    email: "blair.comms@example.test"
+    display_name: "Blair Brand Comms"
+    roles: [brand_comms]

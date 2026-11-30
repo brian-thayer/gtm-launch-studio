@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from gtm_studio.auth.dev_users import load_dev_users
 from gtm_studio.db.models.identity import Role, User, UserRole
 from gtm_studio.domain.audit import SYSTEM_ACTOR_DISPLAY, AuditFilters
-from gtm_studio.domain.identity import RoleRecord, UserRecord
+from gtm_studio.domain.identity import SYSTEM_ROLES, RoleRecord, UserRecord
 from gtm_studio.services.activity import ActivityService
 from gtm_studio.services.identity import IdentityService, SeedError, SeedSummary
 from gtm_studio.services.ports import UnitOfWorkFactory
@@ -20,6 +20,10 @@ from gtm_studio.settings import REPO_ROOT
 ADMIN_ID = "00000000-0000-4000-8000-000000000001"
 PMM_ID = "00000000-0000-4000-8000-000000000003"
 DEV_USERS = REPO_ROOT / "config" / "dev_users.yaml"
+# The counts follow the file, so adding a dev user (a new catalog role needs one) changes no test.
+_SEEDS = load_dev_users(DEV_USERS)
+USER_COUNT = len(_SEEDS)
+APPROVER_ROLES = {role for seed in _SEEDS for role in seed.roles} - SYSTEM_ROLES
 
 
 def _write(path: Path, users: list[dict[str, object]]) -> Path:
@@ -40,7 +44,9 @@ def _user(**overrides: object) -> dict[str, object]:
 def test_seeding_creates_the_demo_users_and_roles(
     uow_factory: UnitOfWorkFactory, seeded: SeedSummary
 ) -> None:
-    assert seeded == SeedSummary(users_created=7, users_updated=0, users_unchanged=0, roles_created=5)
+    assert seeded == SeedSummary(
+        users_created=USER_COUNT, users_updated=0, users_unchanged=0, roles_created=len(APPROVER_ROLES)
+    )
     actor = IdentityService(uow_factory).get_actor(ADMIN_ID)
     assert actor is not None
     assert (actor.email, actor.display_name, actor.roles) == (
@@ -60,21 +66,13 @@ def test_seeded_roles_are_marked_dev_seed(migrated_engine: Engine, seeded: SeedS
     with Session(migrated_engine) as session:
         sources = {r.key: r.source for r in session.scalars(select(Role))}
         grants = {g.source for g in session.scalars(select(UserRole))}
-    assert sources == {
-        "admin": "system",
-        "viewer": "system",
-        "pmm": "dev_seed",
-        "product": "dev_seed",
-        "cs": "dev_seed",
-        "support": "dev_seed",
-        "launch_owner": "dev_seed",
-    }
+    assert sources == {"admin": "system", "viewer": "system"} | {role: "dev_seed" for role in APPROVER_ROLES}
     assert grants == {"dev_seed"}
 
 
 def test_seeding_twice_changes_nothing(uow_factory: UnitOfWorkFactory, seeded: SeedSummary) -> None:
     again = IdentityService(uow_factory).seed_dev_users(load_dev_users(DEV_USERS))
-    assert again == SeedSummary(users_created=0, users_updated=0, users_unchanged=7, roles_created=0)
+    assert again == SeedSummary(users_created=0, users_updated=0, users_unchanged=USER_COUNT, roles_created=0)
 
 
 def test_seeding_updates_a_changed_user_and_leaves_others_alone(
@@ -242,7 +240,7 @@ def test_seeding_a_fresh_database_audits_each_user_and_their_roles(
 ) -> None:
     events = _seed_events(uow_factory)
     seeded_ids = [entity for action, entity, _ in events if action == "user.seeded"]
-    assert len(seeded_ids) == 7
+    assert len(seeded_ids) == USER_COUNT
     assert {details["provider"] for action, _, details in events if action == "user.seeded"} == {"dev"}
     roles_set = {entity: details for action, entity, details in events if action == "user.roles_set"}
     assert set(roles_set) == set(seeded_ids)

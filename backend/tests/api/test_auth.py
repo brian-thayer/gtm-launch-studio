@@ -14,11 +14,12 @@ from gtm_studio.api.app import create_app
 from gtm_studio.api.introspection import RouteInfo, list_routes
 from gtm_studio.api.schemas.auth import Me
 from gtm_studio.auth.deps import current_actor, require
+from gtm_studio.auth.dev_users import load_dev_users
 from gtm_studio.auth.session import SESSION_COOKIE, SESSION_MAX_AGE, session_user_id, start_session
 from gtm_studio.domain.identity import Actor, Permission
 from gtm_studio.services.identity import SeedSummary
 from gtm_studio.services.ports import UnitOfWorkFactory
-from gtm_studio.settings import DEV_SESSION_SECRET, Settings
+from gtm_studio.settings import DEV_SESSION_SECRET, REPO_ROOT, Settings
 
 CSRF = {"X-Requested-With": "gtm-studio"}
 PMM_ID = "00000000-0000-4000-8000-000000000003"
@@ -80,7 +81,7 @@ def test_options_lists_the_seeded_users_without_a_session(client: TestClient, se
     body = client.get("/api/auth/options").json()
     assert body["provider"] == "dev"
     users = {u["display_name"]: u for u in body["dev_users"]}
-    assert len(users) == 7
+    assert len(users) == len(load_dev_users(REPO_ROOT / "config" / "dev_users.yaml"))
     assert users["Avery Admin"]["roles"] == ["admin"]
     assert set(users["Avery Admin"]) == {"id", "display_name", "roles"}  # no email, no flags
 

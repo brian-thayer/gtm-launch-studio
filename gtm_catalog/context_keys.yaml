@@ -1,0 +1,38 @@
+# The facts the catalog depends on (S11): what the tier criteria read, the yes/no fact behind each
+# when-needed trigger, and the date the timing is anchored on. S13 adds the keys its asset types need
+# (`required_context`).
+#
+# Sources are input kinds, not taxonomy: aha, document, note, qa, aha_api, kb.
+#
+# Confirmed by the user, 2026-11-30: the lifecycle document says its Aha! field names are working proposals
+#   ("confirm against the live Aha configuration"), and that Launch Tier is a new Solution-level field, not
+#   one Aha! has today. So the `aha` source below is where such a field would arrive once it exists; until
+#   then the answers come from documents, notes and Q&A. S17 revisits the names against the live Aha!.
+context_keys:
+  # source: lifecycle document, "Initial-generation entry conditions" ("Solution description/scope"; the
+  #   problem and affected audience in the G0 and G1 exit evidence). The three tier criteria are judged on
+  #   these facts and on the trigger facts below.
+  - { key: solution.description, label: "Solution description and scope", description: "What the solution is and what is in scope.", type: text, sources: [aha, document, qa] }
+  - { key: solution.target_audience, label: "Affected audience", description: "Who the customers and customer-facing teams affected by the solution are.", type: list, sources: [aha, document, note, qa] }
+
+  # source: lifecycle document, "Decisions incorporated": a new Solution-level Launch Tier field with the
+  #   working labels T1, T2 and T3.
+  # Confirmed by the user, 2026-11-30: the field name and its allowed values are an open governance decision
+  #   in the document.
+  - { key: solution.launch_tier, label: "Launch tier", description: "The confirmed launch tier of the solution, one of the tier keys in tiers.yaml.", type: text, sources: [aha, qa] }
+
+  # source: proposal slide 3 ("Plan 8 weeks before GA ...") and the lifecycle document ("If the POC has no
+  #   reliable GA date, it should create the plan without inventing a date"). Every tier's timing is
+  #   anchored on this date.
+  - { key: aha.target_ga_date, label: "Target GA date", description: "When the solution is planned to reach general availability.", type: date, sources: [aha, qa] }
+
+  # source: user answer, 2026-11-30 (one boolean per when-needed trigger a fact can answer). A person confirms each
+  # one; a document or a note may suggest it. See tiers.yaml for the trigger each switches on and its source.
+  - { key: solution.needs_workflow_change, label: "Customer must set up or change a workflow", description: "Whether customers have to set something up or change how they work before they can use it.", type: boolean, sources: [document, note, qa] }
+  - { key: solution.affects_technical_surface, label: "API, integration, architecture, security or compliance affected", description: "Whether the change touches an API, an integration, the architecture, security or a compliance obligation.", type: boolean, sources: [document, note, qa] }
+  - { key: solution.changes_commercial_terms, label: "Price, packaging, service terms or quoting changes", description: "Whether the price, the packaging, the service terms or the way a deal is quoted changes.", type: boolean, sources: [document, note, qa] }
+  - { key: solution.includes_professional_services, label: "Professional Services is part of the offer", description: "Whether Professional Services or a delivery team is part of what the customer buys.", type: boolean, sources: [document, note, qa] }
+  - { key: solution.partner_involved, label: "A partner sells, implements or supports it", description: "Whether partners sell, implement or support the solution.", type: boolean, sources: [document, note, qa] }
+  - { key: solution.customers_must_discover_or_act, label: "Customers need to discover or act on it", description: "Whether customers won't find the change on their own or have to do something about it.", type: boolean, sources: [document, note, qa] }
+  - { key: solution.changes_customer_conversations, label: "Customer conversations change", description: "Whether what customers ask or how sellers answer changes because of the release.", type: boolean, sources: [document, note, qa] }
+  - { key: solution.changes_behavior_or_support, label: "Behavior, guidance or support changes", description: "Whether the product behaves differently, customer guidance changes or Support has something new to handle.", type: boolean, sources: [document, note, qa] }

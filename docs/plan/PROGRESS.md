@@ -309,3 +309,75 @@ Newest entries go at the bottom. Each step appends one entry: what was built, an
   - `npm run lint`, `npm run typecheck` and `npm run format:check` clean · `npm run test` 95 passed (60 before, 35 new) · `npm run e2e` 10 passed (7 before, 3 new, on the demo catalog, in headless Edge);
   - `grep -rn -E "inherits|rank|core_assets|tier_" src --include=*.tsx --include=*.ts` matches only `src/api/schema.d.ts` and `src/test/fixtures.ts`; `grep -rn -E "dangerouslySetInnerHTML|rehype-raw" src package.json e2e` is empty;
   - the card's manual check was run as e2e rather than by hand (Avery Admin: Catalog, the battlecard sheet, Reload, `catalog.reloaded` in Activity; Val Viewer: Catalog without Reload). To click it yourself: `powershell -File scripts/dev.ps1`, sign in as Avery Admin, open Catalog, open the `battlecard` asset type, press Reload and check Activity; then sign in as Val Viewer and check there is no Reload button.
+
+
+## S11 Ingest the tier framework and lifecycle (2026-11-30, Sonnet)
+- Built:
+  - `gtm_catalog/lifecycle.yaml`: 14 approver roles, 7 gates (G0 to G6 from the lifecycle document, anchored on Aha! statuses) with their approver roles, `approved_gate_values` as a stand-in;
+  - `gtm_catalog/tiers.yaml`: T1, T2 and T3 (cumulative), each with the proposal's example, three criteria, core assets and timing (T1 plan -56d / due -14d, T2 -28d / -7d, T3 due -7d); T3 has one optional asset; nine triggers (seven at every tier, `customer_conversations_change` at T2, `behavior_or_support_change` at T2 and T3);
+  - `gtm_catalog/context_keys.yaml`: the description, audience and launch-tier facts, the `aha.target_ga_date` timing anchor and one boolean per trigger a fact can answer (8; the press / analyst / webinar trigger is decided by a person); `gtm_catalog/brand/`: five one-line placeholders that S12 replaces;
+  - `config/dev_users.yaml` has 16 users (admin, viewer, one per catalog role; the demo catalog's `launch_owner` user is retired). The tests that counted users and roles now read the file, and `tests/service/test_real_catalog.py` (4 tests) checks that the real catalog has no errors, that the app starts on it and serves it, and that the dev users hold exactly its roles;
+  - every block has a `# source:` comment and every `TODO(confirm)` was resolved or accepted; the card's Notes hold the S13 checklist (every asset key, with its gate).
+- Deviations:
+  - the card's order is review, then record. The Notes and this entry were written before the reviewer ran, because its acceptance criteria include them;
+  - Notes and PROGRESS were written with the user's decisions, not the card's wording, where they differ: gates give the generation gate (core at G1, early-access modules at G4), co-approvers are recorded as a follow-up rather than a stop at `S11a`, and role keys reuse `pmm`, `product`, `cs` and `support`;
+  - labels use `G1: ...` instead of an em dash, which the Windows console prints as `?`;
+  - the S15 note said to keep a dev user for each demo role or point e2e at the real catalog. Neither was done: the demo catalog's `launch_owner` user is retired and e2e still runs on the demo catalog, signing in only as the admin and the viewer, so no dev user can approve the demo's `launch_owner` gate. A later e2e test that approves there must add the user back.
+- Review: `code-reviewer` **BLOCKED** on one item: six asset keys had no gate the user named (`team_heads_up`, the four commercial and broad-audience trigger assets, and `support_impact_kb`, which is core at T1 and triggered at T2 and T3). The user answered a second round (optional at G1, triggered at G4, the KB at G1 at every tier, so no per-tier gate and no `S11a`), and the checklist was updated. Also fixed from its notes: `# source:` prefixes on two blocks, the dev-users comment, stale "only test that reads `gtm_catalog/`" docstrings, and a ROADMAP backlog line for the co-approver gap. Left: the app test sits in `tests/service/` rather than `tests/api/`.
+- Follow-ups (details in the card's Notes):
+  - co-approvers and claim-triggered reviewers can't be expressed (decide at the M2 review: schema step or the S36 review state machine);
+  - S13 settles ten questions (the ninth, the gate of `battlecard`, was assumed to be G1 by analogy with `support_impact_kb` and not asked): paired and "or" assets, the changelog's audience, whether `customer_notice` and `customer_email` merge, the missing foundation and tier-decider assets, and each asset's approvers. Every asset key already has the gate the user named (core, `team_heads_up` and `support_impact_kb` at G1; the nine triggered assets at G4);
+  - `approved_gate_values` is a placeholder until S17 and S19; the lifecycle document's governance decisions (Launch Tier field and decision-maker, claim owners, SLAs) still need ratifying.
+- Verification:
+  - from `backend/`: `uv run pytest` 560 passed (557 before; `test_real_catalog.py` has 4 tests, one of them moved from `test_demo_catalog.py`) · `ruff check` clean · `ruff format --check` 122 files formatted · `pyright` 0 errors · `lint-imports` 3 contracts kept;
+  - `uv run gtm catalog validate`: 0 errors, 32 warnings (26 for the 24 asset keys with no folder yet, "no asset type decides the tier", 5 brand placeholders), 5 TODO(confirm), version `340bf600b560`;
+  - `uv run gtm seed dev-users`: `dev users: 10 created, 0 updated, 6 unchanged; roles: 10 created`, no catalog warning;
+  - `git status --short gtm_catalog/`: only `brand/`, `context_keys.yaml`, `lifecycle.yaml` and `tiers.yaml`, nothing under `sources/`;
+  - from `frontend/`: `npm run e2e` 10 passed (on the demo catalog).
+- `gtm catalog show` (reviewed by the user on 2026-11-30; the matrix is empty because no asset type exists until S13):
+
+```
+version 340bf600b560
+
+gates, in order
+  1  opportunity_hypothesis  G0: Opportunity hypothesis                approvers: product
+  2  solution_asset_plan     G1: Solution asset plan and first drafts  approvers: product
+  3  validated_direction     G2: Validated direction                   approvers: product, pmm, product_enablement
+  4  engineering_handoff     G3: Engineering handoff                   approvers: engineering_lead, product
+  5  early_access_readiness  G4: Early access readiness                approvers: product, support, cs
+  6  ga_content_readiness    G5: GA content readiness                  approvers: product, pmm, product_enablement
+  7  post_launch_review      G6: Post-launch review                    approvers: product
+
+tiers, by rank (each also gets the core assets of the tiers below it)
+  1  t1  T1: Strategic launch        timing: anchor aha.target_ga_date, plan start -56d, core due -14d
+  2  t2  T2: Notable release         timing: anchor aha.target_ga_date, plan start -28d, core due -7d
+  3  t3  T3: Continuous improvement  timing: anchor aha.target_ga_date, core due -7d; optional: team_heads_up
+
+core assets by tier and gate
+      opportunity_hypothesis  solution_asset_plan  validated_direction  engineering_handoff  early_access_readiness  ga_content_readiness  post_launch_review
+  t1  -                       -                    -                    -                    -                       -                     -
+  t2  -                       -                    -                    -                    -                       -                     -
+  t3  -                       -                    -                    -                    -                       -                     -
+
+triggers
+  workflow_change                 solution.needs_workflow_change           -> onboarding_guide                            every tier
+  technical_surface_affected      solution.affects_technical_surface       -> technical_guide                             every tier
+  commercial_terms_change         solution.changes_commercial_terms        -> pricing_service_description, deal_guidance  every tier
+  professional_services_in_offer  solution.includes_professional_services  -> service_delivery_guide                      every tier
+  partner_involved                solution.partner_involved                -> partner_enablement                          every tier
+  customers_must_discover_or_act  solution.customers_must_discover_or_act  -> customer_notice                             every tier
+  broad_audience_justified        (a person decides)                       -> press_analyst_content, webinar              every tier
+  customer_conversations_change   solution.changes_customer_conversations  -> battlecard                                  tiers: t2
+  behavior_or_support_change      solution.changes_behavior_or_support     -> support_impact_kb                           tiers: t2, t3
+
+asset keys with no asset type folder
+  battlecard, changelog, community_hub_entry, cs_impact, customer_email, customer_notice, customer_value_positioning, deal_guidance, enablement_snippet, internal_briefing_training, onboarding_guide, partner_enablement, pitch_deck_datasheet, press_analyst_content, pricing_service_description, product_page, release_notes, sales_play, se_demo, service_delivery_guide, support_impact_kb, team_heads_up, technical_guide, webinar
+```
+
+The same catalog as bundles (effective core after inheritance, from `Catalog.core_assets`):
+
+| Tier | Core assets | Optional | Triggers that apply |
+|---|---|---|---|
+| T1 | 14: customer_value_positioning, sales_play, battlecard, se_demo, internal_briefing_training, support_impact_kb, cs_impact, pitch_deck_datasheet, product_page, customer_email, enablement_snippet, community_hub_entry, release_notes, changelog | none | 7 (the every-tier ones) |
+| T2 | 4: enablement_snippet, community_hub_entry, release_notes, changelog | none | 9 (7, plus `customer_conversations_change` and `behavior_or_support_change`) |
+| T3 | 2: release_notes, changelog | team_heads_up | 8 (7, plus `behavior_or_support_change`) |

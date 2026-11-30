@@ -1,0 +1,234 @@
+# Launch tiers, the collateral each needs, the when-needed triggers and the timing (S11, ADR-0005).
+# source: sources/Customer First Release Collateral Proposal.pdf (5 slides), read together with
+#   sources/GTM Launch Studio POC Lifecycle Gates.md ("Tiered asset catalog"), and the user's answers on
+#   2026-11-30 (cited per block).
+#
+# Asset keys are the sources' own names in snake_case. None has an asset type folder yet: S13 defines them,
+# so `gtm catalog validate` warns about each one until then. The gate each asset belongs to lives in its
+# spec.yaml (S13), not here. The user's gate answers (2026-11-30): core assets, the optional team heads-up
+# and the support impact / KB at G1 (solution_asset_plan); every triggered asset at G4 (early_access_readiness).
+# S11's Notes list each key with its gate.
+
+# source: Proposal slide 3 and the lifecycle document: "Tiers are cumulative: T1 includes all T2 and T3 core
+#   collateral plus the T1 additions; T2 includes all T3 core collateral plus the T2 additions."
+inherits_lower: true
+
+tiers:
+  # ----------------------------------------------------------------------------------------------- T1
+  # source: proposal slide 3, "T1 | Strategic launch". Release notes and Product / Community Hub content
+  #   are in the slide's T1 list too: they come from T2 and T3 by inheritance.
+  - key: t1
+    label: "T1: Strategic launch"
+    rank: 1
+    # Confirmed by the user, 2026-11-30: the description and the criteria below paraphrase the slide's one
+    #   example per tier. The proposal states no classification rules, and the lifecycle document leaves the
+    #   Launch Tier definition and its decision-maker to be ratified.
+    description: Strategic launch. Changes how customers or customer-facing teams work, so it needs the full collateral bundle.
+    examples:
+      - AI-assisted agent workflow changes how agents work.
+    criteria:
+      - key: customer_impact
+        label: Customer impact
+        description: High. Customers and customer-facing teams need a clear, consistent story and a way to see it working.
+      - key: workflow_or_team_change
+        label: Workflow or team change
+        description: The change alters how customers or teams work.
+      - key: training_and_campaign
+        label: Training and campaign need
+        description: Internal training and a coordinated customer campaign (email, pitch deck, product page) are expected.
+    # Confirmed by the user, 2026-11-30: the sources name no channels per tier, so none are listed. Email,
+    #   deck and product page appear only as assets.
+    channels: []
+    # source: proposal slide 3, T1 internal and external lists. "Sales play / talk track + battlecard" is two
+    #   assets (sales_play, battlecard); the lifecycle document says to combine talk track, objections and
+    #   selling guidance into one play.
+    # Working names, confirmed by the user on 2026-11-30 and decided in S13: "Internal briefing + training",
+    #   "Pitch deck / datasheet + relevant product page" and "Support impact + KB" each pair two things. They
+    #   are single keys (internal_briefing_training, pitch_deck_datasheet, support_impact_kb) except the
+    #   product page. S13 decides whether to split them.
+    core:
+      - customer_value_positioning
+      - sales_play
+      - battlecard
+      - se_demo
+      - internal_briefing_training
+      - support_impact_kb
+      - cs_impact
+      - pitch_deck_datasheet
+      - product_page
+      - customer_email
+    # source: proposal slide 3: "Plan 8 weeks before GA; core assets by Day -14."
+    timing:
+      anchor: aha.target_ga_date
+      plan_start_days: -56
+      core_due_days: -14
+
+  # ----------------------------------------------------------------------------------------------- T2
+  # source: proposal slide 3, "T2 | Notable release". Release notes and the changelog are in the T2 list
+  #   too: they come from T3 by inheritance.
+  - key: t2
+    label: "T2: Notable release"
+    rank: 2
+    # Confirmed by the user, 2026-11-30: paraphrased from the slide's example (see T1).
+    description: Notable release. Worth explaining to customers and teams, without mandatory training or a campaign.
+    examples:
+      - Supervisor dashboard enhancement worth explaining; no mandatory training or campaign.
+    criteria:
+      - key: customer_impact
+        label: Customer impact
+        description: Moderate. Worth explaining to customers and teams.
+      - key: workflow_or_team_change
+        label: Workflow or team change
+        description: An enhancement that doesn't change how customers or teams work.
+      - key: training_and_campaign
+        label: Training and campaign need
+        description: No mandatory training or campaign. A short enablement snippet is enough.
+    channels: []
+    # source: proposal slide 3, T2 lists ("Short enablement snippet"; "Product / Community Hub entry where
+    #   used").
+    # Confirmed by the user, 2026-11-30 (proposed split accepted): "where used" is read as a note, not a
+    #   condition, so community_hub_entry is core at T2 and, by inheritance, at T1.
+    core:
+      - enablement_snippet
+      - community_hub_entry
+    # source: proposal slide 3: "Plan 4 weeks before GA; required assets by Day -7."
+    timing:
+      anchor: aha.target_ga_date
+      plan_start_days: -28
+      core_due_days: -7
+
+  # ----------------------------------------------------------------------------------------------- T3
+  # source: proposal slide 3, "T3 | Continuous improvement".
+  - key: t3
+    label: "T3: Continuous improvement"
+    rank: 3
+    # Confirmed by the user, 2026-11-30: paraphrased from the slide's example (see T1).
+    description: Continuous improvement. A low-risk change handled with a release-notes entry and a concise changelog.
+    examples:
+      - Low-risk performance improvement; no material workflow or team action.
+    criteria:
+      - key: customer_impact
+        label: Customer impact
+        description: Low. A low-risk improvement.
+      - key: workflow_or_team_change
+        label: Workflow or team change
+        description: No material workflow or team action.
+      - key: training_and_campaign
+        label: Training and campaign need
+        description: None.
+    channels: []
+    # source: proposal slide 3, T3 lists ("Concise changelog", "Release-notes entry").
+    # Working names, confirmed by the user on 2026-11-30 and decided in S13: is the changelog internal or
+    #   external? The slide lists it as internal at T3 and as external at T2. Is "Release-notes entry" (T3)
+    #   the same asset type as "Release notes" (T2, T1)?
+    core:
+      - release_notes
+      - changelog
+    # source: proposal slide 3, "Brief team heads-up only if it helps answer customer questions". The lifecycle
+    #   document files it under "Conditional / optional additions". Read as optional: no fact decides it, a
+    #   person does (user answer 2026-11-30: proposed split accepted).
+    optional:
+      - team_heads_up
+    # source: proposal slide 3: "One week; notes by Day -7."
+    # Confirmed by the user, 2026-11-30: only the due offset is encoded. The source gives T3 no plan start.
+    timing:
+      anchor: aha.target_ga_date
+      core_due_days: -7
+
+# ------------------------------------------------------------------------------------------- triggers
+# When-needed collateral: added when a stated customer or delivery need applies. Most apply at every tier
+# (proposal slide 4; the lifecycle document says "a conditional trigger is evaluated for every tier"). Each
+# one is switched on by a boolean fact a person confirms (user answer 2026-11-30), except `broad_audience_
+# justified`, which a person always decides.
+#
+# Where the source lists alternatives ("quick start, onboarding guide, or implementation instructions") a
+# trigger lists ONE asset named for the job (user answer 2026-11-30). The alternatives go to S13, which
+# decides whether they are formats of one asset type or separate types. See S11's Notes.
+triggers:
+  # source: proposal slide 4, "Customer must set up or change a workflow: quick start, onboarding guide, or
+  #   implementation instructions".
+  - key: workflow_change
+    label: Customer must set up or change a workflow
+    description: Customers have to set something up or change how they work before they can use the change.
+    context_key: solution.needs_workflow_change
+    assets: [onboarding_guide]
+
+  # source: slide 4, "API, integration, architecture, security, or compliance is affected: technical / API
+  #   guide or clear security / compliance information".
+  - key: technical_surface_affected
+    label: API, integration, architecture, security or compliance is affected
+    description: The change touches an API, an integration, the architecture, security or a compliance obligation.
+    context_key: solution.affects_technical_surface
+    assets: [technical_guide]
+
+  # source: slide 4, "Price, packaging, service terms, or quoting changes: updated pricing / service
+  #   description and customer / deal guidance".
+  # Working names, confirmed by the user on 2026-11-30 and decided in S13: two assets, because the
+  #   audiences differ (customers read the description, sellers use the deal guidance). The lifecycle
+  #   document says to keep assets separate when the audience differs.
+  - key: commercial_terms_change
+    label: Price, packaging, service terms or quoting changes
+    description: The price, the packaging, the service terms or how a deal is quoted changes.
+    context_key: solution.changes_commercial_terms
+    assets: [pricing_service_description, deal_guidance]
+
+  # source: slide 4, "PS or delivery is part of the offer: SOW, implementation plan, or service guidance".
+  - key: professional_services_in_offer
+    label: Professional Services or delivery is part of the offer
+    description: Professional Services or a delivery team is part of what the customer buys.
+    context_key: solution.includes_professional_services
+    assets: [service_delivery_guide]
+
+  # source: slide 4, "A partner sells, implements, or supports it: partner-facing explanation or
+  #   enablement". Slide 3 lists partner enablement under T1 "when partners deliver or sell"; this trigger
+  #   covers it at every tier (user answer 2026-11-30: proposed split accepted).
+  - key: partner_involved
+    label: A partner sells, implements or supports it
+    description: Partners sell, implement or support the solution.
+    context_key: solution.partner_involved
+    assets: [partner_enablement]
+
+  # source: slide 4, "Customers need to discover or act on it: in-app notice or direct email".
+  # Working names, confirmed by the user on 2026-11-30 and decided in S13: T1's core already has
+  #   customer_email ("Coordinated customer email"). At T1 this trigger would add a second asset that does
+  #   the same job. S13 decides whether the two merge.
+  - key: customers_must_discover_or_act
+    label: Customers need to discover or act on the change
+    description: Customers won't find the change on their own, or have to do something about it.
+    context_key: solution.customers_must_discover_or_act
+    assets: [customer_notice]
+
+  # source: slide 4: "Add webinar / press / analyst content only when audience and value justify it";
+  #   slide 3, T1: "Webinar when audience and customer value warrant it"; the lifecycle document's last
+  #   trigger row, "Press, analysts, or a broad audience are justified". No fact answers it: a person
+  #   decides (user answer 2026-11-30). The webinar is here rather than optional on T1 because both sources
+  #   attach the same condition to it.
+  # Confirmed by the user, 2026-11-30 (proposed split accepted): the webinar and the press / analyst content
+  #   are one person-decided trigger, so the webinar can be switched on at any tier.
+  - key: broad_audience_justified
+    label: Press, analysts or a broad audience are justified
+    description: The audience and the customer value justify press or analyst content, or a webinar.
+    context_key: null
+    assets: [press_analyst_content, webinar]
+
+  # source: slide 3, T2 internal list: "Battlecard / FAQ if customer conversations change". The asset also
+  #   appears in T1's core, so at T1 it is always planned and this trigger doesn't apply.
+  # Working name, confirmed by the user on 2026-11-30 and decided in S13: is "Battlecard / FAQ" at T2 the
+  #   same asset type as T1's "battlecard"?
+  - key: customer_conversations_change
+    label: Customer conversations change
+    description: What customers ask, or how sellers answer, changes because of this release.
+    context_key: solution.changes_customer_conversations
+    assets: [battlecard]
+    tiers: [t2]
+
+  # source: slide 3, T2: "Support impact / KB if behavior or support changes"; T3: "KB only if guidance or
+  #   behavior changes". The two conditions are read as one.
+  # Working name, confirmed by the user on 2026-11-30 and decided in S13: is the T3 "KB" the same asset
+  #   type as "Support impact / KB"? Are "behavior changes" and "support changes" one fact, or two?
+  - key: behavior_or_support_change
+    label: Product behavior, guidance or support changes
+    description: The product behaves differently, customer guidance changes, or Support has something new to handle.
+    context_key: solution.changes_behavior_or_support
+    assets: [support_impact_kb]
+    tiers: [t2, t3]
