@@ -12,7 +12,8 @@ This folder is the single source of truth for brand, lifecycle gates, launch tie
   - `terminology.yaml`: product names, preferred and avoided terms, and phrases banned in external copy.
   - `claims.md`: approved claims and proof rules.
   - `legal.md`: Beta/GA language, forward-looking statements and disclaimers.
-  - `visual.yaml`: colours, fonts and logo file paths.
+  - `visual.yaml`: colours, fonts and logo file paths (relative to the catalog folder).
+  - `assets/`: logo files, committed only when the user has said they may be. Icons and everything else stay in `sources/`.
 - `asset_types/<key>/`:
   - `spec.yaml`: gate, audience, schema family, foundation, depends_on, formats, required_context, approver roles, model route and effort.
   - `prompt.md`: what the asset is and what good looks like.

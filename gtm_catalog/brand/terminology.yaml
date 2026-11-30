@@ -1,4 +1,78 @@
-# TODO(confirm): placeholder, replaced in S12 (product names, preferred and banned terms).
-product_names: []
-preferred: []
+# Brand terminology: product names, preferred terms and banned phrases.
+# Decisions, 2026-11-30: the brand guide wins over the UX content guide; the "VCC Terminology Guidelines" that the UX
+# guide points to were not supplied, so every product name below comes from the UX guide, the 26.3 release blog or
+# the 2026.3 release notes and needs confirming. The brand guide itself names no products and bans no terms.
+#
+# How it is used: the brand judge flags an "avoid" term in a draft and suggests the "use" term. Only
+# banned_external is a hard failure.
+
+product_names:
+  # source: brand guide (every page); UX guide 3.3, 4.6.1
+  - { name: Vonage, rules: "The company and brand name, written Vonage." }
+
+  # source: 26.3 release blog (first use "Vonage Business Communications", then "VBC")
+  - { name: Vonage Business Communications, rules: "Write the full name on first use, then VBC." }
+
+  # source: UX guide 4.6.1 ("Vonage Contact Center (VCC)"), 5.1 (US English); 26.3 release blog
+  - name: Vonage Contact Center
+    rules: "Write Vonage Contact Center (VCC) on first use, then VCC. US spelling: Center."
+    never: [Vonage Contact Centre]
+
+  # source: UX guide 4.6.1 ("Vonage Customer Engagement Solution (VCES)")
+  # TODO(confirm): the UX guide only uses this as a spelling-out example. Is it a current product name, and where is it used?
+  - { name: Vonage Customer Engagement Solution, rules: "Write Vonage Customer Engagement Solution (VCES) on first use, then VCES." }
+
+  # source: 26.3 release blog and 2026.3 release notes ("Intelligent Workspace"; "Vonage Intelligent Workspace" on p.90)
+  # TODO(confirm): is the full name "Vonage Intelligent Workspace", with "Intelligent Workspace" as the short form?
+  - { name: Intelligent Workspace, rules: "The VCC agent experience. Both words capitalized." }
+
+  # source: UX guide 6.6, 9.4, 10.7.1 ("Agent Workspace"); user answer 2026-11-30: a separate product from Intelligent Workspace
+  - { name: Agent Workspace, rules: "A separate product from Intelligent Workspace; never use the two names interchangeably. Both words capitalized." }
+
+  # source: UX guide 9.1.6 example ("Vonage Contact Center and ContactPad have moved"); release notes agent-experience tables
+  # TODO(confirm): is the capitalization "ContactPad" (one word, capital C and P) right, and is it still sold?
+  - { name: ContactPad, rules: "One word, capital C and capital P." }
+
+  # source: 26.3 release blog ("VCC Mobile App", generally available on iOS and Android)
+  - { name: VCC Mobile App, rules: "Capitalized as shown." }
+
+  # source: 26.3 release blog ("VBC Admin Portal", "VCC Admin Portal"); the UX guide writes "admin portal" in lower case
+  # TODO(confirm): capital "Admin Portal" (blog) or lower-case "admin portal" (UX guide)?
+  - { name: VCC Admin Portal, rules: "Capitalized as a product name, following the 26.3 release blog." }
+  - { name: VBC Admin Portal, rules: "Capitalized as a product name, following the 26.3 release blog." }
+
+preferred:
+  # source: UX guide 5.1 (US English)
+  - { use: contact center, avoid: [contact centre] }
+  - { use: license, avoid: [licence] }
+
+  # source: UX guide 4.6.2 ("e.g." and "etc." are allowed only when space is tight; "i.e." is not)
+  - { use: for example or and so on, avoid: ["e.g.", "i.e.", "etc."] }
+
+  # source: UX guide 5.2
+  - { use: actual or real, avoid: [de facto] }
+  - { use: as necessary or when required, avoid: [ad hoc] }
+
+  # source: UX guide 3.2, 5.4 (plain, direct alternatives)
+  - { use: use, avoid: [utilize] }
+  - { use: to, avoid: [in order to] }
+  - { use: so, avoid: [in order that] }
+  - { use: because, avoid: [due to the fact that] }
+  - { use: about, avoid: [in regard to] }
+  - { use: if, avoid: [in the event of] }
+
+  # source: UX guide 9.3.3
+  # Not carried over: the UX guide's "log in, never sign in" rule. It is written for UI button text, and the published
+  # 26.3 release blog writes "sign in" (user decision, 2026-11-30).
+  - { use: username, avoid: [user name] }
+  - { use: email address, avoid: [email ID, mail ID] }
+  - { use: two-factor authentication (2FA), avoid: [Two Factor Authentication, two factor authentication] }
+  - { use: multi-factor authentication (MFA), avoid: [multi factor authentication] }
+  - { use: single sign-on (SSO), avoid: [single sign on, S.S.O.] }
+
+# Phrases that must never appear in EXTERNAL assets (compliance judge).
+# TODO(confirm): the sources ban no phrase outright, and soft guidance (exclamation marks, jargon) was not turned into a ban.
+#   Which phrases must never appear in customer-facing copy? Candidates to accept or reject:
+#   internal classification markers such as "Vonage Confidential" (the collateral proposal deck carries it);
+#   unconfirmed commitments such as "guaranteed" or "coming soon" (the lifecycle document wants dates conditional).
 banned_external: []

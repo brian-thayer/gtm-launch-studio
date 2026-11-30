@@ -381,3 +381,25 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
 | T1 | 14: customer_value_positioning, sales_play, battlecard, se_demo, internal_briefing_training, support_impact_kb, cs_impact, pitch_deck_datasheet, product_page, customer_email, enablement_snippet, community_hub_entry, release_notes, changelog | none | 7 (the every-tier ones) |
 | T2 | 4: enablement_snippet, community_hub_entry, release_notes, changelog | none | 9 (7, plus `customer_conversations_change` and `behavior_or_support_change`) |
 | T3 | 2: release_notes, changelog | team_heads_up | 8 (7, plus `behavior_or_support_change`) |
+
+## S12 Ingest the user's brand guidelines (2026-11-30, Sonnet)
+- Built:
+  - `gtm_catalog/brand/voice.md` (about 620 words without comments): the three voice pillars and positioning from the brand guide, headline / subhead / CTA case rules, AP-style commas and dates (user decision), plain-language rules and a 7-row do/don't table from the UX guide;
+  - `claims.md` (about 275 words): proof rules from the lifecycle document (ground every claim, flag conflicts, keep dates conditional, no early outcome data as a public claim, flag specialist claims) and the release notes' four entitlement categories;
+  - `legal.md` (about 350 words): availability labels as the 2026.3 release notes write them, conditional-date and commitment rules, review triggers (Legal, Security, Finance), and a standing rule not to write legal text of our own;
+  - `terminology.yaml`: 10 product names, 16 preferred terms, `banned_external` empty;
+  - `visual.yaml`: 15 colours (14 palette values, all seven semantic roles), 3 font stacks, the primary logo, and the V symbol under `slide.logomark`. `brand/assets/` holds the two logo SVGs the user approved committing. `gtm_catalog/CLAUDE.md` now lists `assets/`.
+- Deviations (details in the card's Notes):
+  - the sources are thinner than the card assumes: the brand guide has no claims, legal or terminology content, the UX guide is UI microcopy, and product names and availability labels come from the 26.3 blog and release notes (with the user's agreement);
+  - 17 `TODO(confirm)` remain, by agreement, because they need Legal, a product-naming owner or the missing "VCC Terminology Guidelines" (grouped by owner in the card);
+  - the role-to-colour mapping is inferred, as the guide defines no roles, and `success` is Cyan by the user's decision;
+  - the user decisions the card asked for: brand guide wins, logos may be committed, Agent Workspace is separate from Intelligent Workspace, the UX "log in" rule dropped.
+- Sign-off: the user signed off `terminology.yaml` and `legal.md` as drafted on 2026-11-30 (open TODOs accepted as follow-ups). After sign-off, two small reviewer-driven edits touched them (a comment in `terminology.yaml`, and an unsupported "(a release number, not a calendar date)" removed from `legal.md`); the user is told in the report.
+- Review: `code-reviewer` **PASS WITH NITS**, no blockers. It re-checked the content against the PDFs with `pdftotext`: all palette values, the brand guide pages cited, the UX guide sections and the release-note wording hold. Fixed: the headline example that broke its own rule, the acronym exceptions, the "space is tight" scope of Latin abbreviations, the inferred release-number remark. Left as follow-ups in the card: brand Markdown comments reach the Catalog page and the prompt prefix unless stripped; the logo files aren't in the version hash and the validator doesn't check hex or logo paths; Cyan and Orange fail WCAG contrast as text; S35 should settle the soft-flag behaviour.
+- Follow-ups (details in the card's Notes): Legal's text for `legal.md`; the "VCC Terminology Guidelines"; a white logo and the logo fill (`#231F20`); S39 to take the icons folder, gradients and the font files; consider extending `Visual` (logomark, white logo) and scoping a term to asset types.
+- Verification:
+  - `uv run gtm catalog validate` (from `backend/`): 0 errors, 32 warnings (27 are the S13 asset-type gaps, 5 are the brand TODO counts), 17 TODO(confirm), version `c411391a9e07`; `--strict` fails only on the S13 gaps;
+  - `uv run pytest` 560 passed (no code changed, run again after the review fixes); the reviewer also ran `ruff check .` and `lint-imports` clean (3 contracts kept);
+  - hex check of `visual.yaml`: 15 of 15 valid, all seven semantic roles present; the palette hex values match the RGB values printed in the guide, 14 of 14; both logo paths resolve;
+  - word budget: `voice.md` + `claims.md` + `legal.md` about 1,820 words with comments (card limit 2,500);
+  - `git status --short gtm_catalog/`: the five brand files, `brand/assets/` and `CLAUDE.md`; nothing under `sources/`.

@@ -1,2 +1,55 @@
-# TODO(confirm): placeholder, replaced in S12 (colours, fonts, logo files).
-colors: {}
+# Visual identity: colours, fonts and logo files for rendered HTML, PPTX and video.
+# source: sources/Vonage BrandGuides_2026.pdf (colour palette p.14-17, typography p.21-24, logo p.10-13).
+#
+# Icons are not part of the catalog. They stay in "gtm_catalog/sources/Vonage Icons/" (453 PNG and SVG files,
+# git-ignored) for S39 (renderer theming) to pick up. The guide's gradients, extrusions and pictograms (p.18-35)
+# are renderer work for S39 too.
+
+colors:
+  # Semantic roles. The guide names its colours but defines no roles, so this mapping is inferred.
+  # TODO(confirm): is each role mapped to the right palette colour? The guide has no success, warning, danger,
+  #   text or background colours, and no green. User decision 2026-11-30: `success` uses Cyan, the nearest palette colour.
+  primary: "#871FFF"      # Primary Purple
+  accent: "#D6219C"       # Magenta
+  secondary: "#80C7F5"    # Cyan, the guide's "Secondary" colour
+  dark: "#3D0049"         # Plum
+  text: "#000000"         # Black
+  text_muted: "#54575E"   # Gray 5
+  background: "#FFFFFF"   # White
+  surface: "#E8EAEE"      # Gray 1
+  border: "#D9DCE3"       # Gray 2
+  success: "#80C7F5"      # Cyan, shared with `secondary`
+  warning: "#FA7554"      # Orange. The guide uses Orange, not Peach, for solid fills (p.17)
+  danger: "#9E1766"       # Raspberry
+
+  # Palette colours without a role.
+  peach: "#FFA68C"        # Gradients only, never a solid fill (p.17)
+  gray_3: "#C2C4CC"
+  gray_4: "#878A91"
+  # Not carried over: Flesh Tone #C3A1CB, which the guide limits to illustrated characters (p.16).
+  # Charts use solid colours, never gradients (p.17).
+
+fonts:
+  # The brand typeface is Spezia (p.21). The guide gives no role per style, so the pairing below is inferred.
+  # For Google platforms where Spezia is unavailable, the guide sets headlines in Montserrat Medium, body copy in
+  # Roboto Light (Roboto Medium for active call-outs, italic for passive ones), eyebrow text in all-caps
+  # Roboto Mono Medium, and CTAs, captions and specifications in sentence-case Roboto Mono Light (p.22).
+  # TODO(confirm): Spezia Wide Medium for headings, Spezia Regular for body and Spezia Semi Mono for eyebrow and
+  #   CTAs? The guide doesn't give a web-safe fallback beyond Montserrat and Roboto, so "Arial, sans-serif" and
+  #   "Consolas, monospace" are my addition. Are the Spezia font files available to the renderer?
+  heading: "Spezia Wide, Montserrat, Arial, sans-serif"
+  body: "Spezia, Roboto, Arial, sans-serif"
+  mono: "Spezia Semi Mono, Roboto Mono, Consolas, monospace"
+  # Tracking: -20 for headlines and subheads, 0 for body, 25 for eyebrow text and CTAs. Leading 120-130% (p.24).
+
+# Logo: the stacked lock-up is the primary logo (p.10). Black or white only, never recoloured, stretched or rotated.
+# Minimum width 65 px (digital) or 0.65 in (print); keep clearspace of one-third the lock-up height.
+# Path is relative to this catalog folder. Committed on the user's say-so, 2026-11-30.
+# TODO(confirm): only the black files were supplied. The guide allows a white logo for dark backgrounds, and the
+#   supplied SVG's fill is #231F20 rather than #000000. Is there a white version, and is that fill acceptable?
+logo: brand/assets/Vonage_Logo_Primary_Black.svg
+
+slide:
+  # The "V" symbol alone: use sparingly, only beside clear Vonage attribution, and with approval from the Brand,
+  # Creative & Campaign Team (p.12). Visual has a single `logo` field, so the symbol is kept here.
+  logomark: brand/assets/Vonage_Logomark_Black.svg
