@@ -1,0 +1,20 @@
+# source: proposal slide 4 ("Customer must set up or change a workflow: Quick start, onboarding guide, or implementation
+#   instructions") and the lifecycle document's conditional table. S11: a trigger lists ONE asset named for the
+#   job, so the three alternatives are one type scaled to the change (see prompt.md). Gate G4, early access
+#   readiness, by the user's answer on 2026-11-30 ("every triggered asset at G4"): the lifecycle document says
+#   that at Alpha/Beta the package is updated for the real access model and conditional onboarding material is added.
+key: onboarding_guide
+name: "Onboarding guide"
+gate: early_access_readiness
+audience: external
+family: generic_doc
+formats: [html, md, json, docx, pdf]
+required_context: [solution.description, solution.prerequisites, solution.customer_actions, solution.availability_status]
+# User answer, 2026-11-30 (S13 sign-off): Enablement creates the onboarding guide, and the whole group of teams that use
+#   it (the gate's product, support and cs) must sign it off, not just one of them.
+# GAP: the catalog only says "any one of these roles may approve" and has no "all of these" (S11's co-approver
+#   follow-up, ROADMAP backlog). approver_roles is therefore left unset, so the gate's roles apply (product, support
+#   or cs), and ONE of them can approve alone. That is weaker than the user's rule. When co-approvers are modelled,
+#   give this asset all of them. Which Enablement team creates it (Product or Sales) is also unrecorded: the spec
+#   has no owner field.
+effort: medium

@@ -46,6 +46,27 @@ def test_the_dev_users_hold_exactly_the_real_catalogs_roles(real: Catalog) -> No
     assert all(len(seed.roles) == 1 for seed in seeds)  # one role each: a dev user is one role's person
 
 
+def test_one_asset_decides_the_tier_and_every_tier_plans_it(real: Catalog) -> None:
+    """The planner has to draft the tier decider before it knows the tier, so every tier must include it
+    (S13: it sits in the smallest tier's core, which every tier inherits)."""
+    decider = real.tier_decider()
+    assert decider is not None
+    assert decider.spec.foundation
+    for tier in real.tiers.tiers:
+        assert decider.spec.key in real.core_assets(tier.key), tier.key
+
+
+def test_every_rubric_checks_grounding_and_external_ones_also_brand_and_compliance(real: Catalog) -> None:
+    """The add-asset-type convention: grounding always, plus brand and terminology and compliance for an
+    external audience. Keeps later asset types (S13's follow-ups, S14) honest."""
+    assert real.asset_types
+    for key, asset in real.asset_types.items():
+        criteria = {criterion.key for criterion in asset.rubric.criteria}
+        assert "grounding" in criteria, key
+        if asset.spec.audience == "external":
+            assert {"brand_and_terminology", "compliance"} <= criteria, key
+
+
 @pytest.fixture
 def settings(settings: Settings) -> Settings:
     """Shadows the shared fixture: the app in this module's tests serves the real catalog."""

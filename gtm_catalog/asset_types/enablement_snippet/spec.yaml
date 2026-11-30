@@ -1,0 +1,17 @@
+# source: proposal slide 3, T2 internal list ("Short enablement snippet") and slide 2's internal questions ("Who benefits?
+#   How do I explain or demonstrate it? What changed? What should I do when a customer asks?"). T2 has "no
+#   mandatory training or campaign", so this is a note and not a training pack. T1 inherits it.
+key: enablement_snippet
+name: "Enablement snippet"
+gate: solution_asset_plan
+audience: internal
+family: generic_doc
+formats: [html, md, json, docx]
+required_context: [solution.what_changes, solution.customer_value, solution.target_audience]
+# source: role table, "Product Enablement": product truth in field-facing content, product training, product knowledge.
+# Confirmed by the user, 2026-11-30 (S13 sign-off): Product Enablement is the accountable approver. The role table gives
+#   selling practice to Sales Enablement and says mixed assets need both reviews, which the catalog can't express
+#   (see S11's follow-ups).
+approver_roles: [product_enablement]
+# TODO(confirm): the proposal says "short" and gives no length. Should there be a maximum (for example `length: {max_words: N}`)?
+effort: medium

@@ -1,0 +1,14 @@
+# source: proposal slide 3 ("Concise changelog" at T3, "Changelog" at T2) and the lifecycle document ("concise internal
+#   changelog"). INTERNAL by the user's answer, 2026-11-30: the slide lists it as internal at T3 and external at T2.
+#   Customers get the release notes instead.
+key: changelog
+name: "Changelog"
+gate: solution_asset_plan
+audience: internal
+family: generic_doc
+formats: [md, html, json]
+required_context: [solution.what_changes]
+# approver_roles is not set, so the gate's approver applies: product (the role table gives the Product Manager the
+#   release facts). Confirmed by the user, 2026-11-30 (S13 sign-off).
+# TODO(confirm): the proposal says "concise" and gives no length. Should there be a maximum (for example `length: {max_words: N}`)?
+effort: low

@@ -1,0 +1,18 @@
+# source: user answer, 2026-11-30 (S13): a short internal enablement video for sellers and support, optional at T1 (tiers.yaml
+#   optional, never inherited). The sources name no video asset, so every part of this type is the user's addition and
+#   its structure is inferred (prompt.md). It is opt-in per solution, so no fact switches it on.
+key: internal_launch_video
+name: "Internal launch video"
+gate: solution_asset_plan
+audience: internal
+family: launch_video
+depends_on: [customer_value_positioning]
+formats: [html, md, json, pptx, mp4, srt]
+required_context: [solution.customer_value, solution.capabilities, solution.demo_flow]
+# source: role table, "Product Enablement": product training, demo accuracy and product knowledge.
+# Confirmed by the user, 2026-11-30 (S13 sign-off): Product Enablement is the accountable approver. Sales Enablement owns
+#   selling practice and the table asks for both reviews on mixed assets, which the catalog can't express (see S11's
+#   follow-ups).
+approver_roles: [product_enablement]
+# TODO(confirm): no video length or scene count was given. Set one when the launch_video family is built (S34, S39).
+effort: medium

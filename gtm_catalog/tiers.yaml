@@ -3,11 +3,12 @@
 #   sources/GTM Launch Studio POC Lifecycle Gates.md ("Tiered asset catalog"), and the user's answers on
 #   2026-11-30 (cited per block).
 #
-# Asset keys are the sources' own names in snake_case. None has an asset type folder yet: S13 defines them,
-# so `gtm catalog validate` warns about each one until then. The gate each asset belongs to lives in its
-# spec.yaml (S13), not here. The user's gate answers (2026-11-30): core assets, the optional team heads-up
-# and the support impact / KB at G1 (solution_asset_plan); every triggered asset at G4 (early_access_readiness).
-# S11's Notes list each key with its gate.
+# Asset keys are the sources' own names in snake_case, plus two the user added in S13 (tier_classification and
+# internal_launch_video). S13 defined nine asset types (the foundation, T3 and T2 core, support_impact_kb and
+# onboarding_guide); `gtm catalog validate` warns about each key that has no folder yet. The gate each asset
+# belongs to lives in its spec.yaml, not here. The user's gate answers (2026-11-30): core assets, the optional
+# team heads-up and the support impact / KB at G1 (solution_asset_plan); every triggered asset at G4
+# (early_access_readiness). S11's Notes list each key with its gate.
 
 # source: Proposal slide 3 and the lifecycle document: "Tiers are cumulative: T1 includes all T2 and T3 core
 #   collateral plus the T1 additions; T2 includes all T3 core collateral plus the T2 additions."
@@ -42,10 +43,12 @@ tiers:
     # source: proposal slide 3, T1 internal and external lists. "Sales play / talk track + battlecard" is two
     #   assets (sales_play, battlecard); the lifecycle document says to combine talk track, objections and
     #   selling guidance into one play.
-    # Working names, confirmed by the user on 2026-11-30 and decided in S13: "Internal briefing + training",
-    #   "Pitch deck / datasheet + relevant product page" and "Support impact + KB" each pair two things. They
-    #   are single keys (internal_briefing_training, pitch_deck_datasheet, support_impact_kb) except the
-    #   product page. S13 decides whether to split them.
+    # Working names, confirmed by the user on 2026-11-30: "Internal briefing + training", "Pitch deck /
+    #   datasheet + relevant product page" and "Support impact + KB" each pair two things. They are single keys
+    #   (internal_briefing_training, pitch_deck_datasheet, support_impact_kb) except the product page.
+    # Decided in S13 (user answer, 2026-11-30, "accept all"): they stay single keys for now. S13 defines only
+    #   support_impact_kb; the other two are re-examined when they are defined (a deck and a datasheet are two
+    #   output families). See S13's Notes.
     core:
       - customer_value_positioning
       - sales_play
@@ -57,6 +60,10 @@ tiers:
       - pitch_deck_datasheet
       - product_page
       - customer_email
+    # Decided in S13 (user answer, 2026-11-30): a short internal enablement video, opt-in per solution. The sources
+    #   name no video asset, so this key is the user's addition. Optional is never inherited, so T2 and T3 don't get it.
+    optional:
+      - internal_launch_video
     # source: proposal slide 3: "Plan 8 weeks before GA; core assets by Day -14."
     timing:
       anchor: aha.target_ga_date
@@ -118,10 +125,16 @@ tiers:
         description: None.
     channels: []
     # source: proposal slide 3, T3 lists ("Concise changelog", "Release-notes entry").
-    # Working names, confirmed by the user on 2026-11-30 and decided in S13: is the changelog internal or
-    #   external? The slide lists it as internal at T3 and as external at T2. Is "Release-notes entry" (T3)
-    #   the same asset type as "Release notes" (T2, T1)?
+    # Decided in S13 (user answers, 2026-11-30): the changelog is INTERNAL (the slide lists it as internal at T3 and as
+    #   external at T2; the lifecycle document says "concise internal changelog"), and "Release-notes entry" (T3)
+    #   is the same asset type as "Release notes" (T2, T1), written shorter at T3.
+    # Also decided in S13: tier_classification is the foundation asset that decides the tier (spec.yaml: decides:
+    #   tier). The sources name no such asset. It sits in T3's core, so every tier inherits it and the planner
+    #   always has it. The Product Manager alone approves it (the G1 default). It is an internal asset, so it
+    #   is not a customer deliverable; the proposal's rule "create an asset only when it answers a question for
+    #   a defined audience" is met by the tier decision it gives the planning team.
     core:
+      - tier_classification
       - release_notes
       - changelog
     # source: proposal slide 3, "Brief team heads-up only if it helps answer customer questions". The lifecycle
@@ -163,9 +176,9 @@ triggers:
 
   # source: slide 4, "Price, packaging, service terms, or quoting changes: updated pricing / service
   #   description and customer / deal guidance".
-  # Working names, confirmed by the user on 2026-11-30 and decided in S13: two assets, because the
-  #   audiences differ (customers read the description, sellers use the deal guidance). The lifecycle
-  #   document says to keep assets separate when the audience differs.
+  # Working names, confirmed by the user on 2026-11-30: two assets, because the audiences differ (customers
+  #   read the description, sellers use the deal guidance). The lifecycle document says to keep assets
+  #   separate when the audience differs. Neither is defined yet (backlog).
   - key: commercial_terms_change
     label: Price, packaging, service terms or quoting changes
     description: The price, the packaging, the service terms or how a deal is quoted changes.
@@ -189,9 +202,10 @@ triggers:
     assets: [partner_enablement]
 
   # source: slide 4, "Customers need to discover or act on it: in-app notice or direct email".
-  # Working names, confirmed by the user on 2026-11-30 and decided in S13: T1's core already has
-  #   customer_email ("Coordinated customer email"). At T1 this trigger would add a second asset that does
-  #   the same job. S13 decides whether the two merge.
+  # Working names, confirmed by the user on 2026-11-30. Decided in S13 (user answer, 2026-11-30): customer_notice
+  #   stays separate from T1's customer_email ("Coordinated customer email"). The notice is an in-app notice or a
+  #   short direct email at any tier and is due at G4; the email is T1's campaign email and is due at G1.
+  #   Neither is defined yet (backlog).
   - key: customers_must_discover_or_act
     label: Customers need to discover or act on the change
     description: Customers won't find the change on their own, or have to do something about it.
@@ -213,8 +227,8 @@ triggers:
 
   # source: slide 3, T2 internal list: "Battlecard / FAQ if customer conversations change". The asset also
   #   appears in T1's core, so at T1 it is always planned and this trigger doesn't apply.
-  # Working name, confirmed by the user on 2026-11-30 and decided in S13: is "Battlecard / FAQ" at T2 the
-  #   same asset type as T1's "battlecard"?
+  # Working name, confirmed by the user on 2026-11-30. Decided in S13 (user answer, 2026-11-30): "Battlecard /
+  #   FAQ" at T2 is the same asset type as T1's battlecard (family battlecard). Not defined yet (backlog).
   - key: customer_conversations_change
     label: Customer conversations change
     description: What customers ask, or how sellers answer, changes because of this release.
@@ -224,8 +238,9 @@ triggers:
 
   # source: slide 3, T2: "Support impact / KB if behavior or support changes"; T3: "KB only if guidance or
   #   behavior changes". The two conditions are read as one.
-  # Working name, confirmed by the user on 2026-11-30 and decided in S13: is the T3 "KB" the same asset
-  #   type as "Support impact / KB"? Are "behavior changes" and "support changes" one fact, or two?
+  # Working name, confirmed by the user on 2026-11-30. Decided in S13 (user answer, 2026-11-30): the T3 "KB" is the
+  #   same asset type as "Support impact / KB", and "behavior changes" and "support changes" stay one fact.
+  #   Defined in S13 as an EXTERNAL asset (the user's choice: customer-readable KB guidance at every tier).
   - key: behavior_or_support_change
     label: Product behavior, guidance or support changes
     description: The product behaves differently, customer guidance changes, or Support has something new to handle.

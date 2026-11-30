@@ -403,3 +403,23 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - hex check of `visual.yaml`: 15 of 15 valid, all seven semantic roles present; the palette hex values match the RGB values printed in the guide, 14 of 14; both logo paths resolve;
   - word budget: `voice.md` + `claims.md` + `legal.md` about 1,820 words with comments (card limit 2,500);
   - `git status --short gtm_catalog/`: the five brand files, `brand/assets/` and `CLAUDE.md`; nothing under `sources/`.
+
+## S13 Define the user's asset types (2026-11-30, Sonnet)
+- Built:
+  - nine asset types in `gtm_catalog/asset_types/<key>/` (`spec.yaml`, `prompt.md`, `rubric.md` each): the foundation pair `tier_classification` (decides the tier, foundation) and `customer_value_positioning` (foundation, the brief equivalent); T3 and T2 core `release_notes`, `changelog` (internal), `enablement_snippet`, `community_hub_entry`; `support_impact_kb` (external, G1); `onboarding_guide` (G4, trigger `workflow_change`); `internal_launch_video` (T1 optional). Rubrics have 5 or 6 criteria each, with 5, 3 and 1 anchors, and the four external types (`release_notes`, `community_hub_entry`, `support_impact_kb`, `onboarding_guide`) carry Grounding, Brand and terminology, and Compliance;
+  - nine new context keys in `context_keys.yaml` (problem statement, customer value, what changes, capabilities, customer actions, prerequisites, availability status, support impact, demo flow), each tied to a question in the proposal or a section of the release notes;
+  - `tiers.yaml`: `tier_classification` added to T3 core (so every tier plans it), `internal_launch_video` as T1 optional, and the "S13 decides" comments replaced by the user's answers;
+  - the 17 left-out assets as one line each in the ROADMAP backlog;
+  - two taxonomy-free tests in `test_real_catalog.py` (one tier decider that every tier plans; every rubric has grounding, external ones also brand and terminology, and compliance), with the heading rule written into `gtm_catalog/CLAUDE.md` and `backend/CLAUDE.md`.
+- Deviations (details in the card's Notes):
+  - the card says "data only"; I added the two tests, and changed `tiers.yaml` and `context_keys.yaml` as the procedure and S11's Notes call for;
+  - no spec sets a `route` (the default `writer` applies), because `config/models.yaml` doesn't exist yet;
+  - the sources name no tier-classification asset, no brief and no video: those three are the user's additions, and the structures of five types are inferred (no template in the sources).
+- Sign-off: the user signed off the nine types on 2026-11-30 and accepted every inferred approver. For `onboarding_guide` they said Enablement creates it and the whole group of teams that use it must sign off. **The catalog can't express "all of", so any one of product, support or cs can approve it alone: a known gap, first concrete case for the co-approver backlog item.**
+- Review: `code-reviewer` **PASS WITH NITS**, no blockers. Applied: the trigger list dropped from the `tier_classification` prompt, the heading rule documented, the `battlecard` gate question (S11 Q9, never asked) added to the backlog, a narrower header comment. Left as follow-ups: pass the confirmed tier into prompt assembly (S34/S35) for the "Depth by tier" sections, and strip HTML comments there.
+- Follow-ups (details in the card's Notes): define the 17 left-out assets (every T1 asset gets `depends_on: [customer_value_positioning]`); an internal support brief now that `support_impact_kb` is external; word limits for `changelog`, `enablement_snippet` and the video; S14 gold examples (the 2026.3 release notes fit `release_notes`); the co-approver decision at the M2 review.
+- Verification:
+  - `uv run gtm catalog validate` (from `backend/`): 0 errors, 43 warnings, 28 `TODO(confirm)`, version `0bc01e3f97ca`. The warnings are the 9 missing gold examples (S14), the 18 undefined-key warnings for the 17 left-out assets, and 16 per-file TODO counts (11 new markers from S13, 17 from S12); `--strict` fails only on the first two kinds;
+  - `uv run gtm catalog show`: none of the nine types is listed as undefined; the 17 undefined keys match the backlog line for line; the matrix shows the T3 core at G1 for every tier;
+  - `uv run pytest` 562 passed (560 before, plus the two new tests); `ruff check .` and `ruff format --check .` clean; `pyright` 0 errors; `lint-imports` 3 contracts kept;
+  - `git status --short`: only `gtm_catalog/` (asset types, `tiers.yaml`, `context_keys.yaml`, `CLAUDE.md`), `backend/` (one test, one CLAUDE.md) and `docs/plan/`; nothing under `sources/`.

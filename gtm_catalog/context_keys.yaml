@@ -36,3 +36,40 @@ context_keys:
   - { key: solution.customers_must_discover_or_act, label: "Customers need to discover or act on it", description: "Whether customers won't find the change on their own or have to do something about it.", type: boolean, sources: [document, note, qa] }
   - { key: solution.changes_customer_conversations, label: "Customer conversations change", description: "Whether what customers ask or how sellers answer changes because of the release.", type: boolean, sources: [document, note, qa] }
   - { key: solution.changes_behavior_or_support, label: "Behavior, guidance or support changes", description: "Whether the product behaves differently, customer guidance changes or Support has something new to handle.", type: boolean, sources: [document, note, qa] }
+
+  # ------------------------------------------------------------------------------------------- S13
+  # The facts the nine asset types of S13 need (`required_context` in their spec.yaml files). Each is a
+  # question the proposal says an asset must answer (slide 2: "Why does this matter to me? What changes? What
+  # do I need to do? Where do I learn more or get help?" for customers; "Who benefits? How do I explain or
+  # demonstrate it? What changed? What should I do when a customer asks?" for internal teams), or a field the
+  # lifecycle document says to monitor ("What to monitor"). Sources are input kinds, not Aha! fields: the live
+  # Aha! field names are still open (S17), so `aha` appears only where Aha! plausibly carries the fact.
+  # TODO(confirm): the names, types and descriptions of these nine keys are mine, derived from the sources above, not
+  #   the user's. Are these the facts to ask for? Add a key when a later asset type needs one.
+
+  # source: lifecycle document, "Opportunity Framed" and "Initial-generation entry conditions" ("the problem and affected audience").
+  - { key: solution.problem_statement, label: "Customer problem", description: "The problem the solution addresses for customers, in their terms.", type: text, sources: [aha, document, note, qa] }
+
+  # source: proposal slide 2, "Why does this matter to me?" and "Who benefits?".
+  - { key: solution.customer_value, label: "Customer value", description: "What customers gain from the solution, in their terms and not as a feature list.", type: text, sources: [document, note, qa] }
+
+  # source: proposal slide 2, "What changes?" and "What changed?"; release notes p.7-9 ("Summary", "What is not changing").
+  - { key: solution.what_changes, label: "What changes for customers", description: "What is different for customers after the release: what is new, changed or removed.", type: text, sources: [aha, document, note, qa] }
+
+  # source: release notes p.8 and p.48-49 ("Key capabilities"); lifecycle document, "What to monitor" (functional requirements).
+  - { key: solution.capabilities, label: "Capabilities", description: "What the solution lets customers do, one item per capability.", type: list, sources: [aha, document, note, qa] }
+
+  # source: proposal slide 2, "What do I need to do?"; release notes p.7 ("What You Need to Do").
+  - { key: solution.customer_actions, label: "What customers need to do", description: "The steps a customer or administrator has to take, in order, with any deadline.", type: list, sources: [document, note, qa] }
+
+  # source: lifecycle document, "What to monitor" ("customer prerequisites") and the G4 exit evidence ("prerequisites").
+  - { key: solution.prerequisites, label: "Prerequisites", description: "What a customer needs in place before they can use the solution: access, packages, configuration and eligibility.", type: list, sources: [document, note, qa] }
+
+  # source: lifecycle document, "What to monitor" ("target phase", "dates/availability"); brand/legal.md, "Availability labels".
+  - { key: solution.availability_status, label: "Availability status", description: "Where the solution stands for customers, in the context's own words: Alpha, Beta, early access, preview, general availability, or another status.", type: text, sources: [aha, document, qa] }
+
+  # source: lifecycle document, "What to monitor" ("support/delivery assumptions"); proposal slide 3 ("Support impact / KB if behavior or support changes").
+  - { key: solution.support_impact, label: "Support impact", description: "What the change means for customer support: new questions, new failure modes, known issues and workarounds.", type: text, sources: [document, note, qa] }
+
+  # source: lifecycle document, "Product behavior / scope / technical change" row ("demo flow changes"); proposal slide 2, "How do I explain or demonstrate it?".
+  - { key: solution.demo_flow, label: "Demo flow", description: "The path through the product that a demonstration or walkthrough follows, one item per step.", type: list, sources: [document, note, qa] }

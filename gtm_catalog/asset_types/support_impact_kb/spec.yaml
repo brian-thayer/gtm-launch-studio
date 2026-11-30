@@ -1,0 +1,17 @@
+# source: proposal slide 3 ("Support impact + KB" at T1, "Support impact / KB if behavior or support changes" at T2, "KB only
+#   if guidance or behavior changes" at T3). User answers, 2026-11-30: one asset type at every tier, gate G1 at
+#   every tier (S11), and EXTERNAL (S13: customer-readable KB guidance). The proposal lists it as INTERNAL at T1 and T2.
+key: support_impact_kb
+name: "Support impact and KB"
+gate: solution_asset_plan
+audience: external
+family: generic_doc
+formats: [html, md, json, docx]
+required_context: [solution.what_changes, solution.support_impact, solution.availability_status]
+# source: role table, "Support / Customer Success / Professional Services": KBs and support notices; "Each asset has one
+#   accountable owner among these functions."
+# Confirmed by the user, 2026-11-30 (S13 sign-off): Support is the accountable approver (not CS or Professional Services).
+approver_roles: [support]
+# TODO(confirm): the internal half of "Support impact" (how Support should handle the change, escalation, internal
+#   known issues) has no asset now that this one is external. Is a separate internal support brief needed?
+effort: medium

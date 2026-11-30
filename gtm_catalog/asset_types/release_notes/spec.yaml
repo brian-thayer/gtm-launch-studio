@@ -1,0 +1,14 @@
+# source: proposal slide 3 ("Release-notes entry" at T3, "Release notes" at T2 and T1) and the lifecycle document (T3:
+#   "External release-notes entry"). One asset type at every tier (user answer, 2026-11-30), written shorter at T3.
+#   The entry structure follows the user's published release notes (sources/26SEP_APPs_Release_Notes_2026_3_R2.pdf p.7-9, p.48-49).
+key: release_notes
+name: "Release notes"
+gate: solution_asset_plan
+audience: external
+family: generic_doc
+formats: [html, md, json, docx, pdf]
+required_context: [solution.description, solution.what_changes, solution.target_audience, solution.availability_status]
+# approver_roles is not set, so the gate's approver applies: product, who owns "release facts" in the role table.
+# Confirmed by the user, 2026-11-30 (S13 sign-off): the Product Manager is the accountable approver. (The role table
+#   gives PMM "external campaign/content choices" and Product Enablement the product claims in field-facing content.)
+effort: medium

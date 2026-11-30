@@ -1,0 +1,18 @@
+# source: proposal slide 3, T1 internal list ("Customer value + positioning"); the lifecycle document ("Customer value and
+#   positioning" under T1 core). Foundation by the user's answer, 2026-11-30 (S13): this is the "GTM brief
+#   equivalent" the other T1 assets build on. Core at T1 only, so T2 and T3 solutions don't get it and
+#   nothing at T2 or T3 may depend on it.
+key: customer_value_positioning
+name: "Customer value and positioning"
+gate: solution_asset_plan
+audience: internal
+family: generic_doc
+foundation: true
+formats: [html, md, json, docx]
+required_context: [solution.description, solution.problem_statement, solution.customer_value, solution.target_audience]
+# source: role table, "Product Marketing (PMM)": owns positioning and the value narrative; "Required when: ... customer
+#   value/positioning and launch messaging".
+# Confirmed by the user, 2026-11-30 (S13 sign-off): PMM is the accountable approver. The G1 default would be product,
+#   which the role table makes the owner of scope.
+approver_roles: [pmm]
+effort: high

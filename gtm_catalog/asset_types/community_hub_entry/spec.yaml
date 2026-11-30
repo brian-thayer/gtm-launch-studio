@@ -1,0 +1,16 @@
+# source: proposal slide 3 ("Product / Community Hub entry where used" at T2, "Product / Community Hub content where used"
+#   at T1). "Where used" is read as a note, not a condition (user answer, 2026-11-30, S11), so it is core at T2 and T1.
+#   The hub's role comes from the release notes p.2 ("Community Hub - Release highlights, configuration guides,
+#   recorded webinars, and discussion forums"). The Community Hub file in sources/ is only a link.
+key: community_hub_entry
+name: "Community Hub entry"
+gate: solution_asset_plan
+audience: external
+family: generic_doc
+formats: [html, md, json]
+required_context: [solution.description, solution.capabilities, solution.target_audience, solution.availability_status]
+# source: role table, "Product Marketing (PMM)": market-facing message and external content choices.
+# Confirmed by the user, 2026-11-30 (S13 sign-off): PMM is the accountable approver. Product Enablement signs off
+#   product claims in field-facing content, but a hub entry is customer-facing.
+approver_roles: [pmm]
+effort: medium

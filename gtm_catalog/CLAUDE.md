@@ -27,3 +27,4 @@ This folder is the single source of truth for brand, lifecycle gates, launch tie
 4. Gold examples must be **redacted**: no real customer names unless the user says they're public, no personal data, no confidential numbers. Replace them with `[Customer A]`, `[X%]` and similar placeholders.
 5. A prompt describes *what good looks like*, not the product facts. Facts come from the context snapshot at runtime.
 6. Run `gtm catalog validate` after every change, then show the user a summary of what changed and every TODO.
+7. **Rubric headings are checked by a test** (`backend/tests/service/test_real_catalog.py`). A rubric always has a `## Grounding` criterion, and an external asset's also has `## Brand and terminology` and `## Compliance`, written exactly so (the criterion key is the heading in snake_case: `brand_and_terminology`). Any other heading text, such as `## Brand & terminology`, fails the test.

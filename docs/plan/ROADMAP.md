@@ -38,7 +38,7 @@ Order: run the code steps first (S10a → S10 → S10b → S15 → S15b), becaus
 | S15b | Catalog page; login follow-ups (SSO `next`, error messages, server-error page, `safeNext` parity) | done | S15 | approve `npm install react-markdown` |
 | S11 | Ingest tier framework and lifecycle (`/ingest-tier-framework`) | done | S10b | **lifecycle gates and approvers, answers, sign-off** |
 | S12 | Ingest brand guidelines (`/ingest-brand-guidelines`) | done | S10b | **review terminology and legal, logo decision** |
-| S13 | Define asset types (`/add-asset-type`) | todo | S11 | **MVP set, review** |
+| S13 | Define asset types (`/add-asset-type`) | done | S11 | **MVP set, review** |
 | S14 | Gold examples (`/add-gold-example`) | todo | S13 | **examples, redaction sign-off** |
 | — | **/review-milestone M2** (Opus) | todo | S10a–S15b | |
 
@@ -95,14 +95,31 @@ Order: run the code steps first (S10a → S10 → S10b → S15 → S15b), becaus
 | S47 | `docs/security.md`, `docs/hosting.md` hardening checklist, final security review |
 
 ## Backlog (unscheduled)
-- **Co-approvers and claim-triggered reviewers (S11, decide at the M2 review):** the lifecycle document requires co-approvers for mixed assets and reviewers (Legal, Security, Finance, Support, Channel, Communications) added only where an asset makes a relevant claim. The catalog has any-one-of approver lists only, so S11 encoded the accountable approver and left the rest. Either a schema step (required co-approvers, conditional reviewers) or part of the review state machine (S36); the G5 "all selected assets approved" check belongs with it. Detail: S11 card Notes.
+- **Co-approvers and claim-triggered reviewers (S11, decide at the M2 review):** the lifecycle document requires co-approvers for mixed assets and reviewers (Legal, Security, Finance, Support, Channel, Communications) added only where an asset makes a relevant claim. The catalog has any-one-of approver lists only, so S11 encoded the accountable approver and left the rest. Either a schema step (required co-approvers, conditional reviewers) or part of the review state machine (S36); the G5 "all selected assets approved" check belongs with it. Detail: S11 card Notes. **A concrete case from S13 (user, 2026-11-30):** `onboarding_guide` is created by Enablement and the whole group of teams that use it (product, support, cs) must sign it off. Today any one of them can approve alone.
 - **Concurrent role inserts:** two processes syncing the same new role key at once (several API processes starting together, or a reload racing an OIDC sign-in) can raise an `IntegrityError` in `put_role` / `ensure_role`. Retry on conflict, with the multi-process hosting item below (S33 covers `IntegrityError` → `ConflictError`).
 - **Catalog reload across processes** for hosting with several API processes: store the active `version_hash` in the database and have each process reload when it differs (S15 reloads only the process that served the request; S33 covers the worker).
 - Activity page: the actor filter becomes a select once an endpoint lists users (S08 follow-up).
 - Type-aware ESLint once there is more feature code (S03 follow-up).
 - Run the OIDC flow against a real IdP (Entra ID or Okta) before hosting (S09 follow-up; the flow is only tested against `FakeIdp`).
 - Editing the catalog in the UI (files plus review stay the source of truth until then).
-- Define the non-MVP asset types that S13 leaves out (S13 adds one line per key here).
+- **Asset types S13 left out** (run `/add-asset-type <key>`; each is already named in `tiers.yaml`, and until it has a folder the validator warns). Every T1 asset below should set `depends_on: [customer_value_positioning]`, the foundation brief.
+  - define asset type `sales_play`: T1 core, G1. One play that combines talk track, objections and selling guidance (proposal slide 4).
+  - define asset type `battlecard`: T1 core and the T2 `customer_conversations_change` trigger, G1, family `battlecard`. The same type as T2's "Battlecard / FAQ". **Confirm the gate with the user (S11 question 9):** G1 was assumed by analogy with `support_impact_kb`, never asked.
+  - define asset type `se_demo`: T1 core, G1.
+  - define asset type `internal_briefing_training`: T1 core, G1. One key for "Internal briefing + training"; split it if the two differ in audience or job.
+  - define asset type `cs_impact`: T1 core, G1.
+  - define asset type `pitch_deck_datasheet`: T1 core, G1. A deck and a datasheet are two output families (`deck`, `generic_doc`): decide whether to split when defining.
+  - define asset type `product_page`: T1 core, G1.
+  - define asset type `customer_email`: T1 core, G1, family `email_set`. Stays separate from `customer_notice`.
+  - define asset type `team_heads_up`: T3 optional, G1.
+  - define asset type `technical_guide`: `technical_surface_affected` trigger, G4. The source says "technical / API guide or clear security / compliance information": decide whether that is one type.
+  - define asset type `pricing_service_description`: `commercial_terms_change` trigger, G4, external.
+  - define asset type `deal_guidance`: `commercial_terms_change` trigger, G4, internal (sellers).
+  - define asset type `service_delivery_guide`: `professional_services_in_offer` trigger, G4. The source lists SOW, implementation plan and service guidance: decide one type or several.
+  - define asset type `partner_enablement`: `partner_involved` trigger, G4.
+  - define asset type `customer_notice`: `customers_must_discover_or_act` trigger, G4. An in-app notice or a short direct email at any tier. Stays separate from `customer_email`.
+  - define asset type `press_analyst_content`: `broad_audience_justified` trigger, G4.
+  - define asset type `webinar`: `broad_audience_justified` trigger, G4.
 - **User action:** put `%APPDATA%\Python\Python312\Scripts` on the Windows user PATH so the format and stop-test hooks run (S02 follow-up; they skip quietly until then).
 - Live Aha! API connector (replaces the mock behind `AhaSource`; needs an API key and a service user).
 - Postgres in docker-compose for local parity testing.
