@@ -423,3 +423,20 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - `uv run gtm catalog show`: none of the nine types is listed as undefined; the 17 undefined keys match the backlog line for line; the matrix shows the T3 core at G1 for every tier;
   - `uv run pytest` 562 passed (560 before, plus the two new tests); `ruff check .` and `ruff format --check .` clean; `pyright` 0 errors; `lint-imports` 3 contracts kept;
   - `git status --short`: only `gtm_catalog/` (asset types, `tiers.yaml`, `context_keys.yaml`, `CLAUDE.md`), `backend/` (one test, one CLAUDE.md) and `docs/plan/`; nothing under `sources/`.
+
+## Re-plan: generate-first vertical slice (2026-11-30, Sonnet, planning only)
+- Why: S14 (gold examples) waits on the user's colleagues, and the roadmap held M3 behind `/review-milestone M2`. The user asked for the quickest path to a UI where product context goes in and tier-appropriate, brand-conformant drafts come out, with every other step resequenced behind that proof.
+- Findings (read-only research):
+  - S14 blocks nothing in code (a missing example is a validator warning; prompts and specs don't reference examples). The real blocker for M3+ was the process (cards written at the M2 review).
+  - The catalog can already drive generation: 9 asset types, the brand layer, 3 tiers. With today's catalog T3 plans 3 assets, T2 plans 5 and T1 plans 7 (the other 7 T1 core types are undefined).
+  - Nothing exists on the generation side: no solutions, facts, jobs, assets or `llm_calls`, no `LLMClient`, and neither `anthropic` nor `boto3` is a dependency.
+  - Aha! exports differ between samples (different column names, several sheets), so the importer has to work with any column set.
+- Decisions (the user's answers): notes and documents first, and Aha! CSV/XLSX in the slice too (amended during planning); chunks, notes and Aha! columns are the facts, with no LLM extraction yet; Sonnet 5.5 for drafting while the flow is tuned; one Aha! row is one solution; columns are read by labelled pass-through plus editable aliases plus a preview, with no LLM column interpretation. The user says AWS access is ready. That is not an approval of any Bedrock call; S30 and the checkpoints each need one.
+- Built (documents only, no code, catalog or config change):
+  - `docs/adr/0007-generate-first-slice.md`;
+  - the MV milestone in `ROADMAP.md`, with S14 and the M2 review set to `blocked`, and every moved or deferred M3 to M5 step annotated;
+  - ten step cards: S28, S29, S30, S16, S21, S17, S31, S34, S32 (with S33) and S27 (with S38);
+  - three backlog items from the slice.
+- Deviations from the original plan: S33 and S38 are folded into the S32 and S27 cards, so `/implement-step` finds one card per ID; the deferred remainder of a trimmed step gets a `b` suffix when it is carded; the `bedrock-smoke` skill needs a small update in S30 (three calls, tokens instead of dollars).
+- Follow-ups: run `/implement-step S28` (or `next`); the user shares 2 to 3 real Aha! exports before S17; confirm the AWS region and the model ID or ARN before S29.
+- Verification: `git status --short` shows only `docs/` changes plus the plan file under `.claude/plans/`; `uv run gtm catalog validate` still reports 0 errors, 43 warnings, 28 `TODO(confirm)` and version `0bc01e3f97ca`, the same as after S13.

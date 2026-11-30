@@ -39,43 +39,63 @@ Order: run the code steps first (S10a → S10 → S10b → S15 → S15b), becaus
 | S11 | Ingest tier framework and lifecycle (`/ingest-tier-framework`) | done | S10b | **lifecycle gates and approvers, answers, sign-off** |
 | S12 | Ingest brand guidelines (`/ingest-brand-guidelines`) | done | S10b | **review terminology and legal, logo decision** |
 | S13 | Define asset types (`/add-asset-type`) | done | S11 | **MVP set, review** |
-| S14 | Gold examples (`/add-gold-example`) | todo | S13 | **examples, redaction sign-off** |
-| — | **/review-milestone M2** (Opus) | todo | S10a–S15b | |
+| S14 | Gold examples (`/add-gold-example`) | blocked (waiting on the user's colleagues' examples; nothing in code needs it, see MV) | S13 | **examples, redaction sign-off** |
+| — | **/review-milestone M2** (Opus) | blocked (runs when S14 lands, or after MV checkpoint 3, whichever the user chooses) | S10a–S15b | |
 
-## M3: Progressive product context (outline; cards written at the M2 review)
+## MV: Generate-first slice (re-sequenced 2026-11-30; step cards written; ADR-0007)
+**Goal:** a user drops product context into the UI (an Aha! CSV/XLSX row whose columns can differ from one export to the next, documents, notes), sets a tier, and gets Claude-drafted assets for that tier that follow the brand and voice already in `gtm_catalog/brand/`. Drafts cite facts, are checked deterministically for grounding and terminology, and are labelled "Draft, not reviewed": nothing is approved, judged by an LLM, rendered or made stale-aware yet. Gold examples (S14) and the M2 review no longer block this work. Each step below is the trimmed version of the original step with the same ID; what a card leaves out is listed in its Out of scope and in the "After MV" order. The LLM track (S28 to S30) and the context track (S16, S21, S17) are independent, so either can go first; S31 needs the context track and S34 needs both.
+
+| Step | Title | Status | Depends on | Human |
+|---|---|---|---|---|
+| S28 | `LLMClient` port, schema-driven `MockLLM`, `llm_calls` (tokens) | todo | S15b | |
+| S29 | Bedrock adapter (Mantle, structured output, effort, cache breakpoints, typed errors), `config/models.yaml` | todo | S28 | approve `uv add anthropic boto3`; confirm region and model ID or ARN |
+| S30 | Bedrock smoke run (**checkpoint 1**) | todo | S29 | **the user approves the run** |
+| S16 | Solutions, context sources, facts and snapshots (ADR-0003), notes API, tier setting | todo | S15 | |
+| S21 | Document upload, BlobStore, text extraction, heading chunks as facts | todo | S16 | approve `uv add python-multipart python-docx pypdf` |
+| S17 | Aha! CSV/XLSX import for any column set: pass-through facts, alias tags, preview API | todo | S16, S21 | approve `uv add openpyxl`; **2 to 3 real exports as fixtures** |
+| S31 | Layered, cache-stable prompt assembly (brand layer, untrusted-data fence, tier depth) | todo | S16, S17, S21 | |
+| S34 | Writer, `generic_doc` and `classification` schemas, grounding and brand checks, stored drafts, `gtm solution generate` (**checkpoint 2**) | todo | S28, S29, S30, S31 | **the user approves a real run and judges the drafts** |
+| S32 | Planner, job queue, worker and the generation API (S32 + S33, polling) | todo | S34 | |
+| S27 | Solution workspace UI: context in, import preview, tier, plan, generate, draft viewer (S27 + S38, **checkpoint 3**) | todo | S32, S17, S21 | **the user approves a real run and judges the T3, T2 and T1 sets** |
+
+**After MV (the original steps resume, in this order):** S14 gold examples (into the empty slot S31 leaves) and `/review-milestone M2` → opt-in triggers and optional assets (unlocks `onboarding_guide`) → S35 judges → S22 extraction with S24 gaps and S23 corrections (and an optional LLM column-meaning pass for the Aha! importer) → S36 approvals, RBAC and the co-approver decision (then tier-setting moves to the tier decider's approver roles) → S37 freshness → S17b and S19 (several rows into one solution, saved mapping profiles, stage and gate questions), S18, S20 → M6 rendering and video → M7. Catalog work (`/add-asset-type` for the 17 undefined types) can run in parallel at any time; the planner lists an undefined type as "not defined yet".
+
+## M3: Progressive product context (outline; the MV steps were carded on 2026-11-30; the rest are written at the M2 review)
+Status of each step: **MV** = built in the generate-first slice, trimmed (see its card); **deferred** = waits behind MV.
+
 | Step | Title | Ports from old POC |
 |---|---|---|
-| S16 | Domain: Solution, Release, ContextSource, Fact/FactVersion, ContextSnapshot, GateDecision (ADR-0003) | `gtm_os/models.py` (concepts only) |
-| S17 | Aha! CSV/XLSX adapter, column and status mapping, mapping profiles | `ingest/aha_file.py`, `ingest/base.py`, `config/aha_mapping.yaml`, `tests/test_ingest_events.py` (mapping parts) |
-| S18 | Safety-rule decision derivation over snapshots | `events.py`, `tests/test_ingest_events.py` |
-| S19 | Import wizard UI (mapping preview, unknown statuses, fill in missing stage/gate/tier) | `workflow/import_questions.py`, `app/pages/1_Import_Aha.py`, `tests/test_import_questions.py` |
-| S20 | Aha! PDF adapter (partial snapshots) | `ingest/aha_pdf.py`, `tests/test_ingest_pdf.py` |
-| S21 | Document upload, BlobStore, text extraction, heading chunks | `ingest/docs.py` |
-| S22 | LLM fact extraction → proposed facts → user confirms (untrusted-input guard) | — |
-| S23 | Notes and corrections, precedence, provenance | — |
-| S24 | Context gaps (`required_context` × tier × gate, plus each trigger's boolean fact) and follow-up questions | — |
-| S25 | Aha! API port + local mock API + webhook stub | `ingest/aha_api.py` (design notes) |
-| S26 | Knowledge base (FTS5) behind `KnowledgeSource` | `context/local_kb.py`, `knowledge/` |
-| S27 | Portfolio and Solution workspace UI, including trigger switches and optional-asset opt-ins (audited user actions, ADR-0005) | `app/Home.py`, `app/pages/3_Asset_Matrix.py` (ideas only) |
+| S16 | **MV (trimmed).** Domain: Solution, ContextSource, Fact/FactVersion, ContextSnapshot (ADR-0003). Release and GateDecision deferred to S16b | `gtm_os/models.py` (concepts only) |
+| S17 | **MV (trimmed, any column set).** Aha! CSV/XLSX adapter. Multi-row merge, saved mapping profiles and status mapping deferred to S17b | `ingest/aha_file.py`, `ingest/base.py`, `config/aha_mapping.yaml`, `tests/test_ingest_events.py` (mapping parts) |
+| S18 | Deferred. Safety-rule decision derivation over snapshots (needs lifecycle stage and gate decisions) | `events.py`, `tests/test_ingest_events.py` |
+| S19 | Deferred. Import wizard UI (unknown statuses, fill in missing stage/gate/tier). MV's one-screen import preview (in S27) replaces its V1 needs | `workflow/import_questions.py`, `app/pages/1_Import_Aha.py`, `tests/test_import_questions.py` |
+| S20 | Deferred. Aha! PDF adapter (partial snapshots) | `ingest/aha_pdf.py`, `tests/test_ingest_pdf.py` |
+| S21 | **MV (trimmed).** Document upload, BlobStore, text extraction, heading chunks (md, txt, docx, pdf) | `ingest/docs.py` |
+| S22 | Deferred. LLM fact extraction → proposed facts → user confirms (untrusted-input guard) | — |
+| S23 | Deferred. Notes and corrections, precedence, provenance (MV has notes, with no corrections) | — |
+| S24 | Deferred. Context gaps (`required_context` × tier × gate, plus each trigger's boolean fact) and follow-up questions. MV's "missing inputs" list in each draft stands in | — |
+| S25 | Deferred. Aha! API port + local mock API + webhook stub | `ingest/aha_api.py` (design notes) |
+| S26 | Deferred. Knowledge base (FTS5) behind `KnowledgeSource` | `context/local_kb.py`, `knowledge/` |
+| S27 | **MV (trimmed, with S38).** Solution workspace UI. Portfolio view, trigger switches and optional-asset opt-ins (audited user actions, ADR-0005) deferred to S27b | `app/Home.py`, `app/pages/3_Asset_Matrix.py` (ideas only) |
 
-## M4: LLM layer on Bedrock (outline)
+## M4: LLM layer on Bedrock (outline; S28 to S31 were pulled into MV and carded on 2026-11-30)
 | Step | Title | Ports |
 |---|---|---|
-| S28 | `LLMClient` port, schema-driven `MockLLM`, `llm_calls` log and cost | `llm/base.py` (pricing idea) |
-| S29 | Bedrock adapter (Mantle, parse, streaming, effort, cache breakpoints, refusal middleware, budget guard), `config/models.yaml` | `llm/bedrock_claude.py` |
-| S30 | Smoke script, `/bedrock-smoke`, `bedrock` pytest marker. **The user approves the run** | `scripts/smoke_bedrock.py` |
-| S31 | Layered, cache-stable prompt assembly | `config/prompts/*`, `agents/prompting.py` |
+| S28 | **MV (trimmed).** `LLMClient` port, schema-driven `MockLLM`, `llm_calls` log. Dollar cost and pricing deferred | `llm/base.py` (pricing idea) |
+| S29 | **MV (trimmed).** Bedrock adapter (Mantle, parse, streaming, effort, cache breakpoints), `config/models.yaml`. Refusal middleware and the budget guard deferred to S29b | `llm/bedrock_claude.py` |
+| S30 | **MV.** Smoke script, `/bedrock-smoke`, `bedrock` pytest marker. **The user approves the run** | `scripts/smoke_bedrock.py` |
+| S31 | **MV (trimmed).** Layered, cache-stable prompt assembly. The examples layer stays an empty slot until S14 | `config/prompts/*`, `agents/prompting.py` |
 
-## M5: Generation engine and review (outline)
+## M5: Generation engine and review (outline; S32, S33, S34 and S38 were pulled into MV and carded on 2026-11-30)
 | Step | Title | Ports |
 |---|---|---|
-| S32 | Planner: core (inherited) ∪ applied triggers ∪ opted-in optional (ADR-0005); catch-up, foundation gating, tier after approval, DAG, BLOCKED; timing as due dates only | `workflow/orchestrator.py`, `tests/test_workflow.py` |
-| S33 | Job queue and worker, SSE progress (ADR-0004); SQLite `BEGIN IMMEDIATE` writes and `IntegrityError` → `ConflictError`; the worker reloads the catalog when `version_hash` changed | — |
-| S34 | Writer, schema families, manifests | `agents/writer.py`, `agents/schemas.py` |
-| S35 | Judges: deterministic + rubric LLM panel + auto-revision | `agents/judges.py`, `config/prompts/judge.md.j2` |
-| S36 | Review state machine, RBAC approvals, edit capture | `workflow/gates.py` |
-| S37 | Freshness: snapshot diff → stale → regenerate-with-diff | `workflow/gates.py` (stale), `orchestrator.refresh_stale` |
-| S38 | Asset review UI (preview, citations, judge flags, redline, approve) | `app/pages/4_Review_Queue.py` (ideas only) |
+| S32 | **MV (trimmed, with S33).** Planner: core with inheritance, foundation first, undefined types flagged. Applied triggers, opted-in optional assets, catch-up, foundation gating, DAG, BLOCKED and due dates deferred to S32b | `workflow/orchestrator.py`, `tests/test_workflow.py` |
+| S33 | **MV (trimmed, folded into S32's card).** Job queue and worker with polling. SSE, leases, backoff, `requires` tags, and the worker reloading the catalog when `version_hash` changed deferred to S33b | — |
+| S34 | **MV (trimmed).** Writer, `generic_doc` and `classification` schemas, manifests, deterministic checks, generate CLI. Other families deferred | `agents/writer.py`, `agents/schemas.py` |
+| S35 | Deferred. Judges: deterministic + rubric LLM panel + auto-revision | `agents/judges.py`, `config/prompts/judge.md.j2` |
+| S36 | Deferred. Review state machine, RBAC approvals, edit capture | `workflow/gates.py` |
+| S37 | Deferred. Freshness: snapshot diff → stale → regenerate-with-diff (MV shows only a non-triggering "context changed" hint) | `workflow/gates.py` (stale), `orchestrator.refresh_stale` |
+| S38 | **MV (trimmed, folded into S27's card).** Draft viewer with citations and checks. Judge flags, redline and approve deferred to S38b | `app/pages/4_Review_Queue.py` (ideas only) |
 
 ## M6: Rendering, launch, video (outline)
 | Step | Title | Ports |
@@ -96,6 +116,11 @@ Order: run the code steps first (S10a → S10 → S10b → S15 → S15b), becaus
 
 ## Backlog (unscheduled)
 - **Co-approvers and claim-triggered reviewers (S11, decide at the M2 review):** the lifecycle document requires co-approvers for mixed assets and reviewers (Legal, Security, Finance, Support, Channel, Communications) added only where an asset makes a relevant claim. The catalog has any-one-of approver lists only, so S11 encoded the accountable approver and left the rest. Either a schema step (required co-approvers, conditional reviewers) or part of the review state machine (S36); the G5 "all selected assets approved" check belongs with it. Detail: S11 card Notes. **A concrete case from S13 (user, 2026-11-30):** `onboarding_guide` is created by Enablement and the whole group of teams that use it (product, support, cs) must sign it off. Today any one of them can approve alone.
+- **From the generate-first slice (ADR-0007), hosting readiness:**
+  - Per-solution ownership and sharing: in MV any signed-in reader sees every solution (S16).
+  - Upload retention, virus scanning and replacing a document with a new revision (S21).
+  - Tier-setting by the tier decider's approver roles only (S36); in MV any holder of `context:write` sets it.
+  - Dollar cost per call and per run from a pricing config, and a per-job and per-day budget cap (S29b); MV logs tokens and caps `max_tokens` and the context size.
 - **Concurrent role inserts:** two processes syncing the same new role key at once (several API processes starting together, or a reload racing an OIDC sign-in) can raise an `IntegrityError` in `put_role` / `ensure_role`. Retry on conflict, with the multi-process hosting item below (S33 covers `IntegrityError` → `ConflictError`).
 - **Catalog reload across processes** for hosting with several API processes: store the active `version_hash` in the database and have each process reload when it differs (S15 reloads only the process that served the request; S33 covers the worker).
 - Activity page: the actor filter becomes a select once an endpoint lists users (S08 follow-up).

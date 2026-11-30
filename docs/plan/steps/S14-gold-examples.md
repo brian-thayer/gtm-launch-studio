@@ -1,6 +1,6 @@
 # S14: Add gold examples for the MVP asset types
 
-Status: todo
+Status: blocked (waiting on the user's colleagues' examples, 2026-11-30). Nothing in code depends on it: the generate-first slice (MV, ADR-0007) runs without examples, and S31 leaves an empty examples slot that this step fills. Resume when the examples arrive, then run `/review-milestone M2`.
 Milestone: M2
 Depends on: S13
 Human in the loop: **yes**. The user provides past assets under `gtm_catalog/sources/` (ideally `examples/<asset_type>/`, but anywhere is fine; the skill asks which asset type an unclear file belongs to), confirms the redactions, and decides whether each example may be committed.
