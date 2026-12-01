@@ -69,6 +69,9 @@ Configuration comes from `GTM_*` environment variables, or from a git-ignored `b
 | `GTM_ALLOW_BEDROCK` | `false` | Bedrock calls cost money. Leave off unless you have decided to run them: with it off, `bedrock` is refused when the client is built. AWS credentials are never a `GTM_` setting; they come from the standard AWS chain (environment, profile or role). |
 | `GTM_AWS_REGION` | unset | Region for Bedrock, used when `config/models.yaml` has no `region` (one there wins). |
 | `GTM_MODELS_PATH` | `models.yaml` in `GTM_CONFIG_DIR` | The model routes file: which Bedrock model or inference-profile ARN answers each route (`writer`, `smoke`) and its `max_tokens` ceiling. A relative value resolves against the repo root. |
+| `GTM_MAX_UPLOAD_BYTES`, `GTM_UPLOAD_EXTENSIONS` | `10485760` (10 MB), `.md,.txt,.docx,.pdf` | Document upload (`POST /api/solutions/{id}/documents`). A larger file is refused with 413. The extension picks the reader and the content must match it; the client's MIME type is ignored. Uploaded files are stored by their sha256 under `GTM_STORAGE_DIR/blobs/`. Also set a body-size limit at the reverse proxy when hosting: the API reads the upload before it can refuse it. |
+| `GTM_DOC_MAX_TEXT_CHARS`, `GTM_DOC_MAX_CHUNKS`, `GTM_DOC_CHUNK_CHARS` | `250000`, `200`, `2500` | What a document may hold once its text is extracted (a document over either cap is refused), and the size at which a long section is split into several facts. |
+| `GTM_DOC_MAX_UNZIPPED_BYTES`, `GTM_DOC_MAX_PDF_PAGES`, `GTM_DOC_TIMEOUT_SECONDS` | `52428800` (50 MB), `200`, `20` | Guards against a hostile file: what a `.docx`'s ZIP may expand to, a PDF's page count, and how long reading one file may take. |
 | `GTM_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. |
 | `GTM_CORS_ORIGINS` | empty | Comma-separated browser origins allowed to call the API cross-origin. Normally unset: the Vite proxy keeps everything same-origin. `*` is rejected. |
 

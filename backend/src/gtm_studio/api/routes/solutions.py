@@ -1,4 +1,5 @@
-"""``/api/solutions``: create a solution, add notes, remove a wrong source, set the tier and read the facts.
+"""``/api/solutions``: create a solution, add notes and documents, remove a wrong source, set the tier and
+read the facts.
 
 Routers only map: validation of the values, the audit event and the transaction are the services'. In V1 any
 signed-in reader sees every solution (per-solution ownership is a hosting-readiness item, ADR-0007), and any
@@ -7,10 +8,11 @@ holder of ``context:write`` may change one. Nothing here starts generation.
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Path, Response, status
+from fastapi import APIRouter, Depends, File, Path, Response, UploadFile, status
 
-from gtm_studio.api.deps import ContextServiceDep, SolutionServiceDep
+from gtm_studio.api.deps import ContextServiceDep, SolutionServiceDep, get_settings
 from gtm_studio.api.schemas.solutions import (
+    DocumentResponse,
     FactResponse,
     NoteCreate,
     SolutionCreate,
@@ -19,6 +21,7 @@ from gtm_studio.api.schemas.solutions import (
 )
 from gtm_studio.auth.deps import require
 from gtm_studio.domain.identity import Actor, Permission
+from gtm_studio.settings import Settings
 
 router = APIRouter(prefix="/solutions", tags=["solutions"])
 
@@ -56,6 +59,38 @@ def add_note(
 ) -> FactResponse:
     """Add pasted text. It becomes one source and one fact, `F:note.<n>`."""
     return FactResponse.from_view(context.add_note(actor, solution_id, body.text, body.title))
+
+
+@router.post(
+    "/{solution_id}/documents",
+    response_model=DocumentResponse,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        200: {
+            "model": DocumentResponse,
+            "description": "The same file was added before: the existing source.",
+        },
+        404: {"description": "No such solution."},
+        413: {"description": "The file is larger than the upload limit."},
+        422: {"description": "An empty file, a type that is not read, content that does not match its type."},
+    },
+)
+def add_document(
+    solution_id: SolutionId,
+    file: Annotated[UploadFile, File(description="One md, txt, docx or pdf file.")],
+    response: Response,
+    actor: Writer,
+    context: ContextServiceDep,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> DocumentResponse:
+    """Upload one document. Its text is split on headings and each chunk becomes a fact, `F:doc.<n>.<slug>`.
+    The same bytes uploaded again return the existing source (200) and add nothing."""
+    # One byte over the limit is enough to know it is too big, so a huge body is never held in memory.
+    data = file.file.read(settings.max_upload_bytes + 1)
+    added = context.add_document(actor, solution_id, file.filename or "", data)
+    if not added.created:
+        response.status_code = status.HTTP_200_OK
+    return DocumentResponse.from_added(added)
 
 
 @router.get("/{solution_id}/facts", response_model=list[FactResponse], responses=NO_SOLUTION)

@@ -31,6 +31,7 @@ QUIET_LIBRARIES = (
     "botocore",
     "urllib3",
     "sqlalchemy.engine",
+    "pypdf",  # warns about a damaged file with parts of its content
 )
 
 _LOGGING_FORMAT_PROCESSORS = (

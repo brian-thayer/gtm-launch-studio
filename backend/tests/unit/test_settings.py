@@ -179,3 +179,39 @@ def test_cors_origins_rejects_a_wildcard(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setenv("GTM_CORS_ORIGINS", "https://a.example,*")
     with pytest.raises(ValidationError):
         Settings()
+
+
+# ------------------------------------------------------------------ upload limits
+def test_the_upload_limits_default_to_what_document_limits_carries() -> None:
+    """The extractor and the service read ``DocumentLimits``; ``Settings`` feeds it. Two sets of defaults must
+    not drift apart."""
+    from gtm_studio.adapters.docs import document_limits
+    from gtm_studio.domain.documents import DocumentLimits
+
+    assert document_limits(Settings()) == DocumentLimits()
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [(".md,.pdf", [".md", ".pdf"]), (" MD , .Txt ,, ", [".md", ".txt"])],
+)
+def test_upload_extensions_is_a_comma_separated_env_var(
+    monkeypatch: pytest.MonkeyPatch, raw: str, expected: list[str]
+) -> None:
+    monkeypatch.setenv("GTM_UPLOAD_EXTENSIONS", raw)
+    assert Settings().upload_extensions == expected
+
+
+@pytest.mark.parametrize("name", ["GTM_MAX_UPLOAD_BYTES", "GTM_DOC_MAX_CHUNKS", "GTM_DOC_TIMEOUT_SECONDS"])
+@pytest.mark.parametrize("value", ["0", "-5"])
+def test_an_upload_limit_must_be_positive(monkeypatch: pytest.MonkeyPatch, name: str, value: str) -> None:
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ValidationError):
+        Settings()
+
+
+@pytest.mark.parametrize("raw", ["", " , ,"])
+def test_upload_extensions_cannot_be_empty(monkeypatch: pytest.MonkeyPatch, raw: str) -> None:
+    monkeypatch.setenv("GTM_UPLOAD_EXTENSIONS", raw)
+    with pytest.raises(ValidationError, match="at least one extension"):
+        Settings()

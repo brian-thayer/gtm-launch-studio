@@ -25,7 +25,8 @@ frontend/test-results/
 *.db
 *.db-shm
 *.db-wal
-storage/
+# Anchored: a bare `storage/` would also ignore the source package backend/src/gtm_studio/adapters/storage/.
+/storage/
 
 # Confidential GTM source material (brand guides, tier docs, real examples).
 # Structured, reviewed catalog files ARE committed; raw sources are not by default.

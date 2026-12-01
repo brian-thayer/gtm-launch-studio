@@ -11,6 +11,7 @@ from typing import Any, Protocol, Self
 
 from gtm_studio.domain.audit import AuditEventView, AuditFilters
 from gtm_studio.domain.catalog import Catalog, Issue
+from gtm_studio.domain.documents import BlobRef, ExtractedDocument
 from gtm_studio.domain.identity import Actor, RoleRecord, RoleSource, UserRecord
 from gtm_studio.domain.llm import GenerationRequest, LlmCallRecord, LLMResult
 from gtm_studio.domain.pagination import Page
@@ -136,6 +137,33 @@ class LlmCallRepository(Protocol):
         ...
 
 
+class BlobStore(Protocol):
+    """Stores uploaded files by content (``adapters/storage``). A key is derived from the bytes, so storing
+    the same bytes twice is one file. Never given an uploaded file's own name."""
+
+    def put(self, data: bytes, *, suffix: str = "") -> BlobRef:
+        """Store ``data``. ``suffix`` is an extension such as ``.pdf`` (``InvalidInputError`` for anything
+        else). Storing bytes that are already there changes nothing."""
+        ...
+
+    def get(self, key: str) -> bytes:
+        """``InvalidInputError`` for a key this store did not issue, ``NotFoundError`` when it is gone."""
+        ...
+
+    def exists(self, key: str) -> bool: ...
+
+
+class DocumentExtractor(Protocol):
+    """Reads an uploaded file into heading chunks (``adapters/docs``). The file is untrusted: a reader
+    never executes anything in it and enforces the size, text, chunk and time limits."""
+
+    def extract(self, filename: str, data: bytes) -> ExtractedDocument:
+        """``InvalidInputError`` (with a message that never quotes the file) for a type it doesn't read,
+        content that isn't what the extension says, a file over a limit, or an empty document.
+        ``filename`` only picks the reader and the title; it is never a path."""
+        ...
+
+
 class SolutionRepository(Protocol):
     """Solutions. Flushes and never commits; the unit of work does."""
 
@@ -178,6 +206,11 @@ class ContextRepository(Protocol):
 
     def get_source(self, solution_id: str, source_id: str) -> ContextSource | None:
         """The source, removed or not; None when it doesn't exist or belongs to another solution."""
+        ...
+
+    def find_live_source_by_blob(self, solution_id: str, blob_key: str) -> ContextSource | None:
+        """The solution's source that holds this stored file and has not been removed (the lowest ``seq``
+        if there are several); None otherwise. How a file added twice is recognised."""
         ...
 
     def mark_source_removed(self, source_id: str, removed_by_user_id: str, *, at: datetime) -> None: ...

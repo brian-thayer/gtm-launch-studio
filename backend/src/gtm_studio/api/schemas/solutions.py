@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from gtm_studio.domain.documents import DocumentAdded
 from gtm_studio.domain.solution import (
     DESCRIPTION_MAX_CHARS,
     LABEL_MAX_CHARS,
@@ -65,6 +66,22 @@ class SourceResponse(BaseModel):
     @classmethod
     def from_ref(cls, ref: SourceRef) -> "SourceResponse":
         return cls(id=ref.id, kind=ref.kind, label=ref.label, seq=ref.seq)
+
+
+class DocumentResponse(BaseModel):
+    """An uploaded document: its source and how many facts (heading chunks) it gave."""
+
+    source: SourceResponse
+    fact_count: int
+    already_present: bool  # the same file was added before: this is the existing source, nothing changed
+
+    @classmethod
+    def from_added(cls, added: DocumentAdded) -> "DocumentResponse":
+        return cls(
+            source=SourceResponse.from_ref(added.source),
+            fact_count=added.chunk_count,
+            already_present=not added.created,
+        )
 
 
 class FactResponse(BaseModel):

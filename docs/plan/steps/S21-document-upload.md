@@ -1,6 +1,6 @@
 # S21: Document upload, text extraction and heading chunks (trimmed for the generate-first slice)
 
-Status: todo
+Status: done
 Milestone: MV (see ADR-0007)
 Depends on: S16
 Human in the loop: yes (approve `uv add python-multipart python-docx pypdf`)
@@ -54,3 +54,25 @@ Manual check (optional): start the API, sign in through `/api/docs` as a dev use
 - The upload UI (S27).
 
 ## Notes
+
+**Deviations from the card**
+- `Chunk` has a third field, `slug`: the chunker owns the unique-slug rule (its tests are in the card), so it hands the service the finished slug. Repeats get `_2`, `_3` (not `-2`) because `slugify`'s alphabet is `[a-z0-9_]`; a heading that slugs to `intro_2` can't collide with the second `intro` (the loop skips used slugs).
+- **413** needed a new domain error, `PayloadTooLargeError` (`domain/errors.py`, mapped in `api/errors.py`), because routers must not raise `HTTPException`. Unsupported, unreadable, empty and over-the-text-cap files are 422.
+- A file added twice answers **200** with `already_present: true` (201 for a new source). The dedupe key is the stored file's key (hash plus extension), through a new `ContextRepository.find_live_source_by_blob`; a removed source doesn't count.
+- The `.exe` renamed `.md` is **refused** (422 "the file is not a text file": a NUL byte in a text file). The decision is pinned by a service, an extractor and an API test.
+- Chunker changes against the old POC: headings `#` to `######`, `#` lines inside a code fence are body text, and a paragraph longer than the limit is cut at a space. A split section is labelled `Heading (part 2 of 3)`. docx and pdf readers return structured sections instead of Markdown text, so a paragraph starting with `# ` is never a heading. Image-only and encrypted PDFs have separate messages ("no extractable text", "encrypted").
+- **`.gitignore` fixed:** `storage/` also ignored the new package `backend/src/gtm_studio/adapters/storage/` (the card's own path), so it is now `/storage/`. `test_blob_store.py` pins both halves.
+- Settings: `max_upload_bytes`, `upload_extensions` and seven `doc_*` limits (README table updated). `DocumentLimits` in `domain/documents.py` carries the same defaults; a test keeps them equal. `ContextService` takes `blobs`, `extractor` and `limits` as optional keyword arguments, so the services that don't upload (a job building a snapshot) are unchanged.
+- A fifth import-linter contract keeps `docx` and `pypdf` under `adapters/` (probed with a deliberate violation). `pypdf` joined `QUIET_LIBRARIES`.
+
+**For the reviewer**
+- The time limit is a worker thread with `future.result(timeout)` plus a deadline the readers check between pages and paragraphs. A thread can't be killed, so one call that never returns still occupies it until it ends. Process isolation is the hosting answer (follow-up below).
+- Starlette spools the whole multipart body to a temporary file before the handler runs, so `max_upload_bytes` is checked after the spool; the handler reads at most one byte over the limit into memory. The README says to set a body limit at the proxy.
+- Order of work in `add_document`: size and solution check, extract (no transaction), store the blob, then one unit of work (dedupe, source, facts, audit). A failed commit leaves an unreferenced blob, which is harmless (named by content) and tested.
+
+**Follow-ups**
+- Hosting: run extraction in a subprocess (kill on timeout), enforce a body-size limit at the proxy, and decide retention and virus scanning for `storage/blobs/` (already in the roadmap backlog).
+- Size: this step ran about 730 lines of source and 1,200 of tests against a budget of 500 for both. The budget was low for four adapters, a service method, a route and the guards; the tests carry the untrusted-input cases. Cards in this series should budget source and tests separately.
+- S27 (UI): show `already_present`, and the fact count, after an upload.
+- **Review (`code-reviewer`): PASS WITH NITS, no blockers.** Fixed after it: a file name over 200 characters lost its extension (the name is now shortened before the extension); a binary starting with a UTF-16 byte-order mark skipped the NUL check (UTF-16 is now decoded strictly and a NUL in the result is refused); `GTM_UPLOAD_EXTENSIONS=""` was accepted and would refuse every upload (now a start-up error). Each has a test.
+- Left as follow-ups: the same bytes uploaded as `a.md` and as `a.txt` are two sources (the dedupe key is the stored key, hash plus extension; matching on the hash alone is a one-line change if wanted); two identical uploads at the same instant can both pass the duplicate check (no unique constraint, the single-writer assumption of ADR-0006 until S33); `LocalBlobStore`'s key regex doesn't check that the two folders repeat the hash's first characters (harmless, the path must still resolve under the root).

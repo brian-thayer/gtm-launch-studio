@@ -29,3 +29,7 @@ class InvalidInputError(DomainError):
 
 class NotPermittedError(DomainError):
     """The actor may not do this to this thing, beyond the route's permission check (403)."""
+
+
+class PayloadTooLargeError(DomainError):
+    """What was sent is bigger than the limit (413): an upload over ``max_upload_bytes``."""

@@ -4,7 +4,9 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, status
 
+from gtm_studio.adapters.docs import build_document_extractor, document_limits
 from gtm_studio.adapters.llm import build_llm_client
+from gtm_studio.adapters.storage import build_blob_store
 from gtm_studio.auth.oidc import OidcAuthProvider
 from gtm_studio.db.deps import get_session as get_session  # re-export: routers import deps from here
 from gtm_studio.db.deps import get_uow_factory
@@ -57,8 +59,16 @@ SolutionServiceDep = Annotated[SolutionService, Depends(get_solution_service)]
 
 def get_context_service(
     uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> ContextService:
-    return ContextService(uow_factory)
+    """Built per request. Making the blob store and the extractor does no IO and imports no document
+    library (those load on the first upload)."""
+    return ContextService(
+        uow_factory,
+        blobs=build_blob_store(settings),
+        extractor=build_document_extractor(settings),
+        limits=document_limits(settings),
+    )
 
 
 ContextServiceDep = Annotated[ContextService, Depends(get_context_service)]

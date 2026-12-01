@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
-from pydantic import SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 # backend/src/gtm_studio/settings.py -> parents[3] is the repository root.
@@ -59,6 +59,17 @@ class Settings(BaseSettings):
     # ``models_file``.
     models_path: Path | None = None
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    # Uploaded documents are untrusted input. These are the limits ``DocumentLimits`` carries (its defaults
+    # must stay equal to these: a test checks). The extension decides the reader but the content is sniffed
+    # too; the client's MIME type is ignored. Set as a comma-separated list: ".md,.txt,.docx,.pdf".
+    max_upload_bytes: int = Field(default=10 * 1024 * 1024, gt=0)
+    upload_extensions: Annotated[list[str], NoDecode] = [".md", ".txt", ".docx", ".pdf"]
+    doc_max_text_chars: int = Field(default=250_000, gt=0)  # extracted text, all chunks together
+    doc_max_chunks: int = Field(default=200, gt=0)
+    doc_chunk_chars: int = Field(default=2_500, gt=0)  # a longer section is split at this size
+    doc_max_unzipped_bytes: int = Field(default=50 * 1024 * 1024, gt=0)  # what a .docx may expand to
+    doc_max_pdf_pages: int = Field(default=200, gt=0)
+    doc_timeout_seconds: float = Field(default=20.0, gt=0)
     # Browser origins allowed to call the API cross-origin. Empty (the default) adds no CORS middleware:
     # the Vite dev proxy and a same-origin deployment don't need it. Set as a comma-separated list.
     # NoDecode: pydantic-settings would otherwise insist on a JSON array for a list field.
@@ -144,6 +155,24 @@ class Settings(BaseSettings):
         """Accept 'https://a.example, https://b.example' (and a list). Blank entries are dropped."""
         if isinstance(value, str):
             return [origin.strip() for origin in value.split(",") if origin.strip()]
+        return value
+
+    @field_validator("upload_extensions", mode="before")
+    @classmethod
+    def _normalise_extensions(cls, value: object) -> object:
+        """Accept '.md, txt' (and a list): lower case, one leading dot, blanks dropped."""
+        items = value.split(",") if isinstance(value, str) else value
+        if not isinstance(items, list | tuple):
+            return value
+        cleaned = [str(item).strip().lower() for item in items]
+        return [item if item.startswith(".") else f".{item}" for item in cleaned if item]
+
+    @field_validator("upload_extensions")
+    @classmethod
+    def _some_extension(cls, value: list[str]) -> list[str]:
+        """An empty list would refuse every upload with 'use )': say so at start-up instead."""
+        if not value:
+            raise ValueError("upload_extensions must name at least one extension")
         return value
 
     @field_validator("cors_origins")

@@ -1,7 +1,8 @@
-"""A solution's context: notes in, sources out, the current facts, and frozen snapshots (ADR-0003, ADR-0007).
+"""A solution's context: notes and documents in, sources out, the current facts, and frozen snapshots
+(ADR-0003, ADR-0007).
 
 Every state change is audited in the unit of work that makes it. The audit ``details`` hold IDs, sequence
-numbers and hashes, never a note's text or title.
+numbers and hashes, never a note's or document's text, title or file name.
 """
 
 from collections.abc import Callable
@@ -9,27 +10,43 @@ from datetime import datetime
 
 from gtm_studio.domain.audit import AuditAction
 from gtm_studio.domain.clock import utcnow
-from gtm_studio.domain.errors import InvalidInputError, NotFoundError
+from gtm_studio.domain.documents import DocumentAdded, DocumentLimits, display_file_name, file_suffix
+from gtm_studio.domain.errors import InvalidInputError, NotFoundError, PayloadTooLargeError
 from gtm_studio.domain.identity import Actor
 from gtm_studio.domain.solution import (
     LABEL_MAX_CHARS,
     NOTE_MAX_CHARS,
+    ContextSource,
     FactView,
     SnapshotView,
     SourceRef,
     fact_display_id,
     snapshot_hash,
 )
-from gtm_studio.services.ports import UnitOfWork, UnitOfWorkFactory
+from gtm_studio.services.ports import BlobStore, DocumentExtractor, UnitOfWork, UnitOfWorkFactory
 from gtm_studio.services.solutions import SOLUTION_ENTITY
 
 DEFAULT_NOTE_LABEL = "Note"
 
 
 class ContextService:
-    def __init__(self, uow_factory: UnitOfWorkFactory, clock: Callable[[], datetime] = utcnow) -> None:
+    """``blobs`` and ``extractor`` are needed only by ``add_document``; the services that read facts (a job
+    building a snapshot) don't pass them."""
+
+    def __init__(
+        self,
+        uow_factory: UnitOfWorkFactory,
+        clock: Callable[[], datetime] = utcnow,
+        *,
+        blobs: BlobStore | None = None,
+        extractor: DocumentExtractor | None = None,
+        limits: DocumentLimits | None = None,
+    ) -> None:
         self._uow_factory = uow_factory
         self._clock = clock
+        self._blobs = blobs
+        self._extractor = extractor
+        self._limits = limits or DocumentLimits()
 
     def add_note(self, actor: Actor, solution_id: str, text: str, title: str | None = None) -> FactView:
         """One note is one source and one fact, keypath ``note.<seq>``. ``InvalidInputError`` for an empty
@@ -74,6 +91,70 @@ class ContextService:
             confirmed=version.confirmed,
             source=SourceRef(id=source.id, kind=source.kind, label=source.label, seq=source.seq),
         )
+
+    def add_document(self, actor: Actor, solution_id: str, filename: str, data: bytes) -> DocumentAdded:
+        """Store an uploaded file, read it and add it as one ``document`` source with a fact per heading
+        chunk, keypath ``doc.<seq>.<slug>``. The same bytes added again to the solution return the existing
+        source and write nothing (a removed source doesn't count: adding the file again restores its facts
+        under a new ``seq``).
+
+        ``NotFoundError`` for an unknown solution (checked first, before any work), ``PayloadTooLargeError``
+        over ``limits.max_upload_bytes``, ``InvalidInputError`` for an empty file or one the extractor
+        refuses. Nothing is stored when the file is refused. The text is read **outside** any transaction. A
+        crash between storing the bytes and committing leaves an unreferenced file, which is harmless: it is
+        named by its content, so the next upload of the same bytes reuses it.
+        """
+        if self._blobs is None or self._extractor is None:
+            raise RuntimeError("this ContextService was built without a BlobStore and a DocumentExtractor")
+        if not data:
+            raise InvalidInputError("the file is empty")
+        if len(data) > self._limits.max_upload_bytes:
+            raise PayloadTooLargeError(f"the file is larger than {_size_text(self._limits.max_upload_bytes)}")
+        name = display_file_name(filename)
+        with self._uow_factory() as uow:
+            _require_solution(uow, solution_id)
+        extracted = self._extractor.extract(name, data)
+        blob = self._blobs.put(data, suffix=file_suffix(name))
+        with self._uow_factory() as uow:
+            existing = uow.context.find_live_source_by_blob(solution_id, blob.key)
+            if existing is not None:
+                return DocumentAdded(_source_ref(existing), _recorded_chunks(existing), created=False)
+            source = uow.context.add_source(
+                solution_id,
+                "document",
+                name,
+                actor.id,
+                at=self._clock(),
+                blob_key=blob.key,
+                meta={
+                    "sha256": blob.sha256,
+                    "size": blob.size,
+                    "chunks": len(extracted.chunks),
+                    "title": extracted.title,
+                },
+            )
+            for chunk in extracted.chunks:
+                uow.context.add_fact_version(
+                    solution_id,
+                    f"doc.{source.seq}.{chunk.slug}",
+                    source_id=source.id,
+                    label=chunk.heading,
+                    value=chunk.text,
+                )
+            uow.audit.record(
+                actor,
+                AuditAction.CONTEXT_DOCUMENT_ADDED,
+                SOLUTION_ENTITY,
+                solution_id,
+                details={
+                    "source_id": source.id,
+                    "seq": source.seq,
+                    "sha256": blob.sha256,
+                    "size": blob.size,
+                    "chunks": len(extracted.chunks),
+                },
+            )
+            return DocumentAdded(_source_ref(source), len(extracted.chunks), created=True)
 
     def remove_source(self, actor: Actor, solution_id: str, source_id: str) -> None:
         """Hide a source and its facts from the current facts and from every later snapshot. Nothing is
@@ -136,3 +217,22 @@ class ContextService:
 def _require_solution(uow: UnitOfWork, solution_id: str) -> None:
     if uow.solutions.get(solution_id) is None:
         raise NotFoundError("no such solution")
+
+
+def _size_text(size: int) -> str:
+    """``10485760`` as ``10 MB``, for a message a person reads."""
+    if size >= 1024 * 1024:
+        return f"{size / (1024 * 1024):.3g} MB"
+    if size >= 1024:
+        return f"{size / 1024:.3g} KB"
+    return f"{size} bytes"
+
+
+def _source_ref(source: ContextSource) -> SourceRef:
+    return SourceRef(id=source.id, kind=source.kind, label=source.label, seq=source.seq)
+
+
+def _recorded_chunks(source: ContextSource) -> int:
+    """The chunk count ``add_document`` stored in the source's ``meta``."""
+    chunks = (source.meta or {}).get("chunks")
+    return chunks if isinstance(chunks, int) else 0

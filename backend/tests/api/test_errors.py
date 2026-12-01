@@ -12,6 +12,7 @@ from gtm_studio.domain.errors import (
     InvalidInputError,
     NotFoundError,
     NotPermittedError,
+    PayloadTooLargeError,
 )
 
 PROBES: dict[str, tuple[DomainError | Exception, int]] = {
@@ -19,6 +20,7 @@ PROBES: dict[str, tuple[DomainError | Exception, int]] = {
     "conflict": (ConflictError("already there"), 409),
     "invalid": (InvalidInputError("bad value"), 422),
     "not-permitted": (NotPermittedError("not yours"), 403),
+    "too-large": (PayloadTooLargeError("too big"), 413),
     "cursor": (InvalidCursorError(), 422),  # a subclass reaches its base class's status
 }
 

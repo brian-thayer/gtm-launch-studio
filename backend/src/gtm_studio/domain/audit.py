@@ -50,6 +50,9 @@ class AuditAction(StrEnum):
     CONTEXT_SNAPSHOT_BUILT = (
         "context.snapshot_built"  # only when the content was new (building is idempotent)
     )
+    # details: source_id, seq, sha256, size, chunks. Never the file's name or text. Not written when the
+    # same bytes were already added to the solution.
+    CONTEXT_DOCUMENT_ADDED = "context.document_added"
 
 
 def canonical_hash(obj: Any) -> str:

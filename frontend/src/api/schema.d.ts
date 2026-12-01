@@ -325,6 +325,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/solutions/{solution_id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Document
+         * @description Upload one document. Its text is split on headings and each chunk becomes a fact, `F:doc.<n>.<slug>`.
+         *     The same bytes uploaded again return the existing source (200) and add nothing.
+         */
+        post: operations["solutions_add_document"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/solutions/{solution_id}/facts": {
         parameters: {
             query?: never;
@@ -558,6 +579,14 @@ export interface components {
              */
             provider: "dev" | "oidc";
         };
+        /** Body_solutions_add_document */
+        Body_solutions_add_document: {
+            /**
+             * File
+             * @description One md, txt, docx or pdf file.
+             */
+            file: string;
+        };
         /** Brand */
         Brand: {
             /** Claims Md */
@@ -603,6 +632,17 @@ export interface components {
             id: string;
             /** Roles */
             roles: string[];
+        };
+        /**
+         * DocumentResponse
+         * @description An uploaded document: its source and how many facts (heading chunks) it gave.
+         */
+        DocumentResponse: {
+            /** Already Present */
+            already_present: boolean;
+            /** Fact Count */
+            fact_count: number;
+            source: components["schemas"]["SourceResponse"];
         };
         /**
          * FactResponse
@@ -1529,6 +1569,62 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    solutions_add_document: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                solution_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_solutions_add_document"];
+            };
+        };
+        responses: {
+            /** @description The same file was added before: the existing source. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentResponse"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentResponse"];
+                };
+            };
+            /** @description No such solution. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The file is larger than the upload limit. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An empty file, a type that is not read, content that does not match its type. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

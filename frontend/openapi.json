@@ -411,6 +411,21 @@
         "title": "AuthOptions",
         "type": "object"
       },
+      "Body_solutions_add_document": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "One md, txt, docx or pdf file.",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_solutions_add_document",
+        "type": "object"
+      },
       "Brand": {
         "additionalProperties": false,
         "properties": {
@@ -544,6 +559,29 @@
           "roles"
         ],
         "title": "DevUserOption",
+        "type": "object"
+      },
+      "DocumentResponse": {
+        "description": "An uploaded document: its source and how many facts (heading chunks) it gave.",
+        "properties": {
+          "already_present": {
+            "title": "Already Present",
+            "type": "boolean"
+          },
+          "fact_count": {
+            "title": "Fact Count",
+            "type": "integer"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceResponse"
+          }
+        },
+        "required": [
+          "source",
+          "fact_count",
+          "already_present"
+        ],
+        "title": "DocumentResponse",
         "type": "object"
       },
       "FactResponse": {
@@ -2421,6 +2459,69 @@
           }
         },
         "summary": "Get",
+        "tags": [
+          "solutions"
+        ]
+      }
+    },
+    "/api/solutions/{solution_id}/documents": {
+      "post": {
+        "description": "Upload one document. Its text is split on headings and each chunk becomes a fact, `F:doc.<n>.<slug>`.\nThe same bytes uploaded again return the existing source (200) and add nothing.",
+        "operationId": "solutions_add_document",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "solution_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Solution Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_solutions_add_document"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentResponse"
+                }
+              }
+            },
+            "description": "The same file was added before: the existing source."
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such solution."
+          },
+          "413": {
+            "description": "The file is larger than the upload limit."
+          },
+          "422": {
+            "description": "An empty file, a type that is not read, content that does not match its type."
+          }
+        },
+        "summary": "Add Document",
         "tags": [
           "solutions"
         ]
