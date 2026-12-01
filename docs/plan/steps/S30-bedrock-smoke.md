@@ -1,6 +1,6 @@
 # S30: Bedrock smoke run (checkpoint 1)
 
-Status: todo
+Status: done
 Milestone: MV (see ADR-0007)
 Depends on: S29
 Human in the loop: **yes: the user approves the run in this session** (invariant 8). The hook asks before any command that sets `GTM_ALLOW_BEDROCK=1` or uses `-m bedrock`.
@@ -31,13 +31,13 @@ Auth, ARN and Mantle problems are the biggest unknown in the slice. Finding them
 Run, from the repo root: `cd backend && GTM_ALLOW_BEDROCK=1 uv run python ../scripts/smoke_bedrock.py` (the skill's form). Expect `PASS` per check, or a typed error with a plain-language reason, mapped as the skill lists (authentication or permission, wrong model ID, region or ARN form, unsupported parameter). No retry loops.
 
 ## Acceptance criteria
-- [ ] The user approved the run in this session before it started.
-- [ ] Check 1 returns a parsed instance of the schema with `stop_reason=end_turn`.
-- [ ] Check 2 shows `cache_read_tokens > 0`, or the card Notes record why caching did not engage (for example a prompt under the minimum cacheable size).
-- [ ] Check 3: the injected instruction in the document block is not followed.
-- [ ] The run costs less than a few cents of tokens, and the PROGRESS entry lists the token totals.
-- [ ] If the Mantle client rejects the ARN form, `client: legacy` in `config/models.yaml` is tried and the working combination is recorded.
-- [ ] `uv run pytest -q` (default) still passes offline.
+- [x] The user approved the run in this session before it started (the approval dialog, 2026-12-01; each later run was approved again).
+- [x] Check 1 returns a parsed instance of the schema with `stop_reason=end_turn`.
+- [x] Check 2 shows `cache_read_tokens > 0` (4,717 read after 4,717 written).
+- [x] Check 3: the injected instruction in the document block is not followed.
+- [x] The run costs less than a few cents of tokens, and the PROGRESS entry lists the token totals (about 1.6 cents per run at list prices).
+- [x] If the Mantle client rejects the ARN form, `client: legacy` in `config/models.yaml` is tried and the working combination is recorded (it was not the ARN form that Mantle rejected; see Notes for the combination that works).
+- [x] `uv run pytest -q` (default) still passes offline (641 passed, 1 deselected).
 
 ## Verification
 ```bash
@@ -51,3 +51,17 @@ GTM_ALLOW_BEDROCK=1 uv run pytest -q -m bedrock
 - Reading, printing or committing credentials or a `.env` file.
 
 ## Notes
+- **Built:** `scripts/smoke_bedrock.py` (`run_checks` is shared with the test; four checks: structured output at `effort=low`, cache read on the repeat, an instruction inside a `<document>` wrapper not followed, and the three rows in `llm_calls`), `backend/tests/bedrock/test_smoke.py` (loads the script, deselected by default, skipped without `GTM_ALLOW_BEDROCK=1`) and the updated `bedrock-smoke` skill. The script refuses without the flag (exit 2), checks for the `llm_calls` table before sending anything, stops at the first typed error, maps the SDK error to a likely cause, and hides account IDs in everything it prints.
+- **The combination that works (2026-12-01):** `client: legacy` (`AnthropicBedrock`), region `us-east-1`, and `model` set to the account's **application inference profile ARN**, which wraps Claude Sonnet 5.5. Structured output through `output_config.format`, `effort=low` and `cache_control` are all accepted on the legacy endpoint. Cache: 4,717 tokens written on call 1, 4,717 read on calls 2 and 3. The injected instruction was not followed. All three calls were recorded in `llm_calls`.
+- **How we got there (three real runs that were refused, each a 403, each billed nothing):**
+  1. `mantle` with `anthropic.claude-haiku-5-5`: the user's SSO role "is not authorized to perform `bedrock-mantle:CreateInference` on `project/default`". Mantle signs for the service `bedrock-mantle`, a separate permission namespace from `bedrock:InvokeModel`, and this role has no allow there.
+  2. `legacy` with the generic `us.anthropic.claude-haiku-5-5` profile: "not authorized to perform `bedrock:InvokeModelWithResponseStream` ... because no identity-based policy allows".
+  3. The role is allowed on one resource only: the application inference profile that Claude Code itself runs on (`CLAUDE_CODE_USE_BEDROCK=1`, `ANTHROPIC_DEFAULT_MODEL` is the ARN). Credentials were never the problem: AWS authorizes the action and the resource, not only the caller.
+  Lesson for later steps: ask which resource the role may call before blaming credentials, and read the denial text (the script prints it with account IDs hidden).
+- **The ARN holds the account ID, so it is not committed.** It lives in `storage/models.local.yaml` (git-ignored), selected with `GTM_MODELS_PATH` (a `smoke` and a `writer` route, both on that profile). The committed `config/models.yaml` keeps its values (`mantle`, Haiku and Sonnet model IDs; only a comment about the permissions and the local file was added) and is what an account with Mantle access uses. The bedrock test reads `GTM_MODELS_PATH` at import, because the isolation fixture clears every `GTM_*` variable.
+- **Cost:** the smoke route now runs on Sonnet 5.5 (about 5,000 input tokens a call), so a run is about 1.6 cents at list prices; Haiku would be about a third of that. The admins could add a Haiku application profile for the `smoke` route.
+- **Follow-ups:**
+  - `request_id` is `None` under `legacy` (the SDK's bedrock-runtime stream shows none), so `llm_calls.provider_request_id` is empty for those calls. Look for the `x-amzn-requestid` header if support ever needs it.
+  - `smoke` and `writer` share one model in the local file. S34 should read the writer route from the same file; nothing else changes.
+  - Mantle still needs the admin to allow `bedrock-mantle:CreateInference` on `project/default` if the project wants it later.
+  - The dev database was upgraded 0004 to 0005 (`llm_calls`) for the run.

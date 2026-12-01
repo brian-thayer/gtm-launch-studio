@@ -9,7 +9,12 @@
 # Credentials are never set here either: they come from the standard AWS chain (environment, profile, role).
 
 # mantle: the Bedrock Messages endpoint (AnthropicBedrockMantle). legacy: the older bedrock-runtime client
-# (AnthropicBedrock), kept for an inference-profile ARN that mantle does not accept (S30 shows which).
+# (AnthropicBedrock), for an inference-profile ARN. The two need different IAM permissions: mantle needs
+# `bedrock-mantle:CreateInference`, legacy needs `bedrock:InvokeModelWithResponseStream` on the profile.
+#
+# An account that lets a role call only its own application inference profile (S30) keeps a git-ignored copy of
+# this file, for example storage/models.local.yaml, with `client: legacy` and the profile ARN as each route's
+# `model` (an ARN holds the account ID, so it is never committed), and sets GTM_MODELS_PATH to that copy.
 client: mantle
 
 # AWS region. Optional: left out, GTM_AWS_REGION is used. Set here, this wins over GTM_AWS_REGION.
