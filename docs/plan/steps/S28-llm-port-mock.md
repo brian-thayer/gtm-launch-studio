@@ -1,6 +1,6 @@
 # S28: LLM port, MockLLM and the `llm_calls` log (trimmed for the generate-first slice)
 
-Status: todo
+Status: done
 Milestone: MV (see ADR-0007)
 Depends on: S15b (the M1 and M2 code steps)
 Human in the loop: no
@@ -58,3 +58,16 @@ cd backend && uv run pytest -q && uv run ruff check . && uv run ruff format --ch
 - Refusal fallback middleware (a follow-up after the smoke run shows it is needed).
 
 ## Notes
+- Deviations, all small:
+  - `record(...)` takes one `LlmCallRecord` (a frozen dataclass in `domain/llm.py`) instead of fourteen arguments; `prompt_hash(request)` lives in `domain/llm.py` too, so S31 and S34 can reuse it.
+  - `LLMError` carries optional `usage`, `model` and `request_id`. Without them a refusal or a truncation could not log the tokens it cost; a call that learned no model is stored as `unknown`.
+  - A failure to write the `llm_calls` row is logged and swallowed on **both** paths. The card only requires it on the error path; on the success path it avoids throwing away an answer that has been paid for. The cost is a missing cost row, and the log line names the purpose, route and status.
+  - `GenerationRequest.purpose` and `route` are bounded to 100 and 50 characters, matching the columns, so an over-long value fails at construction and not as a lost row on Postgres.
+  - `api.deps.get_llm_service` builds the client on first use and keeps it in `app.state.llm_client`, rather than in the lifespan: `GTM_LLM_PROVIDER=bedrock` would otherwise stop the whole app from starting until S29. No endpoint uses it yet.
+  - The default `MockLLM` answer gives every list one item (not zero), so a nested `claims: list[Claim]` with `fact_ids` actually cites facts and a grounding check passes for a reason, not vacuously.
+  - `tests/service/test_migrations.py`: the head is now `0005_llm_calls`; the 0003 to 0004 test upgrades to 0004 explicitly, so it keeps testing that step.
+- Follow-ups (reviewer's non-blocking notes):
+  - S29: `get_llm_service` builds the client lazily with no lock, so two concurrent first requests may each build one and one wins. Harmless for the mock; decide for the Bedrock client (build it in the lifespan once it exists, or lock).
+  - S29: only `LLMError` is recorded. The adapter must translate every SDK exception into a typed error, or a paid call that raises something else leaves no row. Catching `Exception` in `LlmService` as a backstop is an option once the adapter exists.
+  - S34: `MockLLM`'s default answer always fills `fact_ids` with what the prompt cites, so a schema that demands at least one `fact_ids` fails validation inside the mock when the prompt has no `F:` facts. It also ignores string `pattern` constraints and tuple schemas. Give the writer's schemas none of these, or pass a responder.
+  - M7: `llm_calls` has no index on `user_id` (cost per user will want one) and no dollar cost (pricing config).

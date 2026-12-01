@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from gtm_studio.audit.sql_audit_log import SqlAuditLog
 from gtm_studio.db.repositories.identity import SqlIdentityRepository
+from gtm_studio.db.repositories.llm import SqlLlmCallRepository
 
 
 class SqlUnitOfWork:
@@ -16,8 +17,8 @@ class SqlUnitOfWork:
     ...     uow.session.add(...)
 
     Repositories and the audit log are built over ``session`` and exposed as properties (``identity``,
-    ``audit``), so an audit event commits or rolls back with the change it records. Not reusable
-    while entered, and not thread-safe: make one per use case through a ``UnitOfWorkFactory``.
+    ``audit``, ``llm_calls``), so an audit event commits or rolls back with the change it records. Not
+    reusable while entered, and not thread-safe: make one per use case through a ``UnitOfWorkFactory``.
     """
 
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
@@ -37,6 +38,10 @@ class SqlUnitOfWork:
     @property
     def audit(self) -> SqlAuditLog:
         return SqlAuditLog(self.session)
+
+    @property
+    def llm_calls(self) -> SqlLlmCallRepository:
+        return SqlLlmCallRepository(self.session)
 
     def __enter__(self) -> Self:
         if self._session is not None:

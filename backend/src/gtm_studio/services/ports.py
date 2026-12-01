@@ -12,6 +12,7 @@ from typing import Any, Protocol, Self
 from gtm_studio.domain.audit import AuditEventView, AuditFilters
 from gtm_studio.domain.catalog import Catalog, Issue
 from gtm_studio.domain.identity import Actor, RoleRecord, RoleSource, UserRecord
+from gtm_studio.domain.llm import GenerationRequest, LlmCallRecord, LLMResult
 from gtm_studio.domain.pagination import Page
 
 
@@ -109,6 +110,24 @@ class AuditLog(Protocol):
         ...
 
 
+class LLMClient(Protocol):
+    """Asks a model for a structured answer (``adapters/llm``: ``MockLLM`` now, Bedrock in S29)."""
+
+    def generate(self, request: GenerationRequest) -> LLMResult:
+        """Answer ``request``, with ``parsed`` an instance of ``request.output_model``. Raises an
+        ``LLMError`` subclass when the model refuses, the answer is cut off or the provider fails: never an
+        SDK's own exception. Not transactional: callers hold no open unit of work while it runs."""
+        ...
+
+
+class LlmCallRepository(Protocol):
+    """The ``llm_calls`` log: one row per call, token counts only. Append-only by convention."""
+
+    def record(self, call: LlmCallRecord) -> None:
+        """Add a row to the **caller's transaction**. Never the prompt or the answer."""
+        ...
+
+
 class UnitOfWork(Protocol):
     """One transaction. Entering it opens the work, leaving it cleanly commits, and leaving it with an
     exception rolls back. Repository ports are attached to it as attributes."""
@@ -118,6 +137,9 @@ class UnitOfWork(Protocol):
 
     @property
     def audit(self) -> AuditLog: ...
+
+    @property
+    def llm_calls(self) -> LlmCallRepository: ...
 
     def __enter__(self) -> Self: ...
 

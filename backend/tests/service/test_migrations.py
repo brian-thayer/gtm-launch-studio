@@ -43,8 +43,8 @@ def test_a_fresh_database_is_not_migrated_and_asking_does_not_create_it(
 
 
 def test_upgrade_creates_app_meta_with_an_install_id(settings: Settings, migrated_engine: Engine) -> None:
-    assert migrate.current(settings) == "0004_audit_pagination_index" == migrate.head(settings)
-    assert {"app_meta", "alembic_version"} <= _tables(migrated_engine)
+    assert migrate.current(settings) == "0005_llm_calls" == migrate.head(settings)
+    assert {"app_meta", "alembic_version", "llm_calls"} <= _tables(migrated_engine)
     with Session(migrated_engine) as session:
         install_id = session.scalars(select(AppMeta.value).where(AppMeta.key == INSTALL_ID_KEY)).one()
     assert uuid.UUID(install_id).version == 4
@@ -81,7 +81,7 @@ def test_a_database_at_0003_upgrades_to_0004_and_stays_append_only(settings: Set
                     "'thing', 't-1', '{}')"
                 )
             )
-        migrate.upgrade(settings)
+        migrate.upgrade(settings, "0004_audit_pagination_index")
         assert migrate.current(settings) == "0004_audit_pagination_index"
         indexes = {ix["name"]: ix["column_names"] for ix in inspect(engine).get_indexes("audit_events")}
         assert indexes["ix_audit_events_occurred_at_id"] == ["occurred_at", "id"]
@@ -95,6 +95,14 @@ def test_a_database_at_0003_upgrades_to_0004_and_stays_append_only(settings: Set
             ]
     finally:
         engine.dispose()
+
+
+def test_llm_calls_is_indexed_by_time_and_has_no_unbounded_text_column(migrated_engine: Engine) -> None:
+    """The cost log keeps token counts and a hash: a ``Text`` column could hold a prompt."""
+    inspector = inspect(migrated_engine)
+    indexes = {ix["name"]: ix["column_names"] for ix in inspector.get_indexes("llm_calls")}
+    assert indexes == {"ix_llm_calls_created_at": ["created_at"]}
+    assert [c["name"] for c in inspector.get_columns("llm_calls") if isinstance(c["type"], Text)] == []
 
 
 def test_models_and_migrations_agree(migrated_engine: Engine) -> None:

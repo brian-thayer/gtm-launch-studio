@@ -440,3 +440,17 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
 - Deviations from the original plan: S33 and S38 are folded into the S32 and S27 cards, so `/implement-step` finds one card per ID; the deferred remainder of a trimmed step gets a `b` suffix when it is carded; the `bedrock-smoke` skill needs a small update in S30 (three calls, tokens instead of dollars).
 - Follow-ups: run `/implement-step S28` (or `next`); the user shares 2 to 3 real Aha! exports before S17; confirm the AWS region and the model ID or ARN before S29.
 - Verification: `git status --short` shows only `docs/` changes plus the plan file under `.claude/plans/`; `uv run gtm catalog validate` still reports 0 errors, 43 warnings, 28 `TODO(confirm)` and version `0bc01e3f97ca`, the same as after S13.
+
+## S28 LLM port, MockLLM and the llm_calls log (2026-12-01, Sonnet)
+- Built:
+  - `domain/llm.py`: `PromptBlock`, `GenerationRequest`, `Usage`, `LLMResult`, the typed errors (`LLMError`, `LLMRefusalError`, `LLMTruncatedError`, `LLMProviderError`), `FACT_ID_PATTERN`, `LlmCallRecord` and `prompt_hash`;
+  - `services/ports.py`: the `LLMClient` and `LlmCallRepository` ports, with `uow.llm_calls`; `services/llm.py`: `LlmService.generate`, which calls the client outside any transaction and records every outcome (`ok`, `refusal`, `truncated`, `error`) in its own unit of work, re-raising a failure;
+  - `adapters/llm/mock.py`: `MockLLM`, whose default answer is the smallest valid instance of the `output_model` built from its JSON schema (one item per list, `fact_ids` cites up to two `F:` IDs from the request), with custom responders, canned lists, `MockLLM.raising(error)` and `.calls`; `adapters/llm/__init__.py`: `build_llm_client` (`bedrock` raises `NotImplementedError("S29")`);
+  - `llm_calls`: model, repository, migration `0005_llm_calls` (index on `created_at`; token counts and `prompt_hash`, no text column); `api.deps.get_llm_service`, which builds the client on first use. No endpoint.
+- Deviations (details in the card Notes): one `LlmCallRecord` instead of fourteen `record` arguments; `LLMError` carries `usage`, `model` and `request_id`; a failed row write is swallowed on the success path too; `purpose` and `route` bounded to the column sizes; the client is built lazily, not in the lifespan; lists get one item in the mock; the migration tests now name 0005 as head.
+- Review: `code-reviewer` **PASS WITH NITS**, no blockers. Applied: `max_length` on `purpose` and `route` (with a test), and the `type: ignore` lines removed from the service test. Left as follow-ups: a lock or a lifespan build for the client, and a backstop for non-typed exceptions (both S29); the mock's `fact_ids` limits (S34).
+- Follow-ups: S29 (Bedrock adapter; needs `uv add anthropic boto3` approved, and the AWS region and model ID or ARN confirmed), then S30 (**the user approves the run**). The context track (S16, S21, S17) is independent and can go first.
+- Verification (from `backend/`):
+  - `uv run pytest` 596 passed (562 before, plus 34 new);
+  - `uv run ruff check .` clean; `uv run ruff format --check .` 132 files formatted; `uv run pyright` 0 errors; `uv run lint-imports` 3 contracts kept;
+  - `test_models_and_migrations_agree` passes with `0005_llm_calls`; no Bedrock call anywhere (there is no adapter).

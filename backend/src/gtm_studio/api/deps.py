@@ -4,12 +4,14 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, status
 
+from gtm_studio.adapters.llm import build_llm_client
 from gtm_studio.auth.oidc import OidcAuthProvider
 from gtm_studio.db.deps import get_session as get_session  # re-export: routers import deps from here
 from gtm_studio.db.deps import get_uow_factory
 from gtm_studio.services.activity import ActivityService
 from gtm_studio.services.catalog import CatalogService
-from gtm_studio.services.ports import UnitOfWorkFactory
+from gtm_studio.services.llm import LlmService
+from gtm_studio.services.ports import LLMClient, UnitOfWorkFactory
 from gtm_studio.settings import Settings
 
 
@@ -39,6 +41,25 @@ def get_catalog_service(request: Request) -> CatalogService:
 
 
 CatalogServiceDep = Annotated[CatalogService, Depends(get_catalog_service)]
+
+
+def get_llm_service(
+    request: Request,
+    uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> LlmService:
+    """A ``LlmService`` over the process's one ``LLMClient`` (``app.state.llm_client``). The client is built
+    on first use, not in the lifespan, so selecting a provider that isn't built yet (Bedrock, before S29)
+    fails the call that needs it and not the whole app. A test sets ``app.state.llm_client`` to a
+    ``MockLLM``."""
+    client: LLMClient | None = getattr(request.app.state, "llm_client", None)
+    if client is None:
+        client = build_llm_client(settings)
+        request.app.state.llm_client = client
+    return LlmService(client, uow_factory)
+
+
+LlmServiceDep = Annotated[LlmService, Depends(get_llm_service)]
 
 
 def get_oidc_provider(request: Request) -> OidcAuthProvider:
