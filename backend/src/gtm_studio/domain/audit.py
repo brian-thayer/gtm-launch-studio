@@ -39,6 +39,17 @@ class AuditAction(StrEnum):
     CATALOG_RELOADED = "catalog.reloaded"  # an admin reloaded it and the new files were taken
     CATALOG_RELOAD_REJECTED = "catalog.reload_rejected"  # the new files had errors: the old catalog stays
     CATALOG_ROLES_SYNCED = "catalog.roles_synced"  # the roles table was brought in line with the catalog
+    # A solution and its context (entity "solution", entity_id the solution's ID, so one query lists its
+    # whole history). Details hold IDs, keys and hashes, never note or document text.
+    SOLUTION_CREATED = "solution.created"
+    SOLUTION_TIER_SET = "solution.tier_set"  # details: old_tier_key, new_tier_key
+    CONTEXT_NOTE_ADDED = "context.note_added"
+    CONTEXT_SOURCE_REMOVED = (
+        "context.source_removed"  # a soft removal: the source's facts leave the next snapshot
+    )
+    CONTEXT_SNAPSHOT_BUILT = (
+        "context.snapshot_built"  # only when the content was new (building is idempotent)
+    )
 
 
 def canonical_hash(obj: Any) -> str:

@@ -1,0 +1,91 @@
+"""Request and response models for ``/api/solutions``."""
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from gtm_studio.domain.solution import (
+    DESCRIPTION_MAX_CHARS,
+    LABEL_MAX_CHARS,
+    NAME_MAX_CHARS,
+    NOTE_MAX_CHARS,
+    FactView,
+    Solution,
+    SourceRef,
+)
+
+
+class SolutionCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=NAME_MAX_CHARS)
+    description: str | None = Field(default=None, max_length=DESCRIPTION_MAX_CHARS)
+
+
+class NoteCreate(BaseModel):
+    title: str | None = Field(default=None, max_length=LABEL_MAX_CHARS)
+    text: str = Field(min_length=1, max_length=NOTE_MAX_CHARS)
+
+
+class TierSet(BaseModel):
+    tier_key: str = Field(min_length=1, max_length=100)
+
+
+class SolutionResponse(BaseModel):
+    id: str
+    name: str
+    description: str | None
+    tier_key: str | None
+    tier_set_by_user_id: str | None
+    tier_set_at: datetime | None
+    created_by_user_id: str
+    created_at: datetime
+    updated_at: datetime
+
+    @classmethod
+    def from_solution(cls, solution: Solution) -> "SolutionResponse":
+        return cls(
+            id=solution.id,
+            name=solution.name,
+            description=solution.description,
+            tier_key=solution.tier_key,
+            tier_set_by_user_id=solution.tier_set_by_user_id,
+            tier_set_at=solution.tier_set_at,
+            created_by_user_id=solution.created_by_user_id,
+            created_at=solution.created_at,
+            updated_at=solution.updated_at,
+        )
+
+
+class SourceResponse(BaseModel):
+    id: str
+    kind: Literal["note", "document", "aha_file"]
+    label: str
+    seq: int
+
+    @classmethod
+    def from_ref(cls, ref: SourceRef) -> "SourceResponse":
+        return cls(id=ref.id, kind=ref.kind, label=ref.label, seq=ref.seq)
+
+
+class FactResponse(BaseModel):
+    """A fact at its current version. ``id`` is the ``F:<keypath>`` a draft cites."""
+
+    id: str
+    keypath: str
+    label: str
+    value: str
+    source: SourceResponse
+    version: int
+    context_key: str | None
+
+    @classmethod
+    def from_view(cls, view: FactView) -> "FactResponse":
+        return cls(
+            id=view.id,
+            keypath=view.keypath,
+            label=view.label,
+            value=view.value,
+            source=SourceResponse.from_ref(view.source),
+            version=view.version,
+            context_key=view.context_key,
+        )

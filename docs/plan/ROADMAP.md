@@ -50,7 +50,7 @@ Order: run the code steps first (S10a → S10 → S10b → S15 → S15b), becaus
 | S28 | `LLMClient` port, schema-driven `MockLLM`, `llm_calls` (tokens) | done | S15b | |
 | S29 | Bedrock adapter (Mantle, structured output, effort, cache breakpoints, typed errors), `config/models.yaml` | done | S28 | approve `uv add anthropic boto3`; confirm region and model ID or ARN |
 | S30 | Bedrock smoke run (**checkpoint 1**) | done | S29 | **the user approves the run** |
-| S16 | Solutions, context sources, facts and snapshots (ADR-0003), notes API, tier setting | todo | S15 | |
+| S16 | Solutions, context sources, facts and snapshots (ADR-0003), notes API, tier setting | done | S15 | |
 | S21 | Document upload, BlobStore, text extraction, heading chunks as facts | todo | S16 | approve `uv add python-multipart python-docx pypdf` |
 | S17 | Aha! CSV/XLSX import for any column set: pass-through facts, alias tags, preview API | todo | S16, S21 | approve `uv add openpyxl`; **2 to 3 real exports as fixtures** |
 | S31 | Layered, cache-stable prompt assembly (brand layer, untrusted-data fence, tier depth) | todo | S16, S17, S21 | |

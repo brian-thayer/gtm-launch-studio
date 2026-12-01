@@ -6,5 +6,26 @@ from gtm_studio.db.models.app_meta import AppMeta
 from gtm_studio.db.models.audit import AuditEvent
 from gtm_studio.db.models.identity import Role, User, UserRole
 from gtm_studio.db.models.llm import LlmCall
+from gtm_studio.db.models.solution import (
+    ContextSnapshot,
+    ContextSource,
+    Fact,
+    FactVersion,
+    SnapshotFact,
+    Solution,
+)
 
-__all__ = ["AppMeta", "AuditEvent", "LlmCall", "Role", "User", "UserRole"]
+__all__ = [
+    "AppMeta",
+    "AuditEvent",
+    "ContextSnapshot",
+    "ContextSource",
+    "Fact",
+    "FactVersion",
+    "LlmCall",
+    "Role",
+    "SnapshotFact",
+    "Solution",
+    "User",
+    "UserRole",
+]

@@ -546,6 +546,56 @@
         "title": "DevUserOption",
         "type": "object"
       },
+      "FactResponse": {
+        "description": "A fact at its current version. ``id`` is the ``F:<keypath>`` a draft cites.",
+        "properties": {
+          "context_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Key"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "keypath": {
+            "title": "Keypath",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceResponse"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "keypath",
+          "label",
+          "value",
+          "source",
+          "version",
+          "context_key"
+        ],
+        "title": "FactResponse",
+        "type": "object"
+      },
       "Gate": {
         "additionalProperties": false,
         "properties": {
@@ -977,6 +1027,33 @@
         "title": "Me",
         "type": "object"
       },
+      "NoteCreate": {
+        "properties": {
+          "text": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "NoteCreate",
+        "type": "object"
+      },
       "Permission": {
         "enum": [
           "solution:read",
@@ -1178,6 +1255,150 @@
         "title": "RubricOut",
         "type": "object"
       },
+      "SolutionCreate": {
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 5000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "SolutionCreate",
+        "type": "object"
+      },
+      "SolutionResponse": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_user_id": {
+            "title": "Created By User Id",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "tier_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tier Key"
+          },
+          "tier_set_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tier Set At"
+          },
+          "tier_set_by_user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tier Set By User Id"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "tier_key",
+          "tier_set_by_user_id",
+          "tier_set_at",
+          "created_by_user_id",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "SolutionResponse",
+        "type": "object"
+      },
+      "SourceResponse": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "note",
+              "document",
+              "aha_file"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "label",
+          "seq"
+        ],
+        "title": "SourceResponse",
+        "type": "object"
+      },
       "Terminology": {
         "additionalProperties": false,
         "properties": {
@@ -1294,6 +1515,21 @@
           "timing"
         ],
         "title": "TierOut",
+        "type": "object"
+      },
+      "TierSet": {
+        "properties": {
+          "tier_key": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Tier Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tier_key"
+        ],
+        "title": "TierSet",
         "type": "object"
       },
       "TimingOut": {
@@ -2075,6 +2311,326 @@
         "summary": "Health",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/api/solutions": {
+      "get": {
+        "description": "Every solution, newest first.",
+        "operationId": "solutions_list_all",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SolutionResponse"
+                  },
+                  "title": "Response Solutions List All",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List All",
+        "tags": [
+          "solutions"
+        ]
+      },
+      "post": {
+        "description": "A new solution with no tier and no context.",
+        "operationId": "solutions_create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolutionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SolutionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create",
+        "tags": [
+          "solutions"
+        ]
+      }
+    },
+    "/api/solutions/{solution_id}": {
+      "get": {
+        "operationId": "solutions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "solution_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Solution Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SolutionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such solution."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get",
+        "tags": [
+          "solutions"
+        ]
+      }
+    },
+    "/api/solutions/{solution_id}/facts": {
+      "get": {
+        "description": "The solution's facts at their current versions, by source then keypath.",
+        "operationId": "solutions_facts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "solution_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Solution Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FactResponse"
+                  },
+                  "title": "Response Solutions Facts",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such solution."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Facts",
+        "tags": [
+          "solutions"
+        ]
+      }
+    },
+    "/api/solutions/{solution_id}/notes": {
+      "post": {
+        "description": "Add pasted text. It becomes one source and one fact, `F:note.<n>`.",
+        "operationId": "solutions_add_note",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "solution_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Solution Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such solution."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Note",
+        "tags": [
+          "solutions"
+        ]
+      }
+    },
+    "/api/solutions/{solution_id}/sources/{source_id}": {
+      "delete": {
+        "description": "Hide a source and its facts from the current facts and from later snapshots. Nothing is deleted.",
+        "operationId": "solutions_remove_source",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "solution_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Solution Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Source Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such solution, or the solution has no such source."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Source",
+        "tags": [
+          "solutions"
+        ]
+      }
+    },
+    "/api/solutions/{solution_id}/tier": {
+      "put": {
+        "description": "Set the tier (a key of the loaded catalog). It is audited and starts nothing.",
+        "operationId": "solutions_set_tier",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "solution_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Solution Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TierSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SolutionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such solution, or no catalog is loaded."
+          },
+          "422": {
+            "description": "The catalog has no such tier."
+          }
+        },
+        "summary": "Set Tier",
+        "tags": [
+          "solutions"
         ]
       }
     }

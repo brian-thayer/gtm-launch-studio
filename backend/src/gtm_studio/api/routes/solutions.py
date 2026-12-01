@@ -1,0 +1,95 @@
+"""``/api/solutions``: create a solution, add notes, remove a wrong source, set the tier and read the facts.
+
+Routers only map: validation of the values, the audit event and the transaction are the services'. In V1 any
+signed-in reader sees every solution (per-solution ownership is a hosting-readiness item, ADR-0007), and any
+holder of ``context:write`` may change one. Nothing here starts generation.
+"""
+
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, Path, Response, status
+
+from gtm_studio.api.deps import ContextServiceDep, SolutionServiceDep
+from gtm_studio.api.schemas.solutions import (
+    FactResponse,
+    NoteCreate,
+    SolutionCreate,
+    SolutionResponse,
+    TierSet,
+)
+from gtm_studio.auth.deps import require
+from gtm_studio.domain.identity import Actor, Permission
+
+router = APIRouter(prefix="/solutions", tags=["solutions"])
+
+Reader = Annotated[Actor, Depends(require(Permission.SOLUTION_READ))]
+Writer = Annotated[Actor, Depends(require(Permission.CONTEXT_WRITE))]
+SolutionId = Annotated[str, Path(max_length=36)]
+NO_SOLUTION: dict[int | str, dict[str, Any]] = {404: {"description": "No such solution."}}
+
+
+@router.post("", response_model=SolutionResponse, status_code=status.HTTP_201_CREATED)
+def create(body: SolutionCreate, actor: Writer, solutions: SolutionServiceDep) -> SolutionResponse:
+    """A new solution with no tier and no context."""
+    return SolutionResponse.from_solution(solutions.create(actor, body.name, body.description))
+
+
+@router.get("", response_model=list[SolutionResponse])
+def list_all(actor: Reader, solutions: SolutionServiceDep) -> list[SolutionResponse]:
+    """Every solution, newest first."""
+    return [SolutionResponse.from_solution(s) for s in solutions.list_for_actor(actor)]
+
+
+@router.get("/{solution_id}", response_model=SolutionResponse, responses=NO_SOLUTION)
+def get(solution_id: SolutionId, _: Reader, solutions: SolutionServiceDep) -> SolutionResponse:
+    return SolutionResponse.from_solution(solutions.get(solution_id))
+
+
+@router.post(
+    "/{solution_id}/notes",
+    response_model=FactResponse,
+    status_code=status.HTTP_201_CREATED,
+    responses=NO_SOLUTION,
+)
+def add_note(
+    solution_id: SolutionId, body: NoteCreate, actor: Writer, context: ContextServiceDep
+) -> FactResponse:
+    """Add pasted text. It becomes one source and one fact, `F:note.<n>`."""
+    return FactResponse.from_view(context.add_note(actor, solution_id, body.text, body.title))
+
+
+@router.get("/{solution_id}/facts", response_model=list[FactResponse], responses=NO_SOLUTION)
+def facts(solution_id: SolutionId, _: Reader, context: ContextServiceDep) -> list[FactResponse]:
+    """The solution's facts at their current versions, by source then keypath."""
+    return [FactResponse.from_view(f) for f in context.current_facts(solution_id)]
+
+
+@router.delete(
+    "/{solution_id}/sources/{source_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={404: {"description": "No such solution, or the solution has no such source."}},
+)
+def remove_source(
+    solution_id: SolutionId,
+    source_id: Annotated[str, Path(max_length=36)],
+    actor: Writer,
+    context: ContextServiceDep,
+) -> Response:
+    """Hide a source and its facts from the current facts and from later snapshots. Nothing is deleted."""
+    context.remove_source(actor, solution_id, source_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.put(
+    "/{solution_id}/tier",
+    response_model=SolutionResponse,
+    responses={
+        404: {"description": "No such solution, or no catalog is loaded."},
+        422: {"description": "The catalog has no such tier."},
+    },
+)
+def set_tier(
+    solution_id: SolutionId, body: TierSet, actor: Writer, solutions: SolutionServiceDep
+) -> SolutionResponse:
+    """Set the tier (a key of the loaded catalog). It is audited and starts nothing."""
+    return SolutionResponse.from_solution(solutions.set_tier(actor, solution_id, body.tier_key))

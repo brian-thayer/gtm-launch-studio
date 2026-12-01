@@ -43,7 +43,7 @@ def test_a_fresh_database_is_not_migrated_and_asking_does_not_create_it(
 
 
 def test_upgrade_creates_app_meta_with_an_install_id(settings: Settings, migrated_engine: Engine) -> None:
-    assert migrate.current(settings) == "0005_llm_calls" == migrate.head(settings)
+    assert migrate.current(settings) == "0006_solutions_context" == migrate.head(settings)
     assert {"app_meta", "alembic_version", "llm_calls"} <= _tables(migrated_engine)
     with Session(migrated_engine) as session:
         install_id = session.scalars(select(AppMeta.value).where(AppMeta.key == INSTALL_ID_KEY)).one()
@@ -103,6 +103,24 @@ def test_llm_calls_is_indexed_by_time_and_has_no_unbounded_text_column(migrated_
     indexes = {ix["name"]: ix["column_names"] for ix in inspector.get_indexes("llm_calls")}
     assert indexes == {"ix_llm_calls_created_at": ["created_at"]}
     assert [c["name"] for c in inspector.get_columns("llm_calls") if isinstance(c["type"], Text)] == []
+
+
+def test_the_solution_tables_enforce_the_identities_the_context_model_relies_on(
+    migrated_engine: Engine,
+) -> None:
+    """A source number, a fact's keypath, a fact's version and a snapshot's content are each unique."""
+    inspector = inspect(migrated_engine)
+    unique = {
+        table: {tuple(c["column_names"]) for c in inspector.get_unique_constraints(table)}
+        for table in ("context_sources", "facts", "fact_versions", "context_snapshots")
+    }
+    assert unique == {
+        "context_sources": {("solution_id", "seq")},
+        "facts": {("solution_id", "keypath")},
+        "fact_versions": {("fact_id", "version")},
+        "context_snapshots": {("solution_id", "content_hash")},
+    }
+    assert {"solutions", "snapshot_facts"} <= _tables(migrated_engine)
 
 
 def test_models_and_migrations_agree(migrated_engine: Engine) -> None:

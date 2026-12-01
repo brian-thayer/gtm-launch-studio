@@ -1,0 +1,299 @@
+"""SQLAlchemy implementations of the ``SolutionRepository`` and ``ContextRepository`` ports
+(``services/ports.py``). The ORM rows are imported under ``...Row`` names: the plain names belong to the
+domain values these repositories return."""
+
+from collections.abc import Sequence
+from datetime import datetime
+from typing import Any, cast
+
+from sqlalchemy import Select, and_, func, select
+from sqlalchemy.orm import Session
+
+from gtm_studio.db.models.solution import ContextSnapshot as SnapshotRow
+from gtm_studio.db.models.solution import ContextSource as SourceRow
+from gtm_studio.db.models.solution import Fact as FactRow
+from gtm_studio.db.models.solution import FactVersion as FactVersionRow
+from gtm_studio.db.models.solution import SnapshotFact as SnapshotFactRow
+from gtm_studio.db.models.solution import Solution as SolutionRow
+from gtm_studio.domain.solution import (
+    ContextSource,
+    ContextSourceKind,
+    FactVersion,
+    FactView,
+    Snapshot,
+    Solution,
+    SourceRef,
+    value_hash,
+)
+
+
+class SqlSolutionRepository:
+    """Reads and writes through the ``Session`` it is given. It flushes but never commits: the unit of
+    work does."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def create(
+        self, name: str, description: str | None, created_by_user_id: str, *, at: datetime
+    ) -> Solution:
+        row = SolutionRow(
+            name=name,
+            description=description,
+            created_by_user_id=created_by_user_id,
+            created_at=at,
+            updated_at=at,
+        )
+        self._session.add(row)
+        self._session.flush()
+        return _solution(row)
+
+    def get(self, solution_id: str) -> Solution | None:
+        row = self._session.get(SolutionRow, solution_id)
+        return _solution(row) if row is not None else None
+
+    def list_all(self) -> list[Solution]:
+        rows = self._session.scalars(
+            select(SolutionRow).order_by(SolutionRow.created_at.desc(), SolutionRow.id)
+        )
+        return [_solution(row) for row in rows]
+
+    def set_tier(self, solution_id: str, tier_key: str, set_by_user_id: str, *, at: datetime) -> Solution:
+        row = self._session.get_one(SolutionRow, solution_id)
+        row.tier_key = tier_key
+        row.tier_set_by_user_id = set_by_user_id
+        row.tier_set_at = at
+        row.updated_at = at
+        self._session.flush()
+        return _solution(row)
+
+
+class SqlContextRepository:
+    """Sources, facts, versions and snapshots over one ``Session``. Flushes, never commits."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    # ---- sources
+    def add_source(
+        self,
+        solution_id: str,
+        kind: ContextSourceKind,
+        label: str,
+        created_by_user_id: str,
+        *,
+        at: datetime,
+        blob_key: str | None = None,
+        meta: dict[str, Any] | None = None,
+    ) -> ContextSource:
+        # Removed sources keep their row, so the maximum covers them and a number is never reused.
+        highest = self._session.scalar(
+            select(func.max(SourceRow.seq)).where(SourceRow.solution_id == solution_id)
+        )
+        row = SourceRow(
+            solution_id=solution_id,
+            seq=(highest or 0) + 1,
+            kind=kind,
+            label=label,
+            blob_key=blob_key,
+            meta=meta,
+            created_by_user_id=created_by_user_id,
+            created_at=at,
+        )
+        self._session.add(row)
+        self._session.flush()
+        return _source(row)
+
+    def get_source(self, solution_id: str, source_id: str) -> ContextSource | None:
+        row = self._session.scalar(
+            select(SourceRow).where(SourceRow.id == source_id, SourceRow.solution_id == solution_id)
+        )
+        return _source(row) if row is not None else None
+
+    def mark_source_removed(self, source_id: str, removed_by_user_id: str, *, at: datetime) -> None:
+        row = self._session.get_one(SourceRow, source_id)
+        row.removed_at = at
+        row.removed_by_user_id = removed_by_user_id
+        self._session.flush()
+
+    # ---- facts
+    def add_fact_version(
+        self,
+        solution_id: str,
+        keypath: str,
+        *,
+        source_id: str,
+        label: str,
+        value: str,
+        context_key: str | None = None,
+        confirmed: bool = True,
+    ) -> tuple[FactVersion, bool]:
+        source = self._session.get(SourceRow, source_id)
+        if source is None or source.solution_id != solution_id:
+            raise ValueError("the source does not belong to this solution")
+        digest = value_hash(value)
+        fact = self._session.scalar(
+            select(FactRow).where(FactRow.solution_id == solution_id, FactRow.keypath == keypath)
+        )
+        if fact is None:
+            fact = FactRow(solution_id=solution_id, keypath=keypath)
+            self._session.add(fact)
+            self._session.flush()
+        else:
+            # Compared with the version a reader sees now, not the latest row: a value supplied again after
+            # its source was removed has to become visible again.
+            current = self._session.scalar(
+                select(FactVersionRow)
+                .join(SourceRow, SourceRow.id == FactVersionRow.source_id)
+                .where(FactVersionRow.fact_id == fact.id, SourceRow.removed_at.is_(None))
+                .order_by(FactVersionRow.version.desc())
+                .limit(1)
+            )
+            if current is not None and current.value_hash == digest:
+                return _fact_version(current), False
+        highest = self._session.scalar(
+            select(func.max(FactVersionRow.version)).where(FactVersionRow.fact_id == fact.id)
+        )
+        row = FactVersionRow(
+            fact_id=fact.id,
+            version=(highest or 0) + 1,
+            source_id=source_id,
+            label=label,
+            value=value,
+            value_hash=digest,
+            context_key=context_key,
+            confirmed=confirmed,
+        )
+        self._session.add(row)
+        self._session.flush()
+        return _fact_version(row), True
+
+    def current_facts(self, solution_id: str) -> list[FactView]:
+        newest = (
+            select(FactVersionRow.fact_id.label("fact_id"), func.max(FactVersionRow.version).label("version"))
+            .join(SourceRow, SourceRow.id == FactVersionRow.source_id)
+            .join(FactRow, FactRow.id == FactVersionRow.fact_id)
+            .where(FactRow.solution_id == solution_id, SourceRow.removed_at.is_(None))
+            .group_by(FactVersionRow.fact_id)
+            .subquery()
+        )
+        query = (
+            _fact_views_query()
+            .select_from(FactRow)
+            .join(FactVersionRow, FactVersionRow.fact_id == FactRow.id)
+            .join(
+                newest,
+                and_(newest.c.fact_id == FactVersionRow.fact_id, newest.c.version == FactVersionRow.version),
+            )
+            .join(SourceRow, SourceRow.id == FactVersionRow.source_id)
+            .where(FactRow.solution_id == solution_id)
+        )
+        return self._views(query)
+
+    # ---- snapshots
+    def find_snapshot(self, solution_id: str, content_hash: str) -> Snapshot | None:
+        row = self._session.scalar(
+            select(SnapshotRow).where(
+                SnapshotRow.solution_id == solution_id, SnapshotRow.content_hash == content_hash
+            )
+        )
+        return _snapshot(row) if row is not None else None
+
+    def create_snapshot(self, solution_id: str, content_hash: str, facts: Sequence[FactView]) -> Snapshot:
+        row = SnapshotRow(solution_id=solution_id, content_hash=content_hash)
+        self._session.add(row)
+        self._session.flush()
+        for fact in facts:
+            self._session.add(SnapshotFactRow(snapshot_id=row.id, fact_version_id=fact.version_id))
+        self._session.flush()
+        return _snapshot(row)
+
+    def snapshot_facts(self, snapshot_id: str) -> list[FactView]:
+        query = (
+            _fact_views_query()
+            .select_from(SnapshotFactRow)
+            .join(FactVersionRow, FactVersionRow.id == SnapshotFactRow.fact_version_id)
+            .join(FactRow, FactRow.id == FactVersionRow.fact_id)
+            .join(SourceRow, SourceRow.id == FactVersionRow.source_id)
+            .where(SnapshotFactRow.snapshot_id == snapshot_id)
+        )
+        return self._views(query)
+
+    def _views(self, query: Select[str, FactVersionRow, SourceRow]) -> list[FactView]:
+        ordered = query.order_by(SourceRow.seq, FactRow.keypath)
+        return [
+            _fact_view(keypath, version, source)
+            for keypath, version, source in self._session.execute(ordered)
+        ]
+
+
+def _fact_views_query() -> Select[str, FactVersionRow, SourceRow]:
+    return select(FactRow.keypath, FactVersionRow, SourceRow)
+
+
+# ---- ORM row -> domain value
+def _solution(row: SolutionRow) -> Solution:
+    return Solution(
+        id=row.id,
+        name=row.name,
+        description=row.description,
+        tier_key=row.tier_key,
+        tier_set_by_user_id=row.tier_set_by_user_id,
+        tier_set_at=row.tier_set_at,
+        created_by_user_id=row.created_by_user_id,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
+
+
+def _source(row: SourceRow) -> ContextSource:
+    return ContextSource(
+        id=row.id,
+        solution_id=row.solution_id,
+        seq=row.seq,
+        kind=cast(ContextSourceKind, row.kind),
+        label=row.label,
+        blob_key=row.blob_key,
+        meta=row.meta,
+        created_by_user_id=row.created_by_user_id,
+        created_at=row.created_at,
+        removed_at=row.removed_at,
+        removed_by_user_id=row.removed_by_user_id,
+    )
+
+
+def _fact_version(row: FactVersionRow) -> FactVersion:
+    return FactVersion(
+        id=row.id,
+        fact_id=row.fact_id,
+        version=row.version,
+        source_id=row.source_id,
+        label=row.label,
+        value=row.value,
+        value_hash=row.value_hash,
+        context_key=row.context_key,
+        confirmed=row.confirmed,
+        created_at=row.created_at,
+    )
+
+
+def _fact_view(keypath: str, version: FactVersionRow, source: SourceRow) -> FactView:
+    return FactView(
+        keypath=keypath,
+        label=version.label,
+        value=version.value,
+        value_hash=version.value_hash,
+        version=version.version,
+        version_id=version.id,
+        context_key=version.context_key,
+        confirmed=version.confirmed,
+        source=SourceRef(
+            id=source.id, kind=cast(ContextSourceKind, source.kind), label=source.label, seq=source.seq
+        ),
+    )
+
+
+def _snapshot(row: SnapshotRow) -> Snapshot:
+    return Snapshot(
+        id=row.id, solution_id=row.solution_id, content_hash=row.content_hash, created_at=row.created_at
+    )

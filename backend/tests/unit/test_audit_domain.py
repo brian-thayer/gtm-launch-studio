@@ -25,6 +25,11 @@ def test_the_action_names_are_dotted_and_stable() -> None:
         "catalog.reloaded",
         "catalog.reload_rejected",
         "catalog.roles_synced",
+        "solution.created",
+        "solution.tier_set",
+        "context.note_added",
+        "context.source_removed",
+        "context.snapshot_built",
     ]
     assert all("." in a.value and a.value == a.value.lower() for a in AuditAction)
     assert AuditAction.AUTH_LOGIN == "auth.login"  # a plain string wherever one is expected

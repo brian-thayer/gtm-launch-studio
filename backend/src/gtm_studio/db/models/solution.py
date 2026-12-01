@@ -1,0 +1,88 @@
+"""Solutions and their context: ``solutions``, ``context_sources``, ``facts``, ``fact_versions``,
+``context_snapshots`` and ``snapshot_facts`` (ADR-0003, ADR-0007).
+
+Nothing here is deleted. Removing a source sets ``removed_at``; a fact changes by getting a new
+``fact_versions`` row; a snapshot is written once. Ordering uses the integer ``seq`` and ``version``
+columns, never a timestamp (the Windows clock ties).
+"""
+
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import JSON, Boolean, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column
+
+from gtm_studio.db.base import Base, IdMixin, TimestampMixin, UTCDateTime, utcnow
+
+
+class Solution(IdMixin, TimestampMixin, Base):
+    __tablename__ = "solutions"
+
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str | None] = mapped_column(Text, default=None)
+    tier_key: Mapped[str | None] = mapped_column(String(100), default=None)  # a key of the loaded catalog
+    tier_set_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), default=None)
+    tier_set_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
+    created_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+
+
+class ContextSource(IdMixin, Base):
+    __tablename__ = "context_sources"
+    # `seq` is assigned once per solution and never reused: a removed source keeps its row and its number.
+    __table_args__ = (UniqueConstraint("solution_id", "seq", name="uq_context_sources_solution_id_seq"),)
+
+    solution_id: Mapped[str] = mapped_column(ForeignKey("solutions.id"))
+    seq: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(String(20))  # note | document | aha_file
+    label: Mapped[str] = mapped_column(String(200))
+    blob_key: Mapped[str | None] = mapped_column(String(255), default=None)  # the stored file (S21)
+    meta: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=None)
+    created_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    removed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
+    removed_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), default=None)
+
+
+class Fact(IdMixin, Base):
+    __tablename__ = "facts"
+    __table_args__ = (UniqueConstraint("solution_id", "keypath", name="uq_facts_solution_id_keypath"),)
+
+    solution_id: Mapped[str] = mapped_column(ForeignKey("solutions.id"))
+    keypath: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class FactVersion(IdMixin, Base):
+    __tablename__ = "fact_versions"
+    __table_args__ = (
+        UniqueConstraint("fact_id", "version", name="uq_fact_versions_fact_id_version"),
+        Index("ix_fact_versions_source_id", "source_id"),
+    )
+
+    fact_id: Mapped[str] = mapped_column(ForeignKey("facts.id"))
+    version: Mapped[int] = mapped_column(Integer)
+    source_id: Mapped[str] = mapped_column(ForeignKey("context_sources.id"))
+    label: Mapped[str] = mapped_column(String(300))
+    value: Mapped[str] = mapped_column(Text)
+    value_hash: Mapped[str] = mapped_column(String(64))
+    context_key: Mapped[str | None] = mapped_column(String(100), default=None)
+    confirmed: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class ContextSnapshot(IdMixin, Base):
+    __tablename__ = "context_snapshots"
+    __table_args__ = (
+        UniqueConstraint("solution_id", "content_hash", name="uq_context_snapshots_solution_id_content_hash"),
+    )
+
+    solution_id: Mapped[str] = mapped_column(ForeignKey("solutions.id"))
+    content_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class SnapshotFact(Base):
+    __tablename__ = "snapshot_facts"
+
+    snapshot_id: Mapped[str] = mapped_column(ForeignKey("context_snapshots.id"), primary_key=True)
+    fact_version_id: Mapped[str] = mapped_column(ForeignKey("fact_versions.id"), primary_key=True)

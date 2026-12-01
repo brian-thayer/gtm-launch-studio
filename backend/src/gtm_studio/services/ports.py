@@ -4,7 +4,7 @@ Services never import ``gtm_studio.db`` (the layers contract forbids an upward i
 this file may mention SQLAlchemy. Repository ports return domain values, never ORM objects.
 """
 
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Sequence
 from datetime import datetime
 from types import TracebackType
 from typing import Any, Protocol, Self
@@ -14,6 +14,14 @@ from gtm_studio.domain.catalog import Catalog, Issue
 from gtm_studio.domain.identity import Actor, RoleRecord, RoleSource, UserRecord
 from gtm_studio.domain.llm import GenerationRequest, LlmCallRecord, LLMResult
 from gtm_studio.domain.pagination import Page
+from gtm_studio.domain.solution import (
+    ContextSource,
+    ContextSourceKind,
+    FactVersion,
+    FactView,
+    Snapshot,
+    Solution,
+)
 
 
 class IdentityRepository(Protocol):
@@ -128,6 +136,84 @@ class LlmCallRepository(Protocol):
         ...
 
 
+class SolutionRepository(Protocol):
+    """Solutions. Flushes and never commits; the unit of work does."""
+
+    def create(
+        self, name: str, description: str | None, created_by_user_id: str, *, at: datetime
+    ) -> Solution: ...
+
+    def get(self, solution_id: str) -> Solution | None: ...
+
+    def list_all(self) -> list[Solution]:
+        """Newest first (ties by ID)."""
+        ...
+
+    def set_tier(self, solution_id: str, tier_key: str, set_by_user_id: str, *, at: datetime) -> Solution:
+        """Store the tier and who set it and when. The solution must exist."""
+        ...
+
+
+class ContextRepository(Protocol):
+    """Sources, facts, versions and snapshots. Flushes and never commits; the unit of work does.
+
+    A fact's **current version** is the highest ``version`` whose source is not removed. Nothing is ever
+    deleted: removing a source only hides what it supplied from ``current_facts`` and from later snapshots.
+    """
+
+    def add_source(
+        self,
+        solution_id: str,
+        kind: ContextSourceKind,
+        label: str,
+        created_by_user_id: str,
+        *,
+        at: datetime,
+        blob_key: str | None = None,
+        meta: dict[str, Any] | None = None,
+    ) -> ContextSource:
+        """Add a source. Its ``seq`` is one more than the highest the solution has ever used, removed
+        sources included, so a number is never reused."""
+        ...
+
+    def get_source(self, solution_id: str, source_id: str) -> ContextSource | None:
+        """The source, removed or not; None when it doesn't exist or belongs to another solution."""
+        ...
+
+    def mark_source_removed(self, source_id: str, removed_by_user_id: str, *, at: datetime) -> None: ...
+
+    def add_fact_version(
+        self,
+        solution_id: str,
+        keypath: str,
+        *,
+        source_id: str,
+        label: str,
+        value: str,
+        context_key: str | None = None,
+        confirmed: bool = True,
+    ) -> tuple[FactVersion, bool]:
+        """Create the fact on first use, then add version n+1, unless the fact's current version already
+        has this value's hash. Returns ``(the version now current, whether a row was added)``. The source
+        must belong to the solution."""
+        ...
+
+    def current_facts(self, solution_id: str) -> list[FactView]:
+        """Each fact at its current version, ordered by source ``seq`` then keypath. A fact whose sources
+        are all removed is left out."""
+        ...
+
+    def find_snapshot(self, solution_id: str, content_hash: str) -> Snapshot | None: ...
+
+    def create_snapshot(self, solution_id: str, content_hash: str, facts: Sequence[FactView]) -> Snapshot:
+        """Freeze exactly these fact versions. Written once, never changed."""
+        ...
+
+    def snapshot_facts(self, snapshot_id: str) -> list[FactView]:
+        """What the snapshot froze, in ``current_facts`` order, whether or not the sources are still live."""
+        ...
+
+
 class UnitOfWork(Protocol):
     """One transaction. Entering it opens the work, leaving it cleanly commits, and leaving it with an
     exception rolls back. Repository ports are attached to it as attributes."""
@@ -140,6 +226,12 @@ class UnitOfWork(Protocol):
 
     @property
     def llm_calls(self) -> LlmCallRepository: ...
+
+    @property
+    def solutions(self) -> SolutionRepository: ...
+
+    @property
+    def context(self) -> ContextRepository: ...
 
     def __enter__(self) -> Self: ...
 

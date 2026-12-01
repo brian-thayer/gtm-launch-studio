@@ -7,7 +7,8 @@ import shutil
 from collections.abc import Callable, Iterator
 from functools import partial
 from pathlib import Path
-from typing import Any
+from types import TracebackType
+from typing import Any, cast
 
 import pytest
 import structlog
@@ -28,7 +29,7 @@ from gtm_studio.db.migrate import upgrade
 from gtm_studio.db.uow import SqlUnitOfWork
 from gtm_studio.domain.catalog import Catalog
 from gtm_studio.services.identity import IdentityService, SeedSummary
-from gtm_studio.services.ports import UnitOfWorkFactory
+from gtm_studio.services.ports import UnitOfWork, UnitOfWorkFactory
 from gtm_studio.settings import REPO_ROOT, Settings
 
 
@@ -206,6 +207,42 @@ def client(settings: Settings, migrated_engine: Engine) -> Iterator[TestClient]:
 def uow_factory(migrated_engine: Engine) -> UnitOfWorkFactory:
     """Units of work on the migrated test database, as services receive them."""
     return partial(SqlUnitOfWork, make_session_factory(migrated_engine))
+
+
+class _FailingAudit:
+    def record(self, *_args: Any, **_kwargs: Any) -> None:
+        raise RuntimeError("audit failed")
+
+
+class _AuditFailsUnitOfWork:
+    """A real unit of work whose audit log raises, so a service's change has been made (and flushed) when
+    the audit event fails. Whatever the service wrote must roll back with it."""
+
+    def __init__(self, inner: UnitOfWork) -> None:
+        self._inner = inner
+
+    def __enter__(self) -> "_AuditFailsUnitOfWork":
+        self._inner.__enter__()
+        return self
+
+    def __exit__(
+        self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None, /
+    ) -> None:
+        self._inner.__exit__(exc_type, exc, tb)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+    @property
+    def audit(self) -> _FailingAudit:
+        return _FailingAudit()
+
+
+@pytest.fixture
+def audit_fails(uow_factory: UnitOfWorkFactory) -> UnitOfWorkFactory:
+    """Like ``uow_factory`` (the same database), but the audit log raises ``RuntimeError("audit failed")``
+    when a service records an event: for tests that a change and its event commit or roll back together."""
+    return lambda: cast(UnitOfWork, _AuditFailsUnitOfWork(uow_factory()))
 
 
 @pytest.fixture

@@ -10,8 +10,10 @@ from gtm_studio.db.deps import get_session as get_session  # re-export: routers 
 from gtm_studio.db.deps import get_uow_factory
 from gtm_studio.services.activity import ActivityService
 from gtm_studio.services.catalog import CatalogService
+from gtm_studio.services.context import ContextService
 from gtm_studio.services.llm import LlmService
 from gtm_studio.services.ports import LLMClient, UnitOfWorkFactory
+from gtm_studio.services.solutions import SolutionService
 from gtm_studio.settings import Settings
 
 
@@ -41,6 +43,25 @@ def get_catalog_service(request: Request) -> CatalogService:
 
 
 CatalogServiceDep = Annotated[CatalogService, Depends(get_catalog_service)]
+
+
+def get_solution_service(
+    uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)],
+    catalog: CatalogServiceDep,
+) -> SolutionService:
+    return SolutionService(uow_factory, catalog)
+
+
+SolutionServiceDep = Annotated[SolutionService, Depends(get_solution_service)]
+
+
+def get_context_service(
+    uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)],
+) -> ContextService:
+    return ContextService(uow_factory)
+
+
+ContextServiceDep = Annotated[ContextService, Depends(get_context_service)]
 
 
 def get_llm_service(
