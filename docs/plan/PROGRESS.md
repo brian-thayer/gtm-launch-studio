@@ -454,3 +454,26 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - `uv run pytest` 596 passed (562 before, plus 34 new);
   - `uv run ruff check .` clean; `uv run ruff format --check .` 132 files formatted; `uv run pyright` 0 errors; `uv run lint-imports` 3 contracts kept;
   - `test_models_and_migrations_agree` passes with `0005_llm_calls`; no Bedrock call anywhere (there is no adapter).
+
+## S29 Bedrock adapter and `config/models.yaml` (2026-12-01, Sonnet)
+- Built:
+  - `adapters/llm/bedrock.py`: `BedrockLLM(routes, settings, sdk_client=None)` implements `LLMClient`. One call is a streamed `messages.stream` with the schema in `output_config.format`, `output_config.effort` always set and `cache_control` on the blocks the request marks; `stop_reason` is checked first (`refusal` is `LLMRefusalError`, `max_tokens` and `model_context_window_exceeded` are `LLMTruncatedError`), then the text is validated. Every SDK, botocore and schema failure is an `LLMProviderError` carrying `usage`, `model` and `request_id` where known. The SDK client (`AnthropicBedrockMantle`, or `AnthropicBedrock` for `client: legacy`) is built lazily on the first call, under a lock, and only when `allow_bedrock` is set;
+  - `adapters/llm/routes.py` and `config/models.yaml`: `ModelRoutes` (client, optional region, routes of `model` + `max_tokens`) with `load_model_routes` and `require(name)`; every fault is a `ModelRoutesError` naming the file and field. Committed values: region `us-east-1`, `writer` is `anthropic.claude-sonnet-5-5` (16000), `smoke` is `anthropic.claude-haiku-5-5` (1024);
+  - `build_llm_client`: `bedrock` is refused without `GTM_ALLOW_BEDROCK`, loads the routes file, builds no SDK client, and imports the Bedrock module only on that path (a subprocess test proves `mock` never loads `anthropic`, `boto3` or `botocore`);
+  - `Settings.models_path` / `models_file`; the README table (`GTM_MODELS_PATH` and the three Bedrock rows); a fourth import-linter contract keeping the SDKs inside `adapters/`; `uv add anthropic boto3` (anthropic 2.15.0, boto3 1.44.16).
+- Deviations (details in the card Notes):
+  - the schema goes in `output_config.format` on a stream, not `messages.parse` or `output_format=`: the SDK parses at the end of the text block, before `stop_reason` arrives, which would have turned a truncation into a validation error;
+  - `models_path` is `Path | None` plus `models_file` (the OIDC role-map shape, under `GTM_CONFIG_DIR`);
+  - a request over its route's `max_tokens` is refused, not clamped; a blank system block is dropped and its breakpoint moves back;
+  - S28's `test_bedrock_is_not_built_yet` became "bedrock is not built unless allowed";
+  - about 870 lines against the 400 budget; the excess is tests.
+- Review: `code-reviewer` **PASS WITH NITS**, no blockers. Applied: `model=route.model` on status, connection and other SDK failures; a status-error test that can fail (only a 400 repeats the provider's reason); the Haiku and `legacy` parameter question added to the S30 list. Not applied: the `.claude/plans/` folder stays untracked and out of the commit.
+- Follow-ups:
+  - S30 (**the user approves the run**) confirms: Mantle with the ARN form or `legacy`; the request-ID header name; Haiku 5.5 enabled; `effort` and `format` accepted by the smoke model and by `legacy`; the 400 reason text being enough to diagnose; real cache write and read counts;
+  - a `LlmService` backstop for non-typed exceptions, and a lock or lifespan build for the client in `get_llm_service`: both decided as not needed for now (card Notes);
+  - `Effort` in the port is `low | medium | high`, so `xhigh` and `max` can't be requested;
+  - refusal-fallback middleware, the budget guard and pricing stay deferred (S29b).
+- Verification (from `backend/`):
+  - `uv run pytest` 641 passed (596 before, plus 45 new in `test_bedrock_adapter.py` and `test_model_routes.py`; one S28 test in `test_llm_deps.py` was rewritten);
+  - `uv run ruff check .` clean; `uv run ruff format --check .` 136 files formatted; `uv run pyright` 0 errors; `uv run lint-imports` 4 contracts kept;
+  - no AWS call anywhere: every test uses a fake SDK, and the `bedrock` marker stays deselected.

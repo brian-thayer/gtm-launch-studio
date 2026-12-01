@@ -65,9 +65,10 @@ Configuration comes from `GTM_*` environment variables, or from a git-ignored `b
 | `GTM_STORAGE_DIR` | `<repo>/storage` | Local runtime data. |
 | `GTM_CATALOG_DIR` | `<repo>/gtm_catalog` | The GTM framework as data. A relative value resolves against the repo root (for example `fixtures/demo/catalog`). The `--path` option of `gtm catalog` commands is different: it resolves against the working directory. |
 | `GTM_CONFIG_DIR` | `<repo>/config` | App configuration (dev users, model routes, pricing). |
-| `GTM_LLM_PROVIDER` | `mock` | `mock` or `bedrock`. |
-| `GTM_ALLOW_BEDROCK` | `false` | Bedrock calls cost money. Leave off unless you have decided to run them. |
-| `GTM_AWS_REGION` | unset | Region for Bedrock. |
+| `GTM_LLM_PROVIDER` | `mock` | `mock` or `bedrock`. `bedrock` also needs `GTM_ALLOW_BEDROCK=1`, and reads the model routes from `config/models.yaml`. |
+| `GTM_ALLOW_BEDROCK` | `false` | Bedrock calls cost money. Leave off unless you have decided to run them: with it off, `bedrock` is refused when the client is built. AWS credentials are never a `GTM_` setting; they come from the standard AWS chain (environment, profile or role). |
+| `GTM_AWS_REGION` | unset | Region for Bedrock, used when `config/models.yaml` has no `region` (one there wins). |
+| `GTM_MODELS_PATH` | `models.yaml` in `GTM_CONFIG_DIR` | The model routes file: which Bedrock model or inference-profile ARN answers each route (`writer`, `smoke`) and its `max_tokens` ceiling. A relative value resolves against the repo root. |
 | `GTM_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. |
 | `GTM_CORS_ORIGINS` | empty | Comma-separated browser origins allowed to call the API cross-origin. Normally unset: the Vite proxy keeps everything same-origin. `*` is rejected. |
 

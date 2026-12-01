@@ -48,7 +48,7 @@ Order: run the code steps first (S10a → S10 → S10b → S15 → S15b), becaus
 | Step | Title | Status | Depends on | Human |
 |---|---|---|---|---|
 | S28 | `LLMClient` port, schema-driven `MockLLM`, `llm_calls` (tokens) | done | S15b | |
-| S29 | Bedrock adapter (Mantle, structured output, effort, cache breakpoints, typed errors), `config/models.yaml` | todo | S28 | approve `uv add anthropic boto3`; confirm region and model ID or ARN |
+| S29 | Bedrock adapter (Mantle, structured output, effort, cache breakpoints, typed errors), `config/models.yaml` | done | S28 | approve `uv add anthropic boto3`; confirm region and model ID or ARN |
 | S30 | Bedrock smoke run (**checkpoint 1**) | todo | S29 | **the user approves the run** |
 | S16 | Solutions, context sources, facts and snapshots (ADR-0003), notes API, tier setting | todo | S15 | |
 | S21 | Document upload, BlobStore, text extraction, heading chunks as facts | todo | S16 | approve `uv add python-multipart python-docx pypdf` |

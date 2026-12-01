@@ -1,0 +1,29 @@
+# Which model answers each kind of call (read by adapters/llm/routes.py when the Bedrock client is built).
+# This is app configuration, not GTM taxonomy: asset types, tiers and gates live in gtm_catalog/.
+#
+# To switch the writer to the larger model, set the writer's `model` to `anthropic.claude-opus-5-5` below.
+# A route's `model` is a Bedrock model ID or an inference-profile ARN. `max_tokens` is a hard ceiling: a
+# request that asks for more is refused before it reaches AWS.
+#
+# Effort is not set here. Each asset type's spec.yaml chooses it and the request carries it.
+# Credentials are never set here either: they come from the standard AWS chain (environment, profile, role).
+
+# mantle: the Bedrock Messages endpoint (AnthropicBedrockMantle). legacy: the older bedrock-runtime client
+# (AnthropicBedrock), kept for an inference-profile ARN that mantle does not accept (S30 shows which).
+client: mantle
+
+# AWS region. Optional: left out, GTM_AWS_REGION is used. Set here, this wins over GTM_AWS_REGION.
+region: us-east-1
+
+routes:
+  # Drafts every asset.
+  writer:
+    model: anthropic.claude-sonnet-5-5
+    max_tokens: 16000
+
+  # The two small calls of the `/bedrock-smoke` check. Use the cheapest model your account can call.
+  smoke:
+    model: anthropic.claude-haiku-5-5
+    max_tokens: 1024
+
+  # Later: `judge` and `extraction` routes go here when those steps arrive.

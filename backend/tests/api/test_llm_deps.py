@@ -9,7 +9,7 @@ from gtm_studio.adapters.llm import build_llm_client
 from gtm_studio.adapters.llm.mock import MockLLM
 from gtm_studio.api.deps import LlmServiceDep
 from gtm_studio.db.models.llm import LlmCall
-from gtm_studio.domain.llm import GenerationRequest, PromptBlock
+from gtm_studio.domain.llm import GenerationRequest, LLMProviderError, PromptBlock
 from gtm_studio.services.llm import LlmService
 from gtm_studio.settings import Settings
 
@@ -22,9 +22,9 @@ def test_the_mock_provider_builds_a_mock_client(settings: Settings) -> None:
     assert isinstance(build_llm_client(settings), MockLLM)
 
 
-def test_bedrock_is_not_built_yet(settings: Settings) -> None:
-    with pytest.raises(NotImplementedError, match="S29"):
-        build_llm_client(settings.model_copy(update={"llm_provider": "bedrock", "allow_bedrock": True}))
+def test_bedrock_is_not_built_unless_it_is_allowed(settings: Settings) -> None:
+    with pytest.raises(LLMProviderError, match="GTM_ALLOW_BEDROCK"):
+        build_llm_client(settings.model_copy(update={"llm_provider": "bedrock", "allow_bedrock": False}))
 
 
 def test_the_dependency_builds_the_client_once_per_app(app: FastAPI, migrated_engine: Engine) -> None:

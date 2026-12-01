@@ -54,7 +54,10 @@ class Settings(BaseSettings):
     config_dir: Path = REPO_ROOT / "config"
     llm_provider: Literal["mock", "bedrock"] = "mock"
     allow_bedrock: bool = False
-    aws_region: str | None = None
+    aws_region: str | None = None  # a `region` in models.yaml wins over it
+    # The model routes file (see config/models.yaml). Unset means models.yaml in config_dir: read it through
+    # ``models_file``.
+    models_path: Path | None = None
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     # Browser origins allowed to call the API cross-origin. Empty (the default) adds no CORS middleware:
     # the Vite dev proxy and a same-origin deployment don't need it. Set as a comma-separated list.
@@ -94,15 +97,20 @@ class Settings(BaseSettings):
     def _absolute_dirs(cls, value: Path) -> Path:
         return _resolve_path(value)
 
-    @field_validator("oidc_role_map_path")
+    @field_validator("oidc_role_map_path", "models_path")
     @classmethod
-    def _absolute_role_map_path(cls, value: Path | None) -> Path | None:
+    def _absolute_optional_path(cls, value: Path | None) -> Path | None:
         return None if value is None else _resolve_path(value)
 
     @property
     def oidc_role_map_file(self) -> Path:
         """The group -> role map: ``oidc_role_map_path``, else ``oidc_roles.yaml`` in ``config_dir``."""
         return self.oidc_role_map_path or self.config_dir / "oidc_roles.yaml"
+
+    @property
+    def models_file(self) -> Path:
+        """The model routes: ``models_path``, else ``models.yaml`` in ``config_dir``."""
+        return self.models_path or self.config_dir / "models.yaml"
 
     @field_validator("oidc_issuer", "oidc_redirect_url")
     @classmethod

@@ -21,6 +21,8 @@ dependencies = [
     "authlib>=1.9.10",  # auth/oidc.py: the OIDC authorization-code flow
     "httpx2>=2.16",  # authlib's HTTP client (it prefers httpx2 and warns when it falls back to httpx)
     "joserfc>=1.8",
+    "anthropic>=2.15.0",
+    "boto3>=1.44.16",
 ]
 
 [project.scripts]
@@ -141,3 +143,19 @@ forbidden_modules = [
     "httpx2",
     "yaml",
 ]
+
+[[tool.importlinter.contracts]]
+name = "Only adapters talk to the model SDKs"
+type = "forbidden"
+# Direct imports only: api reaches the adapters (and so the SDKs) through build_llm_client, on purpose.
+allow_indirect_imports = true
+source_modules = [
+    "gtm_studio.api",
+    "gtm_studio.worker",
+    "gtm_studio.auth",
+    "gtm_studio.audit",
+    "gtm_studio.catalog",
+    "gtm_studio.db",
+    "gtm_studio.cli",
+]
+forbidden_modules = ["anthropic", "boto3", "botocore"]
