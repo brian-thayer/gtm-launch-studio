@@ -61,6 +61,9 @@ class AuditAction(StrEnum):
     # added, changed, unchanged, created_solution. Never a cell's text. Not written when every value was
     # already there.
     IMPORT_AHA_ROW_IMPORTED = "import.aha_row_imported"
+    # The writer stored a new draft version (entity "solution"). details: asset and version IDs, the version
+    # number, snapshot, llm call, token counts and check counts. Never the draft's text.
+    ASSET_DRAFT_GENERATED = "asset.draft_generated"
 
 
 def canonical_hash(obj: Any) -> str:

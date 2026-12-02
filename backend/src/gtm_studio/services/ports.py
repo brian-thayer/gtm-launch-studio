@@ -10,6 +10,7 @@ from types import TracebackType
 from typing import Any, Protocol, Self
 
 from gtm_studio.domain.aha import AhaUpload, SheetTable
+from gtm_studio.domain.asset import Asset, AssetVersionView, NewAssetVersion
 from gtm_studio.domain.audit import AuditEventView, AuditFilters
 from gtm_studio.domain.catalog import Catalog, Issue
 from gtm_studio.domain.documents import BlobRef, ExtractedDocument
@@ -133,8 +134,8 @@ class LLMClient(Protocol):
 class LlmCallRepository(Protocol):
     """The ``llm_calls`` log: one row per call, token counts only. Append-only by convention."""
 
-    def record(self, call: LlmCallRecord) -> None:
-        """Add a row to the **caller's transaction**. Never the prompt or the answer."""
+    def record(self, call: LlmCallRecord) -> str:
+        """Add a row to the **caller's transaction** and return its ID. Never the prompt or the answer."""
         ...
 
 
@@ -264,6 +265,8 @@ class ContextRepository(Protocol):
         are all removed is left out."""
         ...
 
+    def get_snapshot(self, snapshot_id: str) -> Snapshot | None: ...
+
     def find_snapshot(self, solution_id: str, content_hash: str) -> Snapshot | None: ...
 
     def create_snapshot(self, solution_id: str, content_hash: str, facts: Sequence[FactView]) -> Snapshot:
@@ -272,6 +275,22 @@ class ContextRepository(Protocol):
 
     def snapshot_facts(self, snapshot_id: str) -> list[FactView]:
         """What the snapshot froze, in ``current_facts`` order, whether or not the sources are still live."""
+        ...
+
+
+class AssetRepository(Protocol):
+    """Assets and their append-only draft versions (S34). Flushes and never commits."""
+
+    def get_or_create(self, solution_id: str, asset_type_key: str, *, at: datetime) -> Asset:
+        """The solution's asset of this type, created on first use."""
+        ...
+
+    def add_version(self, asset: Asset, new: NewAssetVersion, *, at: datetime) -> AssetVersionView:
+        """Store ``new`` as version n+1 of ``asset``. Earlier versions are never changed."""
+        ...
+
+    def list_versions(self, solution_id: str) -> list[AssetVersionView]:
+        """Every version of every asset of the solution, by asset type key then version."""
         ...
 
 
@@ -296,6 +315,9 @@ class UnitOfWork(Protocol):
 
     @property
     def aha_uploads(self) -> AhaUploadRepository: ...
+
+    @property
+    def assets(self) -> AssetRepository: ...
 
     def __enter__(self) -> Self: ...
 

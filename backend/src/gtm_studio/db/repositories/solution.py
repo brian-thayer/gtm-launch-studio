@@ -204,6 +204,10 @@ class SqlContextRepository:
         return self._views(query)
 
     # ---- snapshots
+    def get_snapshot(self, snapshot_id: str) -> Snapshot | None:
+        row = self._session.get(SnapshotRow, snapshot_id)
+        return _snapshot(row) if row is not None else None
+
     def find_snapshot(self, solution_id: str, content_hash: str) -> Snapshot | None:
         row = self._session.scalar(
             select(SnapshotRow).where(

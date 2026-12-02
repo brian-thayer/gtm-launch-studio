@@ -24,7 +24,7 @@ The parts that apply are present, in order, and the depth fits the solution's ti
 
 A customer can tell what changed, whether it applies to them and what to do next.
 
-- **5:** The first lines say what changed and for whom. Benefits are in the customer's terms. Next steps and where to get help are clear.
+- **5:** The first lines say what changed and for whom. "Available for" names users and administrators, not buyer personas. Each benefit is in the customer's terms and supported by a fact. Next steps and where to get help are clear.
 - **3:** Accurate, but the customer must read on to learn whether it applies, or the benefit reads as a feature.
 - **1:** Internal wording, a feature list with no reason to care, or no way for the customer to tell what to do.
 
@@ -32,7 +32,7 @@ A customer can tell what changed, whether it applies to them and what to do next
 
 Follows the brand voice and the terminology list: plain, direct, active wording, product names written as listed, preferred terms used, no avoided or banned terms, and headings and calls to action in the voice guide's capitalization.
 
-- **5:** Reads in the brand voice throughout. Every product name matches the terminology list. No avoided or banned term appears, and headings and calls to action follow the voice guide.
+- **5:** Reads in the brand voice throughout, including its punctuation, contraction, date and acronym rules. Every product name matches the terminology list. No avoided or banned term appears, and headings and calls to action follow the voice guide.
 - **3:** On voice overall, with one or two product-name or term slips, or a heading or call to action that breaks the voice guide.
 - **1:** Off voice or jargon-heavy, product names wrong or used interchangeably, or a banned external phrase appears.
 
@@ -40,6 +40,6 @@ Follows the brand voice and the terminology list: plain, direct, active wording,
 
 Follows the claims and legal rules: availability and entitlement as the facts give them, conditional dates, no commitments, specialist claims flagged for review, and no legal text of our own.
 
-- **5:** The status label and the entitlement match the facts, or are flagged as missing. Unconfirmed dates are "expected". There are no commitments. Any security, privacy, regulatory, price or contract claim is flagged for review. No legal text is invented.
-- **3:** One slip: a label looser than the facts, an unflagged specialist claim, or a date that sounds firmer than the facts.
-- **1:** Upgrades the availability status, states a commitment (price, term, service level or date) the facts do not give, makes an unflagged specialist claim, or adds legal text of its own.
+- **5:** The status label and the entitlement match the facts, or are flagged as missing. Unconfirmed dates are "expected". There are no commitments. Any security, privacy, regulatory, price or contract claim is left out and flagged for review. A fact that restricts external use is obeyed: the content is absent, not just flagged. No internal go-to-market detail appears. No legal text is invented.
+- **3:** One slip: a label looser than the facts, an unflagged specialist claim, one piece of internal go-to-market detail, or a date that sounds firmer than the facts.
+- **1:** Upgrades the availability status, states a commitment (price, term, service level or date) the facts do not give, makes an unflagged specialist claim, includes content a fact says not to share externally, or adds legal text of its own.

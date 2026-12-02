@@ -149,8 +149,15 @@ def render_tiers(tiers: Tiers) -> str:
         if tier.criteria:
             lines += ["Criteria:", *(f"- {c.label}: {_one_line(c.description)}" for c in tier.criteria)]
     if tiers.triggers:
-        lines += ["", "## When-needed conditions", "A person confirms each one; it can apply at any tier."]
-        lines += [f"- {t.label}: {_one_line(t.description)}" for t in tiers.triggers]
+        lines += [
+            "",
+            "## When-needed conditions",
+            "A person confirms each one. A condition applies only at the tiers it names; one that names "
+            "none applies at every tier.",
+        ]
+        for trigger in tiers.triggers:
+            scope = f" (only at: {', '.join(trigger.tiers)})" if trigger.tiers is not None else ""
+            lines.append(f"- {trigger.label}{scope}: {_one_line(trigger.description)}")
     return "\n".join(lines)
 
 

@@ -12,23 +12,23 @@ class SqlLlmCallRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def record(self, call: LlmCallRecord) -> None:
-        self._session.add(
-            LlmCall(
-                user_id=call.user_id,
-                job_id=call.job_id,
-                purpose=call.purpose,
-                route=call.route,
-                model=call.model,
-                status=call.status,
-                input_tokens=call.usage.input_tokens,
-                output_tokens=call.usage.output_tokens,
-                cache_read_tokens=call.usage.cache_read_tokens,
-                cache_write_tokens=call.usage.cache_write_tokens,
-                latency_ms=call.latency_ms,
-                provider_request_id=call.provider_request_id,
-                prompt_hash=call.prompt_hash,
-                catalog_version=call.catalog_version,
-            )
+    def record(self, call: LlmCallRecord) -> str:
+        row = LlmCall(
+            user_id=call.user_id,
+            job_id=call.job_id,
+            purpose=call.purpose,
+            route=call.route,
+            model=call.model,
+            status=call.status,
+            input_tokens=call.usage.input_tokens,
+            output_tokens=call.usage.output_tokens,
+            cache_read_tokens=call.usage.cache_read_tokens,
+            cache_write_tokens=call.usage.cache_write_tokens,
+            latency_ms=call.latency_ms,
+            provider_request_id=call.provider_request_id,
+            prompt_hash=call.prompt_hash,
+            catalog_version=call.catalog_version,
         )
+        self._session.add(row)
         self._session.flush()  # a bad row (an unknown user) fails here, not at commit
+        return row.id

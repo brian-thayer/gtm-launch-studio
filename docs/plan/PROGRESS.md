@@ -551,3 +551,31 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - `uv run pytest` 1079 passed, 1 deselected (1056 before, plus 23 new in `test_prompting.py` and the settings defaults);
   - `uv run ruff check .` clean; `uv run ruff format --check .` 179 files formatted; `uv run pyright` 0 errors; `uv run lint-imports` 5 contracts kept;
   - no Bedrock call: nothing in this step uses an LLM.
+
+## S34 Writer, grounding and brand checks, stored drafts, generate CLI, checkpoint 2 (2026-12-02, Opus)
+- Built:
+  - `domain/drafting.py`: the `GenericDraft` and `TierRecommendation` output schemas. Every statement is a `Claim` with at least one fact ID. It also holds `FAMILIES`, `iter_claims`, `iter_texts` and `render_markdown`, which shows no fact IDs and names tiers by their labels.
+  - `domain/checks.py`: `check_grounding`, which normalises IDs to `F:` and reports unknown IDs and uncited claims with their path; `lint_brand` and `lint_draft`, which read the catalog's terminology (a `banned_external` phrase is hard in an external asset; avoid-terms and `never` spellings are soft; whole-word matching).
+  - `services/generation.py`: `GenerationService.generate_asset`. It checks the type, family, effort, route and tier, assembles the prompt (S31), calls the model outside any transaction, runs both checks, and writes the version, its manifest and the `asset.draft_generated` event in one unit of work. A tier recommendation's tier and conditions are checked against the catalog and never applied. `AssetService` reads the drafts.
+  - Tables `assets` and `asset_versions` (migration `0008_assets`): append-only drafts with snapshot, catalog hash, tier, content, Markdown, manifest, checks, missing inputs and `llm_call_id`. `LlmService.generate_recorded` returns the call's row ID.
+  - `gtm solution show` and `gtm solution generate --asset K [--print]`. They write as the system, and refuse production and Bedrock without the allow flag.
+- Checkpoint 2, approved by the user: four real calls on the Sonnet 5.5 writer route, from the demo "AI Proactive Outreach" Aha! row and PRD (34 facts), with the tier `t1` set through the API.
+  - v1, both REVISE: `release_notes` 3.2 of 5 (it quoted the pricing model a fact forbids, and showed internal go-to-market detail); `tier_classification` 3.8 of 5 (too long, circular training questions, and T2/T3 conditions caused by an S31 prompt bug).
+  - The edits went into `writer_policy.md`, both asset prompts and both rubrics (catalog `7f02b5951ee5`). The bug was fixed in `prompting.py`.
+  - v2 fixed the main findings. **The user decided GO** for S32, adding a one-line policy fix for drafts that mention "the rules".
+  - Tokens and findings are in the card Notes.
+- Deviations: `generate_asset` returns `GenerationResult`; `GenerationSettings` instead of `Settings`; `GenerationFailedError` (409) for a refusal or truncation; efforts `xhigh` and `max` refused; the S31 condition-scope fix and the tier schema's `ConditionSuggestion` and claim-typed `confidence_reason`. Size is about 1,900 lines against about 700 (about 760 of them tests).
+- Review: `code-reviewer` found no code defects. It held the step for the docs and checkpoint 2. Fixed: the parsed answer is checked against the requested family, a test covers a failed audit (no version stored), and the CLI's role sync is documented.
+- Follow-ups:
+  - no cache reads in any call: check same-family assets back to back in S32;
+  - tier v2 output was 5,069 tokens; check whether that is thinking at `effort: high`;
+  - prose voice rules are left to the S35 judges;
+  - product names and the pilot label are missing from the brand files;
+  - concurrent version numbering in S33;
+  - a refused asset in the CLI still builds a snapshot;
+  - review flags should point at their claim.
+- Verification (from `backend/`):
+  - `uv run pytest` 1138 passed, 1 deselected (1079 before, plus 59 new);
+  - `uv run ruff check .` clean; `uv run ruff format --check .` 190 files formatted; `uv run pyright` 0 errors; `uv run lint-imports` 5 contracts kept;
+  - `uv run gtm catalog validate` 0 errors, 43 warnings, 28 TODO(confirm), version `7f02b5951ee5`;
+  - Bedrock: four approved `gtm solution generate` runs, all exit 0 (an earlier attempt failed on an expired SSO token before reaching AWS).

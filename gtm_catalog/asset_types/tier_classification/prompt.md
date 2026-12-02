@@ -7,17 +7,21 @@ The Product Manager reads it to confirm or change the tier. PMM and a sales or f
 
 ## Structure
 1. **Recommended tier**: the tier's key and label, and one sentence on why.
-2. **Assessment against the criteria**: one short block for each criterion of the tiers (use the catalog's own criterion labels). For each: the facts it rests on (with fact IDs), the level they point to, and which tier that fits.
-3. **Why not the neighbouring tiers**: one or two lines for each tier next to the recommendation.
-4. **Confidence**: high, medium or low, and what new information would change the recommendation.
-5. **Missing inputs**: the facts that would settle a close call, phrased as questions for a person.
-6. **Conditions that may apply**: which of the catalog's when-needed conditions (given in the prompt context) the facts suggest. These are suggestions for a person to confirm, never decisions.
+2. **Assessment against the criteria**: one short block for each criterion of the tiers (use the catalog's own criterion labels). For each: the facts it rests on (with fact IDs), the level they point to, and which tier that fits. Under customer impact, assess reach (segments, customer size, share of the base), or say it is unknown.
+3. **Why not the neighboring tiers**: one or two lines for each tier next to the recommendation.
+4. **Confidence**: high, medium or low, and what new information would change the recommended tier. A date or regional slip changes it only if it removes the change itself.
+5. **Missing inputs**: at most four questions, each one whose answer could change the tier or a suggested condition. Date confirmations and approvals for external use belong to other assets, not here.
+6. **Conditions that may apply**: which of the catalog's when-needed conditions (given in the prompt context) the facts suggest, **only those that apply at the recommended tier**. These are suggestions for a person to confirm, never decisions.
+
+If a fact already gives a launch tier, cite it once as a prior and say whether you agree. It is never evidence on its own. A persona's or segment's priority label is not a launch tier.
 
 ## What good looks like
 - One tier, chosen on the criteria. The tier examples illustrate a tier. They are not rules, and a solution need not resemble them.
 - Every statement about the solution is tied to a fact. Where the facts are silent or disagree, say so and lower the confidence. Never pick a side silently.
 - A close call is stated as a close call, with the question that would settle it.
-- Short: one page. A reader should find the recommendation in the first line and the reasoning in under a minute.
+- Short: one page, about 500 words. A reader should find the recommendation in the first line and the reasoning in under a minute.
+- The training and campaign criterion is a need, judged from reach, the teams affected and how regulated the change is. It is not a plan to look up: never ask whether training or a campaign is planned. When no fact states the need, label the judgment an inference.
+- Support means the company's own support team, not the customer's agents. Do not predict what sellers will say.
 
 ## Failure modes to avoid
 - Choosing by how exciting or new the change sounds, or by whether it involves AI. Judge customer impact, workflow or team change, and the need for training and a campaign.

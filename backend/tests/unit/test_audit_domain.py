@@ -33,6 +33,7 @@ def test_the_action_names_are_dotted_and_stable() -> None:
         "context.document_added",
         "import.aha_uploaded",
         "import.aha_row_imported",
+        "asset.draft_generated",
     ]
     assert all("." in a.value and a.value == a.value.lower() for a in AuditAction)
     assert AuditAction.AUTH_LOGIN == "auth.login"  # a plain string wherever one is expected

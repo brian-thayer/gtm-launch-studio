@@ -8,19 +8,34 @@ from typing import Annotated
 import typer
 
 from gtm_studio import __version__
+from gtm_studio.adapters.llm import build_llm_client
+from gtm_studio.adapters.llm.prompts import load_writer_policy
+from gtm_studio.adapters.llm.routes import load_model_routes
 from gtm_studio.api.app import create_app
 from gtm_studio.api.openapi import render_openapi
 from gtm_studio.audit.logging import configure_logging
 from gtm_studio.auth.dev_users import load_dev_users
 from gtm_studio.catalog.loader import CatalogLoadError, catalog_present, load_catalog
-from gtm_studio.catalog.source import check_catalog
+from gtm_studio.catalog.source import FileCatalogSource, check_catalog
 from gtm_studio.catalog.todos import MARKER, count_todos
 from gtm_studio.db import migrate
 from gtm_studio.db.engine import make_engine, make_session_factory
 from gtm_studio.db.uow import SqlUnitOfWork
+from gtm_studio.domain.asset import AssetVersionView
 from gtm_studio.domain.catalog import Catalog, IssueSummary
+from gtm_studio.domain.errors import DomainError
 from gtm_studio.domain.identity import SYSTEM_ROLES
+from gtm_studio.domain.llm import LLMError
+from gtm_studio.services.catalog import CatalogService, CatalogStartupError
+from gtm_studio.services.context import ContextService
+from gtm_studio.services.generation import (
+    AssetService,
+    GenerationResult,
+    GenerationService,
+    GenerationSettings,
+)
 from gtm_studio.services.identity import IdentityService, SeedError
+from gtm_studio.services.llm import LlmService
 from gtm_studio.services.ports import UnitOfWorkFactory
 from gtm_studio.settings import Settings
 from gtm_studio.worker.runner import run_idle
@@ -32,6 +47,8 @@ seed_app = typer.Typer(help="Load seed data.", no_args_is_help=True)
 app.add_typer(seed_app, name="seed")
 catalog_app = typer.Typer(help="The GTM catalog (gtm_catalog/).", no_args_is_help=True)
 app.add_typer(catalog_app, name="catalog")
+solution_app = typer.Typer(help="Solutions: inspect one, draft an asset (for tuning).", no_args_is_help=True)
+app.add_typer(solution_app, name="solution")
 
 
 @app.callback()
@@ -287,3 +304,155 @@ def worker(
         run_idle(once=once)
     except KeyboardInterrupt:
         typer.echo("worker stopped", err=True)  # stdout is for command output
+
+
+# ------------------------------------------------------------------ solution
+def _fail(message: str) -> typer.Exit:
+    typer.echo(message, err=True)
+    return typer.Exit(1)
+
+
+def _require_migrated(settings: Settings) -> None:
+    if migrate.current(settings) != migrate.head(settings):
+        raise _fail("the database is not migrated: run `gtm db upgrade` first")
+
+
+def _checks_line(version: AssetVersionView) -> str:
+    checks = version.checks
+    grounding, brand = checks["grounding"], checks["brand"]
+    parts = [
+        f"grounding {'ok' if grounding['ok'] else 'FAILED'}",
+        f"brand {len(brand['hard'])} hard, {len(brand['soft'])} soft",
+    ]
+    if "tier" in checks:
+        parts.append(f"tier {'ok' if checks['tier']['ok'] else 'UNKNOWN'}")
+    return "; ".join(parts)
+
+
+@solution_app.command("show")
+def solution_show(solution_id: Annotated[str, typer.Argument(help="The solution's ID.")]) -> None:
+    """Print a solution's name, tier, sources, fact count, current snapshot hash and draft versions."""
+    settings = Settings()
+    _require_migrated(settings)
+    engine = make_engine(settings)
+    try:
+        uow_factory: UnitOfWorkFactory = partial(SqlUnitOfWork, make_session_factory(engine))
+        with uow_factory() as uow:
+            solution = uow.solutions.get(solution_id)
+        if solution is None:
+            raise _fail("no such solution")
+        context = ContextService(uow_factory)
+        facts = context.current_facts(solution_id)
+        digest = context.current_snapshot_hash(solution_id)
+        versions = AssetService(uow_factory).list_versions(solution_id)
+    finally:
+        engine.dispose()
+    sources = sorted({fact.source.id: fact.source for fact in facts}.values(), key=lambda s: s.seq)
+    lines = [
+        f"solution {solution.id}",
+        f"name: {solution.name}",
+        f"tier: {solution.tier_key or '(not set)'}",
+        "",
+        "sources",
+        *_table([[str(s.seq), s.kind, s.label] for s in sources]),
+        "",
+        f"facts: {len(facts)}",
+        f"current snapshot hash: {digest}",
+        "",
+        "drafts",
+        *_table(
+            [
+                [
+                    v.asset_type_key,
+                    f"v{v.version}",
+                    v.created_at.isoformat(timespec="seconds"),
+                    _checks_line(v),
+                ]
+                for v in versions
+            ]
+        ),
+    ]
+    typer.echo("\n".join(lines))
+
+
+def _print_result(result: GenerationResult, *, show_draft: bool) -> None:
+    version = result.version
+    usage = result.usage
+    checks = version.checks
+    lines = [
+        f"{version.asset_type_key} v{version.version} (draft, not reviewed)  id {version.id}",
+        f"snapshot {version.snapshot_hash[:12]}  catalog {version.catalog_version_hash}  "
+        f"tier {version.tier_key or '(none)'}",
+        f"model {result.model}: input {usage.input_tokens}, output {usage.output_tokens}, "
+        f"cache read {usage.cache_read_tokens}, cache write {usage.cache_write_tokens} tokens",
+        f"checks: {_checks_line(version)}; {len(version.manifest)} facts cited",
+    ]
+    for item in checks["grounding"]["unknown_ids"]:
+        lines.append(f"  unknown fact {item['fact_id']} at {item['path']}: {item['claim']}")
+    for item in checks["grounding"]["uncited_claims"]:
+        lines.append(f"  uncited claim at {item['path']}: {item['claim']}")
+    for level in ("hard", "soft"):
+        for item in checks["brand"][level]:
+            lines.append(f"  brand {level}: {item['matched']!r} -> {item['suggestion']} at {item['path']}")
+    if "tier" in checks and not checks["tier"]["ok"]:
+        lines.append(f"  tier: {checks['tier']['recommended_tier']!r} is not a tier of the catalog")
+    if version.missing_inputs:
+        lines += ["missing inputs", *(f"  - {question}" for question in version.missing_inputs)]
+    if show_draft:
+        lines += ["", version.rendered_md.rstrip()]
+    typer.echo("\n".join(lines))
+
+
+@solution_app.command("generate")
+def solution_generate(
+    solution_id: Annotated[str, typer.Argument(help="The solution's ID.")],
+    asset: Annotated[str, typer.Option("--asset", help="The asset type key to draft.")],
+    print_draft: Annotated[bool, typer.Option("--print", help="Print the draft's Markdown too.")] = False,
+) -> None:
+    """Draft one asset from the solution's current facts and store it as a new version.
+
+    Writes as the system (audited with no actor). An asset other than the tier classification needs the
+    tier already set through the API. A Bedrock run needs GTM_LLM_PROVIDER=bedrock and GTM_ALLOW_BEDROCK=1.
+    Loading the catalog syncs the roles table to it, as the API does at start-up, so use the API's
+    GTM_CATALOG_DIR.
+    """
+    settings = Settings()
+    if settings.env == "production":
+        raise _fail("refusing to generate from the command line when GTM_ENV=production")
+    try:
+        client = build_llm_client(settings)
+        routes = load_model_routes(settings.models_file)
+        policy = load_writer_policy(settings.prompts_dir)
+    except LLMError as exc:
+        raise _fail(exc.message) from exc
+    except DomainError as exc:
+        raise _fail(exc.detail) from exc
+    _require_migrated(settings)
+    engine = make_engine(settings)
+    try:
+        uow_factory: UnitOfWorkFactory = partial(SqlUnitOfWork, make_session_factory(engine))
+        catalog = CatalogService(FileCatalogSource(settings.catalog_dir), uow_factory)
+        catalog.load_initial()
+        if catalog.state != "ok":
+            raise _fail(f"no catalog at {settings.catalog_dir}")
+        service = GenerationService(
+            uow_factory,
+            LlmService(client, uow_factory),
+            catalog,
+            policy,
+            GenerationSettings(
+                max_context_chars=settings.max_context_chars,
+                route_max_tokens={name: route.max_tokens for name, route in routes.routes.items()},
+            ),
+        )
+        snapshot = ContextService(uow_factory).build_snapshot(None, solution_id)
+        result = service.generate_asset(None, solution_id, asset, snapshot.snapshot.id)
+    except CatalogStartupError as exc:
+        raise _fail(f"{exc}\nrun `gtm catalog validate`") from exc
+    except DomainError as exc:
+        raise _fail(exc.detail) from exc
+    except LLMError as exc:
+        raise _fail(f"the model call failed: {exc.message}") from exc
+    finally:
+        engine.dispose()
+    _print_result(result, show_draft=print_draft)

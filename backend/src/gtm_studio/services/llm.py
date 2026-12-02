@@ -7,6 +7,7 @@ prompt's hash is stored, never its text (backend/CLAUDE.md).
 """
 
 import time
+from dataclasses import dataclass
 
 import structlog
 
@@ -29,6 +30,14 @@ log = structlog.get_logger()
 UNKNOWN_MODEL = "unknown"  # a failed call may never have learned which model it reached
 
 
+@dataclass(frozen=True)
+class RecordedResult:
+    """A finished call and the ID of its ``llm_calls`` row (None when the row could not be written)."""
+
+    result: LLMResult
+    call_id: str | None
+
+
 class LlmService:
     def __init__(self, client: LLMClient, uow_factory: UnitOfWorkFactory) -> None:
         self._client = client
@@ -42,6 +51,17 @@ class LlmService:
         job_id: str | None = None,
         catalog_version: str | None = None,
     ) -> LLMResult:
+        """``generate_recorded`` without the row's ID."""
+        return self.generate_recorded(actor, request, job_id=job_id, catalog_version=catalog_version).result
+
+    def generate_recorded(
+        self,
+        actor: Actor | None,
+        request: GenerationRequest,
+        *,
+        job_id: str | None = None,
+        catalog_version: str | None = None,
+    ) -> RecordedResult:
         """Run ``request`` and record the call, whatever its outcome. A refusal, a truncation or a provider
         failure is recorded and then **re-raised** as the typed error the client raised. ``actor`` is None
         for a call no signed-in person made (a background job without a user)."""
@@ -67,7 +87,7 @@ class LlmService:
                 )
             )
             raise
-        self._record(
+        call_id = self._record(
             LlmCallRecord(
                 user_id=actor.id if actor else None,
                 job_id=job_id,
@@ -82,16 +102,17 @@ class LlmService:
                 catalog_version=catalog_version,
             )
         )
-        return result
+        return RecordedResult(result, call_id)
 
-    def _record(self, call: LlmCallRecord) -> None:
+    def _record(self, call: LlmCallRecord) -> str | None:
         """Write the row. A failure here is logged and swallowed: on the error path it must not hide the
         model's own error, and on the success path it must not throw away an answer that has been paid for."""
         try:
             with self._uow_factory() as uow:
-                uow.llm_calls.record(call)
+                return uow.llm_calls.record(call)
         except Exception:
             log.exception("llm call not recorded", purpose=call.purpose, route=call.route, status=call.status)
+            return None
 
 
 def _status_of(error: LLMError) -> LlmCallStatus:

@@ -148,8 +148,15 @@ def test_tiers_list_every_tier_and_condition_but_no_assets(catalog_min: Catalog)
     assert text.index("## Big (key: tier_big, rank 1)") < text.index("## Small (key: tier_small, rank 2)")
     assert "An example of a big launch" in text and "Reach: How many customers it touches." in text
     assert "Needs setup: The customer has to set something up." in text
+    assert "applies at every tier" in text and "can apply at any tier" not in text
     for key in ("deep_dive", "brief", "setup_guide", "facts.needs_setup"):
         assert key not in text
+
+
+def test_a_condition_limited_to_some_tiers_names_them(catalog_min: Catalog) -> None:
+    trigger = catalog_min.tiers.triggers[0].model_copy(update={"tiers": ["tier_small"]})
+    tiers = catalog_min.tiers.model_copy(update={"triggers": [trigger]})
+    assert f"- {trigger.label} (only at: tier_small): " in render_tiers(tiers)
 
 
 # --------------------------------------------------------------- assemble: cache

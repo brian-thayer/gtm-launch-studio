@@ -20,6 +20,7 @@ Commands exist once the step that adds them is done (see ROADMAP). Run backend c
 - API dev server: `uv run uvicorn gtm_studio.api.app:create_app --factory --reload --port 8000`
 - Worker: `uv run gtm worker`
 - Catalog: `uv run gtm catalog validate [--path P] [--strict]` · `uv run gtm catalog show [--path P]` (S10/S10b; `--path` is relative to the working directory, `GTM_CATALOG_DIR` to the repo root)
+- Drafts (S34, for tuning): `uv run gtm solution show <id>` · `uv run gtm solution generate <id> --asset <key> [--print]` (MockLLM by default; a real run needs `GTM_LLM_PROVIDER=bedrock GTM_ALLOW_BEDROCK=1` and the user's approval; refuses production)
 - DB migrate: `uv run gtm db upgrade` · `uv run gtm db current` · `uv run gtm db revision -m "msg" --autogenerate` (then review the file it writes)
 - Demo users: `uv run gtm seed dev-users` (idempotent; reads `config/dev_users.yaml`; refuses in production)
 - Frontend: `npm run dev` · `npm run test` · `npm run lint` · `npm run typecheck` · `npm run format:check` · `npm run e2e` (e2e starts its own API on 8000 and Vite on 5173, or reuses ones already running)
