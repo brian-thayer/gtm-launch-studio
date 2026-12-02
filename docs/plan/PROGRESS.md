@@ -536,3 +536,18 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - `uv run ruff check .` clean; `uv run ruff format --check .` 176 files formatted; `uv run pyright` 0 errors; `uv run lint-imports` 5 contracts kept; `uv run gtm openapi | diff - ../frontend/openapi.json` in sync;
   - `npm run typecheck`, `npm run lint` and `npm run format:check` clean; `npm run test` 95 passed (12 files);
   - no Bedrock call: nothing in this step uses an LLM.
+
+## S31 Layered, cache-stable prompt assembly (2026-12-02, Sonnet)
+- Built:
+  - `domain/prompting.py` (pure): `assemble(catalog, asset_key, tier_key, facts, policy_text, *, max_context_chars)` returns `Assembled(system_blocks, user, context_chars)`. Block 1 is the policy, `<brand_guidelines>` and `<tier_framework>` (`cache=True`), block 2 the facts in a `<context>` fence (`cache=True`), and the user message the asset layer plus a task sentence. `strip_comments`, `render_brand`, `render_tiers`, `render_facts`, `render_asset`, `FactForPrompt` (with `from_view`) and `ContextTooLargeError` (a `ConflictError`) sit beside it.
+  - `config/prompts/writer_policy.md` (generic, no names, no example fact IDs) and `adapters/llm/prompts.py` (`load_writer_policy`, `PromptFileError`); `Settings.prompts_dir` and `Settings.max_context_chars` (120,000), in the README table.
+  - The tier appears only in the user message, so blocks 1 and 2 are identical for every asset of one set of facts, whatever its tier. The tier-deciding asset assembles with `tier_key=None`; any other asset without a tier is an `InvalidInputError`.
+  - Facts are untrusted: they appear only inside the fence, and a `<context>` or `</context>` tag in a value, label or source label is written as `&lt;context`. Facts sort by `(source seq, keypath)` with digit runs read as numbers, and no value is ever cut: over budget is refused, naming both sizes.
+  - Real catalog: all 21 asset/tier pairs render with no `<!--` and no `TODO(confirm)`; the cached prefix is 13,973 characters (about 3,500 tokens), the asset layer 4,512 to 7,114 characters.
+- Deviations (details in the card Notes): the tiers layer also lists the when-needed conditions (the `tier_classification` prompt expects them); a policy-loader adapter and `FactForPrompt.from_view` beyond the card; fence defanging; two system blocks, not three; `spec.length` is not rendered (undefined meaning, unused).
+- Review: `code-reviewer` **PASS WITH NITS**, no blockers. Fixed: natural ordering of numbered pieces, a README claim about a 409 route that doesn't exist yet. Left as follow-ups: a document's sections read in heading-slug order, not document order (carry a chunk position on `FactForPrompt`); spoofed `== Source ==` or `[F:...]` lines inside a value aren't escaped (grounding still holds).
+- Follow-ups: at checkpoint 2 check `cache_read_tokens > 0` (the prefix may be under a model's minimum cacheable length, leaving only the second breakpoint to cache); S34 loads the policy once, converts the snapshot with `FactForPrompt.from_view` and handles `ContextTooLargeError`; gold examples (S14) need no code (an example in `examples/` appears in `<examples>`).
+- Verification (from `backend/`):
+  - `uv run pytest` 1079 passed, 1 deselected (1056 before, plus 23 new in `test_prompting.py` and the settings defaults);
+  - `uv run ruff check .` clean; `uv run ruff format --check .` 179 files formatted; `uv run pyright` 0 errors; `uv run lint-imports` 5 contracts kept;
+  - no Bedrock call: nothing in this step uses an LLM.

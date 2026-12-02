@@ -1,6 +1,6 @@
 # S31: Layered, cache-stable prompt assembly (trimmed for the generate-first slice)
 
-Status: todo
+Status: done
 Milestone: MV (see ADR-0007)
 Depends on: S16, S21, S17 (the fact shapes it renders)
 Human in the loop: no
@@ -66,3 +66,17 @@ cd backend && uv run pytest -q && uv run ruff check . && uv run ruff format --ch
 - Rendering for HTML, DOCX or PDF (M6).
 
 ## Notes
+
+- **Deviations**
+  - `render_tiers` also lists the **when-needed conditions** (label and description only: no asset keys, no context keys). The card names tiers only, but the `tier_classification` prompt says its step 6 uses "the catalog's when-needed conditions (given in the prompt context)", and S13 removed the hard-coded list from that prompt. Without them the model could not do that step.
+  - Added `adapters/llm/prompts.py` (`load_writer_policy`, `PromptFileError`): the card says an adapter loads the policy but lists no file. S34 calls it. `assemble` runs `strip_comments` on the policy text itself, so a comment in `writer_policy.md` can't reach the model whoever loads it.
+  - Added `FactForPrompt.from_view(FactView)` so S34 doesn't write the conversion, and a guard that a keypath can be cited (it must match `FACT_ID_PATTERN` once shown as `F:<keypath>`).
+  - **Fence defanging** (not in the card): `<context>` / `</context>` inside a fact's value, label or source label is written `&lt;context`, so uploaded text can't close the fence. The card's own test ("instructions only inside the fence") passes without it, but the fence is worthless if text can leave it.
+  - Two system blocks, not three: the policy, brand and tiers are one cached block (the card's "first two blocks" test needs exactly two). The tier is only in the user message, so **even a different tier shares both cached blocks**.
+  - A decider assembled with a tier set says "Currently confirmed tier ... recommend on the criteria"; with none, "No tier is confirmed yet". Whether S34 passes the tier to the decider is S34's call.
+  - `AssetTypeSpec.length` is not rendered: nothing defines what its keys mean and no spec sets it.
+- **Sizes** (real catalog, printed by the test): the cached prefix is about 14,000 characters (roughly 3,500 tokens at four characters a token), the asset layer 4,500 to 7,100 characters. **Follow-up for checkpoint 2 (S34):** check `cache_read_tokens > 0` on the real run. A provider has a minimum cacheable length per model, and a prefix this size may sit under it for some models, in which case only the second breakpoint (prefix plus facts) caches.
+- **Follow-ups:** S34 loads the policy once, builds `FactForPrompt` from the snapshot's `FactView`s and catches `ContextTooLargeError` (409 once a route exists). Gold examples (S14) need no code: an example in `examples/` shows up in `<examples>`; consider showing only the ones whose `tier` matches once there are several. A fact line that contains `[F:...]` inside a long value is not escaped (a spoofed ID can only name a fact that exists in the snapshot, so the grounding check still holds).
+- **Review (`code-reviewer`): PASS WITH NITS, no blockers.** Fixed: facts now sort with digit runs as numbers (`aha.notes.2` before `.10`, one more test), and the README no longer promises a 409 route that doesn't exist yet. Left as follow-ups:
+  - **Reading order of a long document.** Facts sort by `(source seq, keypath)` as the card says, and a document's keypath ends in the heading's slug, so its sections come out in alphabetical order of heading, not document order. Carry a chunk position on `FactForPrompt` (from the source's fact order) when S34 or S27 shows this hurting a draft.
+  - **Spoofed structure inside a value.** A multi-line value can hold a fake `== Source N (...) ==` header as well as a fake `[F:...]` line. Neither can name a fact that is not in the snapshot, so grounding holds; escape line-start markers if checkpoint 2 shows a model fooled by one.

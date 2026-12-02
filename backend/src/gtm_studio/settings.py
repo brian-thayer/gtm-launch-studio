@@ -58,6 +58,10 @@ class Settings(BaseSettings):
     # The model routes file (see config/models.yaml). Unset means models.yaml in config_dir: read it through
     # ``models_file``.
     models_path: Path | None = None
+    # Prompt assembly (S31): the folder of standing prompt files (``writer_policy.md``) and the most
+    # characters of facts one draft's context may hold (about 30k tokens). Over it is refused, never trimmed.
+    prompts_dir: Path = REPO_ROOT / "config" / "prompts"
+    max_context_chars: int = Field(default=120_000, gt=0)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     # Uploaded documents are untrusted input. These are the limits ``DocumentLimits`` carries (its defaults
     # must stay equal to these: a test checks). The extension decides the reader but the content is sniffed
@@ -113,7 +117,7 @@ class Settings(BaseSettings):
         """
         return cls.model_construct()
 
-    @field_validator("storage_dir", "catalog_dir", "config_dir")
+    @field_validator("storage_dir", "catalog_dir", "config_dir", "prompts_dir")
     @classmethod
     def _absolute_dirs(cls, value: Path) -> Path:
         return _resolve_path(value)

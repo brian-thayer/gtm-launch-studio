@@ -8,7 +8,7 @@ Strategy: `docs/plan/STRATEGY.md` (long; read it only when a step card points yo
 - `backend/` — FastAPI, Python 3.12, uv. Package `gtm_studio` under `backend/src/`. See `backend/CLAUDE.md`.
 - `frontend/` — React + Vite + TypeScript. See `frontend/CLAUDE.md`.
 - `gtm_catalog/` — the user's GTM framework as data: brand, lifecycle gates, tiers, asset types (spec, prompt, rubric, gold examples). See `gtm_catalog/CLAUDE.md`.
-- `config/` — app configuration (not GTM taxonomy): dev users, model routes, pricing, OIDC group→role map.
+- `config/` — app configuration (not GTM taxonomy): dev users, model routes, standing prompts (`config/prompts/`), Aha! column aliases, pricing, OIDC group→role map.
 - `fixtures/demo/` — synthetic demo data, including a demo catalog. Never mix it with real catalog material.
 - `docs/` — `plan/` (strategy, roadmap, step cards, progress log), `adr/`, `architecture.md`.
 - Reference implementation (read-only, never edit): `../GTM Operating System/`, the old Streamlit POC. Step cards name the exact files there to port. Port the behaviour and tests, not the structure.

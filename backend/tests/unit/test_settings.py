@@ -21,6 +21,8 @@ def test_defaults() -> None:
     assert s.storage_dir == REPO_ROOT / "storage"
     assert s.catalog_dir == REPO_ROOT / "gtm_catalog"
     assert s.config_dir == REPO_ROOT / "config"
+    assert s.prompts_dir == REPO_ROOT / "config" / "prompts"
+    assert s.max_context_chars == 120_000
     assert s.db_url == f"sqlite:///{(REPO_ROOT / 'storage' / 'gtm_studio.db').as_posix()}"
 
 
