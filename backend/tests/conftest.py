@@ -4,6 +4,7 @@ import io
 import json
 import logging
 import os
+import re
 import shutil
 from collections.abc import Callable, Iterator
 from functools import partial
@@ -339,6 +340,54 @@ def make_pdf() -> Callable[..., bytes]:
         encrypted = io.BytesIO()
         writer.write(encrypted)
         return encrypted.getvalue()
+
+    return build
+
+
+def _fill_cached_values(sheet_xml: bytes, values: list[str]) -> bytes:
+    """Put each value into the next empty ``<v></v>``: openpyxl writes a formula cell with no cached value."""
+    queue = iter(values)
+    return re.sub(rb"<v></v>", lambda _match: f"<v>{next(queue)}</v>".encode(), sheet_xml)
+
+
+@pytest.fixture
+def make_xlsx() -> Callable[..., bytes]:
+    """``make_xlsx({"Sheet": [["Name", "Total"], ["a", {"formula": "1+1", "cached": 2}]]})``: a real .xlsx,
+    built in memory. A string is always stored as text (even ``=1+1``); a ``{"formula", "cached"}`` dict is
+    a formula cell with the value Excel would have cached (openpyxl writes none, so it is patched in)."""
+
+    def build(sheets: dict[str, list[list[Any]]]) -> bytes:
+        import zipfile
+
+        import openpyxl
+
+        book = openpyxl.Workbook()
+        book.remove(book.active)  # type: ignore[arg-type]
+        cached: list[list[str]] = []
+        for title, rows in sheets.items():
+            sheet = book.create_sheet(title)
+            values: list[str] = []
+            for row in rows:
+                sheet.append([None if isinstance(v, dict) else v for v in row])
+                for column, value in enumerate(row, start=1):
+                    cell = sheet.cell(sheet.max_row, column)
+                    if isinstance(value, dict):
+                        cell.value = f"={value['formula']}"
+                        values.append(str(value["cached"]))
+                    elif isinstance(value, str):
+                        cell.data_type = "s"
+            cached.append(values)
+        raw = io.BytesIO()
+        book.save(raw)
+        patched = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(raw.getvalue())) as source, zipfile.ZipFile(patched, "w") as target:
+            for item in source.infolist():
+                content = source.read(item.filename)
+                match = re.fullmatch(r"xl/worksheets/sheet(\d+)\.xml", item.filename)
+                if match:
+                    content = _fill_cached_values(content, cached[int(match.group(1)) - 1])
+                target.writestr(item, content)
+        return patched.getvalue()
 
     return build
 

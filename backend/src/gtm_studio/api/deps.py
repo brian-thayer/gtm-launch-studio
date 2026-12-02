@@ -4,6 +4,7 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, status
 
+from gtm_studio.adapters.aha import aha_limits, build_aha_reader, load_aha_columns
 from gtm_studio.adapters.docs import build_document_extractor, document_limits
 from gtm_studio.adapters.llm import build_llm_client
 from gtm_studio.adapters.storage import build_blob_store
@@ -11,6 +12,7 @@ from gtm_studio.auth.oidc import OidcAuthProvider
 from gtm_studio.db.deps import get_session as get_session  # re-export: routers import deps from here
 from gtm_studio.db.deps import get_uow_factory
 from gtm_studio.services.activity import ActivityService
+from gtm_studio.services.aha import AhaImportService
 from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.context import ContextService
 from gtm_studio.services.llm import LlmService
@@ -72,6 +74,26 @@ def get_context_service(
 
 
 ContextServiceDep = Annotated[ContextService, Depends(get_context_service)]
+
+
+def get_aha_import_service(
+    uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)],
+    catalog: CatalogServiceDep,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> AhaImportService:
+    """Built per request. ``aha_columns.yaml`` is read each time (a few lines), so an edit to the aliases
+    applies at once; a broken file is a 422 naming it. The blob store and the reader do no IO until used."""
+    return AhaImportService(
+        uow_factory,
+        catalog,
+        load_aha_columns(settings.aha_columns_file),
+        blobs=build_blob_store(settings),
+        reader=build_aha_reader(settings),
+        limits=aha_limits(settings),
+    )
+
+
+AhaImportServiceDep = Annotated[AhaImportService, Depends(get_aha_import_service)]
 
 
 def get_llm_service(

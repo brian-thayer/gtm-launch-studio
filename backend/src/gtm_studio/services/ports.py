@@ -9,6 +9,7 @@ from datetime import datetime
 from types import TracebackType
 from typing import Any, Protocol, Self
 
+from gtm_studio.domain.aha import AhaUpload, SheetTable
 from gtm_studio.domain.audit import AuditEventView, AuditFilters
 from gtm_studio.domain.catalog import Catalog, Issue
 from gtm_studio.domain.documents import BlobRef, ExtractedDocument
@@ -164,6 +165,33 @@ class DocumentExtractor(Protocol):
         ...
 
 
+class AhaTableReader(Protocol):
+    """Reads an uploaded Aha! export into tables (``adapters/aha``). The file is untrusted: a reader never
+    evaluates a formula or runs anything in it, and enforces the size, sheet, row and column limits."""
+
+    def read(self, filename: str, data: bytes) -> list[SheetTable]:
+        """One table per sheet that has data (a CSV is one table). ``PayloadTooLargeError`` for a file over
+        the size limit, ``InvalidInputError`` (with a message that never quotes the file) for a type it
+        doesn't read, content that isn't what the extension says, a file over another limit, or no data.
+        ``filename`` only picks the reader; it is never a path."""
+        ...
+
+
+class AhaUploadRepository(Protocol):
+    """Who uploaded which export, so only they can import from it. Flushes and never commits."""
+
+    def record(
+        self, user_id: str, blob_key: str, filename: str, size: int, *, at: datetime
+    ) -> tuple[AhaUpload, bool]:
+        """Remember the upload: ``(the record, whether it is new)``. The same person uploading the same
+        bytes again returns the first record and False."""
+        ...
+
+    def get(self, user_id: str, blob_key: str) -> AhaUpload | None:
+        """The upload, only for the person who made it; None for anyone else or an unknown key."""
+        ...
+
+
 class SolutionRepository(Protocol):
     """Solutions. Flushes and never commits; the unit of work does."""
 
@@ -265,6 +293,9 @@ class UnitOfWork(Protocol):
 
     @property
     def context(self) -> ContextRepository: ...
+
+    @property
+    def aha_uploads(self) -> AhaUploadRepository: ...
 
     def __enter__(self) -> Self: ...
 

@@ -411,6 +411,21 @@
         "title": "AuthOptions",
         "type": "object"
       },
+      "Body_aha_preview": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "One .csv or .xlsx Aha! export.",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_aha_preview",
+        "type": "object"
+      },
       "Body_solutions_add_document": {
         "properties": {
           "file": {
@@ -519,6 +534,57 @@
           "asset_types"
         ],
         "title": "CatalogResponse",
+        "type": "object"
+      },
+      "ColumnResponse": {
+        "description": "How one column of the chosen row is read: ``recognised`` (an alias tagged it with a catalog context\nkey), ``passed_through`` (imported under its own header) or ``ignored`` (a discussion column, left out\nunless asked for).",
+        "properties": {
+          "context_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Key"
+          },
+          "has_value": {
+            "title": "Has Value",
+            "type": "boolean"
+          },
+          "header": {
+            "title": "Header",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "recognised",
+              "passed_through",
+              "ignored"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "sample": {
+            "title": "Sample",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "header",
+          "slug",
+          "role",
+          "context_key",
+          "has_value",
+          "sample"
+        ],
+        "title": "ColumnResponse",
         "type": "object"
       },
       "DevLoginRequest": {
@@ -825,6 +891,132 @@
         "title": "HealthResponse",
         "type": "object"
       },
+      "ImportRequest": {
+        "properties": {
+          "blob_key": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Blob Key",
+            "type": "string"
+          },
+          "exclude": {
+            "default": [],
+            "items": {
+              "maxLength": 150,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Exclude",
+            "type": "array"
+          },
+          "include_ignored": {
+            "default": [],
+            "items": {
+              "maxLength": 150,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Include Ignored",
+            "type": "array"
+          },
+          "row_index": {
+            "minimum": 0.0,
+            "title": "Row Index",
+            "type": "integer"
+          },
+          "sheet": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Sheet",
+            "type": "string"
+          },
+          "solution_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Solution Id"
+          }
+        },
+        "required": [
+          "blob_key",
+          "sheet",
+          "row_index"
+        ],
+        "title": "ImportRequest",
+        "type": "object"
+      },
+      "ImportResponse": {
+        "description": "What the import did. ``added``, ``changed`` and ``unchanged`` list fact IDs (``F:aha.<slug>``).",
+        "properties": {
+          "added": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Added",
+            "type": "array"
+          },
+          "changed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed",
+            "type": "array"
+          },
+          "created_solution": {
+            "title": "Created Solution",
+            "type": "boolean"
+          },
+          "solution_id": {
+            "title": "Solution Id",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tier_hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tier Hint"
+          },
+          "unchanged": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unchanged",
+            "type": "array"
+          }
+        },
+        "required": [
+          "solution_id",
+          "created_solution",
+          "source",
+          "added",
+          "changed",
+          "unchanged",
+          "tier_hint"
+        ],
+        "title": "ImportResponse",
+        "type": "object"
+      },
       "Issue": {
         "additionalProperties": false,
         "description": "One problem found in a catalog. ``where`` is catalog-relative, e.g. ``tiers.yaml: tiers[t1].core``.",
@@ -1129,6 +1321,38 @@
         "title": "PreferredTerm",
         "type": "object"
       },
+      "PreviewResponse": {
+        "properties": {
+          "blob_key": {
+            "title": "Blob Key",
+            "type": "string"
+          },
+          "selected": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SelectedRowResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sheets": {
+            "items": {
+              "$ref": "#/components/schemas/SheetResponse"
+            },
+            "title": "Sheets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "blob_key",
+          "sheets",
+          "selected"
+        ],
+        "title": "PreviewResponse",
+        "type": "object"
+      },
       "ProductName": {
         "additionalProperties": false,
         "properties": {
@@ -1248,6 +1472,24 @@
         "title": "RoleInfo",
         "type": "object"
       },
+      "RowRefResponse": {
+        "properties": {
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "label"
+        ],
+        "title": "RowRefResponse",
+        "type": "object"
+      },
       "RubricCriterion": {
         "additionalProperties": false,
         "properties": {
@@ -1291,6 +1533,83 @@
           "criteria"
         ],
         "title": "RubricOut",
+        "type": "object"
+      },
+      "SelectedRowResponse": {
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ColumnResponse"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "row": {
+            "title": "Row",
+            "type": "integer"
+          },
+          "sheet": {
+            "title": "Sheet",
+            "type": "string"
+          },
+          "tier_hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tier Hint"
+          }
+        },
+        "required": [
+          "sheet",
+          "row",
+          "label",
+          "columns",
+          "tier_hint"
+        ],
+        "title": "SelectedRowResponse",
+        "type": "object"
+      },
+      "SheetResponse": {
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RowRefResponse"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "row_count",
+          "columns",
+          "rows"
+        ],
+        "title": "SheetResponse",
         "type": "object"
       },
       "SolutionCreate": {
@@ -2012,6 +2331,125 @@
         "summary": "List My Activity",
         "tags": [
           "activity"
+        ]
+      }
+    },
+    "/api/aha/import": {
+      "post": {
+        "description": "Turn one row of an uploaded export into facts: every non-empty cell, under its own header. Into a new\nsolution (no `solution_id`) or an existing one; a value already there adds nothing. It never sets the\ntier and starts nothing.",
+        "operationId": "aha_import_row",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not your upload, no such solution, or no catalog is loaded."
+          },
+          "422": {
+            "description": "A sheet, row or column that isn't in the file, or a row with no values."
+          }
+        },
+        "summary": "Import Row",
+        "tags": [
+          "aha"
+        ]
+      }
+    },
+    "/api/aha/preview": {
+      "post": {
+        "description": "Store the upload and show how every column of one row would be read. Nothing is imported: the first\nsheet with data and its first row are shown unless `sheet` and `row` say otherwise. The same file can be\nsent again to look at another row.",
+        "operationId": "aha_preview",
+        "parameters": [
+          {
+            "description": "The sheet to detail.",
+            "in": "query",
+            "name": "sheet",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The sheet to detail.",
+              "title": "Sheet"
+            }
+          },
+          {
+            "description": "The row (0-based) to detail.",
+            "in": "query",
+            "name": "row",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The row (0-based) to detail.",
+              "title": "Row"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_aha_preview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No catalog is loaded."
+          },
+          "413": {
+            "description": "The file is larger than the Aha! upload limit."
+          },
+          "422": {
+            "description": "Not a .csv or .xlsx export, content that doesn't match its type, a file over a limit (sheets, rows, columns), or a sheet or row that isn't in the file."
+          }
+        },
+        "summary": "Preview",
+        "tags": [
+          "aha"
         ]
       }
     },

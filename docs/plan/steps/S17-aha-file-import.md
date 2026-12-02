@@ -1,6 +1,6 @@
 # S17: Aha! CSV/XLSX import that survives any column set (trimmed for the generate-first slice)
 
-Status: todo
+Status: done
 Milestone: MV (see ADR-0007)
 Depends on: S16, S21 (the blob store and the chunker)
 Human in the loop: yes (approve `uv add openpyxl`; **the user shares 2 to 3 real Aha! exports with different columns, redacted if needed, to use as test fixtures**)
@@ -68,3 +68,28 @@ uv run gtm openapi | diff - ../frontend/openapi.json && echo "client in sync"
 - The upload and preview UI (S27).
 
 ## Notes
+**What the real exports showed in the preview** (the user's two exports in `gtm_catalog/sources/Aha Export Samples/`, read with the shipped `config/aha_columns.yaml` on the real catalog; headers and counts only, no cell text is recorded here or committed):
+- *Epics list* (14 columns, 308 rows, LF): 2 recognised (`Opportunity description` → `solution.problem_statement`, `Solution description` → `solution.description`), 12 passed through (initiative, opportunity status, reference #, name, product launch, assignee, value score, rank, solution name, objectives, hypothesis, level), 0 ignored. `Solution name` is empty in 27 rows, so those rows are named by `Opportunity name` (the second alias). `Solution description` is up to 3,588 characters with line breaks, so it comes in 2 pieces (`aha.solution_description.1`, `.2`).
+- *Features list* (6 columns, 77 rows, CRLF): 1 recognised (`Solution description`), 4 passed through (status, name, product launch, roll-up product launch), 1 ignored (`Solution comments`, 3 non-empty cells).
+- Neither export has a tier column or a target GA date, so no `tier_hint` shows and nothing is tagged `solution.launch_tier` or `aha.target_ga_date`. Every row of both files plans with no non-empty cell dropped (`tests/service/test_aha_real_exports.py`, which skips when the files are absent), and three rows per file import through the service.
+- The committed fixtures are **synthetic stand-ins** (`shape_epics.csv`, `shape_features.csv`): the real headers and delimiters with invented rows, one of them over the chunk limit. No real content is committed (the user chose this, 2026-12-02).
+
+**Deviations**
+- `plan_row(table, row_index, config, include_ignored, exclude)` has no `sheet` argument (the table carries its name) and `row_label(table, row_index, config)` takes the table, not a row.
+- Two config keys beyond the card: `record_prefixes` (the old POC hard-coded the Aha! record types; here they are config, invariant 7) and `tier_context_key` (which concept's value is the tier hint, so no catalog key is in code).
+- New table `aha_uploads` (migration `0007_aha_uploads`, port `AhaUploadRepository`, `uow.aha_uploads`) records who uploaded which file: the card said "sidecar or a small table". The card said preview is not audited; the user chose to audit the first upload of a file after the review (see the decision below).
+- The preview's `selected.columns` also carry `has_value` and a 200-character `sample` (the preview is only useful with them), and `POST /api/aha/import` returns `source: null` and writes **nothing** (no source, no audit event) when every value is already there.
+- `adapters/docs/chunk.py` gained the public `split_text` (a wrapper of its private `_split`) for the reader; `Settings` gained six `GTM_AHA_*` values and the README table was updated.
+- The ignore patterns are matched against the **normalised** header (`to ?dos?`); the old POC's `to-?dos?` could never match `To-dos` after normalising.
+
+**Follow-ups**
+- A cell that grows past the chunk limit between two imports into one solution leaves its old whole-cell fact (`aha.<slug>`) next to the new `.1`, `.2` pieces, and a cell that shrinks leaves a stale `.n`. Facts are insert-only; fixing it needs a way to retire a fact (S23, or S17b).
+- The picker lists the first 200 rows of a sheet (the epics export has 308). S27 needs row search or paging; `POST /api/aha/preview` can already detail any row through `row`, but it re-sends the file each time, so S27 may want `GET` by `blob_key`.
+- The `aha_uploads` insert is check-then-insert, so two simultaneous previews of the same bytes by one person (a double click) can raise `IntegrityError` (a 500). Same single-writer assumption as ADR-0006 until S33; S27 should disable the button while a preview runs.
+- An import that creates a solution answers 200, while `POST /api/solutions` answers 201 (the card names no code); settle it when S27 consumes the endpoint.
+- **Decided with the user (2026-12-02):** the card said preview is not audited, but it stores a file and an `aha_uploads` row, so after the review the user chose the strict reading of invariant 3. `AhaImportService.preview` now records `import.aha_uploaded` (entity `aha_upload`; blob key and size only) in the same unit of work as the row, **only the first time that person uploads those bytes** (`AhaUploadRepository.record` returns `(upload, is_new)`), so looking at another row of the same file adds no event. A card line that says "not audited" is superseded by this.
+
+**Review** (`code-reviewer`, 2026-12-02): **PASS WITH NITS**, no blockers. Fixed after the review: the test rule in `backend/CLAUDE.md` (the Aha! tests read the real catalog), a length limit on each `include_ignored` / `exclude` name, `tier_hint` taking a bare number only when it is the whole value (`3 months` is not tier 3) with its docstring corrected, and an unknown tag's closing tag kept like its opening one. The rest is in the follow-ups above.
+- An unchanged import writes no source, so the facts stay attributed to the first source and removing it hides them (the S16 follow-up, S17/S23).
+- No time limit on reading a workbook (S21 has one for documents): the size, ZIP, sheet, row and column caps stand in. Add one with the hosting checklist.
+- Uploads accumulate in the blob store and `aha_uploads` (retention is already in the roadmap backlog).

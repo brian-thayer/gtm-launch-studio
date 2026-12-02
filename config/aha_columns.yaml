@@ -1,0 +1,56 @@
+# How the Aha! export importer reads column headers (S17, ADR-0007).
+#
+# The importer never needs this file to work: EVERY non-empty cell of the chosen row becomes a fact that keeps
+# its header as its label, whatever the export's columns are. This file only *tags* a few columns with a
+# catalog context key (so later steps can find "the description" without parsing headers), says what to call
+# a row in the picker, and lists noise columns to leave out by default.
+#
+# How to extend it (no code change; the API reads it on every request):
+#   - Add a header under a concept's `aliases` when your export names a column differently. Matching ignores
+#     case, punctuation and spacing ("Reference #" is "reference"), and also accepts a record type from
+#     `record_prefixes` before the header ("Feature launch tier" matches the alias "Launch tier").
+#   - An alias list is in priority order: the first header that matches wins, and one column feeds at most one
+#     concept. A column that matches no alias is still imported ("passed through").
+#   - A `context_key` that the loaded catalog (gtm_catalog/context_keys.yaml) doesn't have is skipped with a
+#     warning in the log, so a typo never blocks an import.
+#   - No company or product names here: this file is configuration, not taxonomy.
+
+# What to call a row in the picker: the first non-empty cell among these columns, in this order. It is only a
+# label for choosing a row (and the name of a solution created from it); it never appears in a fact ID.
+row_name:
+  - Name
+  - Solution name
+  - Epic name
+  - Feature name
+  - Opportunity name
+  - Initiative name
+
+# The record types an export may put before a header ("Solution description", "Epic launch tier").
+record_prefixes: [master feature, solution, feature, epic, requirement]
+
+# The concept whose value is read as a tier hint ("Tier 1", "T1", "1" ... against the catalog's tiers). A hint
+# is only shown: a person sets the tier.
+tier_context_key: solution.launch_tier
+
+concepts:
+  - context_key: solution.description
+    aliases: [Description, Solution description, Epic description, Feature description, Summary]
+  - context_key: solution.problem_statement
+    aliases: [Opportunity description, Problem statement, Problem, Customer problem]
+  - context_key: solution.target_audience
+    aliases:
+      [Target personas, Personas, Buyer personas, Target segments, Target segment, Segments, Verticals,
+       Target market, Target markets]
+  - context_key: solution.launch_tier
+    aliases: [Launch tier, Tier, GTM tier, Launch level]
+  - context_key: aha.target_ga_date
+    aliases: [Target GA date, GA date, Due date, Target date]
+
+# Columns that hold discussion, not product definition. Regular expressions that must match a whole header
+# after it is lower-cased with punctuation turned into single spaces ("To-dos" is "to dos"). Left out of an
+# import unless the person asks for them.
+ignore_columns:
+  - '(?:.* )?comments?'
+  - '(?:.* )?to ?dos?'
+  - '(?:.* )?watchers?'
+  - '(?:.* )?attachments?'

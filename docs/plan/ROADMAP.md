@@ -52,7 +52,7 @@ Order: run the code steps first (S10a → S10 → S10b → S15 → S15b), becaus
 | S30 | Bedrock smoke run (**checkpoint 1**) | done | S29 | **the user approves the run** |
 | S16 | Solutions, context sources, facts and snapshots (ADR-0003), notes API, tier setting | done | S15 | |
 | S21 | Document upload, BlobStore, text extraction, heading chunks as facts | done | S16 | approve `uv add python-multipart python-docx pypdf` |
-| S17 | Aha! CSV/XLSX import for any column set: pass-through facts, alias tags, preview API | todo | S16, S21 | approve `uv add openpyxl`; **2 to 3 real exports as fixtures** |
+| S17 | Aha! CSV/XLSX import for any column set: pass-through facts, alias tags, preview API | done | S16, S21 | approve `uv add openpyxl`; **2 to 3 real exports as fixtures** |
 | S31 | Layered, cache-stable prompt assembly (brand layer, untrusted-data fence, tier depth) | todo | S16, S17, S21 | |
 | S34 | Writer, `generic_doc` and `classification` schemas, grounding and brand checks, stored drafts, `gtm solution generate` (**checkpoint 2**) | todo | S28, S29, S30, S31 | **the user approves a real run and judges the drafts** |
 | S32 | Planner, job queue, worker and the generation API (S32 + S33, polling) | todo | S34 | |
@@ -119,6 +119,7 @@ Status of each step: **MV** = built in the generate-first slice, trimmed (see it
 - **From the generate-first slice (ADR-0007), hosting readiness:**
   - Per-solution ownership and sharing: in MV any signed-in reader sees every solution (S16).
   - Upload retention, virus scanning and replacing a document with a new revision (S21).
+  - **Facts can't be retired (S17, before S32 reads snapshots):** a cell that grows past the chunk limit between two Aha! imports into one solution leaves its old whole-cell fact (`aha.<slug>`) current beside the new `aha.<slug>.1`, `.2` pieces, and a cell that shrinks leaves a stale `.n`, so a snapshot can hold old and new text for one column. Needs a way to retire a fact (S23 corrections, or S17b); decide before generation reads snapshots. Detail: S17 card Notes.
   - Tier-setting by the tier decider's approver roles only (S36); in MV any holder of `context:write` sets it.
   - Dollar cost per call and per run from a pricing config, and a per-job and per-day budget cap (S29b); MV logs tokens and caps `max_tokens` and the context size.
 - **Concurrent role inserts:** two processes syncing the same new role key at once (several API processes starting together, or a reload racing an OIDC sign-in) can raise an `IntegrityError` in `put_role` / `ensure_role`. Retry on conflict, with the multi-process hosting item below (S33 covers `IntegrityError` → `ConflictError`).

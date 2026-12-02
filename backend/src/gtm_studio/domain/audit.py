@@ -53,6 +53,14 @@ class AuditAction(StrEnum):
     # details: source_id, seq, sha256, size, chunks. Never the file's name or text. Not written when the
     # same bytes were already added to the solution.
     CONTEXT_DOCUMENT_ADDED = "context.document_added"
+    # A person uploaded an Aha! export for a preview (entity "aha_upload", entity_id the upload's ID).
+    # details: blob_key, size. Never the file's name or a cell's text. Written the first time that person
+    # uploads those bytes: previewing the same file again (another row, another sheet) changes nothing.
+    IMPORT_AHA_UPLOADED = "import.aha_uploaded"
+    # One row of an Aha! export became facts (entity "solution"). details: source_id, seq, sheet, row_index,
+    # added, changed, unchanged, created_solution. Never a cell's text. Not written when every value was
+    # already there.
+    IMPORT_AHA_ROW_IMPORTED = "import.aha_row_imported"
 
 
 def canonical_hash(obj: Any) -> str:

@@ -44,6 +44,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/aha/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Row
+         * @description Turn one row of an uploaded export into facts: every non-empty cell, under its own header. Into a new
+         *     solution (no `solution_id`) or an existing one; a value already there adds nothing. It never sets the
+         *     tier and starts nothing.
+         */
+        post: operations["aha_import_row"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/aha/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview
+         * @description Store the upload and show how every column of one row would be read. Nothing is imported: the first
+         *     sheet with data and its first row are shown unless `sheet` and `row` say otherwise. The same file can be
+         *     sent again to look at another row.
+         */
+        post: operations["aha_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/dev/login": {
         parameters: {
             query?: never;
@@ -579,6 +623,14 @@ export interface components {
              */
             provider: "dev" | "oidc";
         };
+        /** Body_aha_preview */
+        Body_aha_preview: {
+            /**
+             * File
+             * @description One .csv or .xlsx Aha! export.
+             */
+            file: string;
+        };
         /** Body_solutions_add_document */
         Body_solutions_add_document: {
             /**
@@ -618,6 +670,29 @@ export interface components {
             triggers: components["schemas"]["Trigger"][];
             /** Version Hash */
             version_hash: string;
+        };
+        /**
+         * ColumnResponse
+         * @description How one column of the chosen row is read: ``recognised`` (an alias tagged it with a catalog context
+         *     key), ``passed_through`` (imported under its own header) or ``ignored`` (a discussion column, left out
+         *     unless asked for).
+         */
+        ColumnResponse: {
+            /** Context Key */
+            context_key: string | null;
+            /** Has Value */
+            has_value: boolean;
+            /** Header */
+            header: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "recognised" | "passed_through" | "ignored";
+            /** Sample */
+            sample: string;
+            /** Slug */
+            slug: string;
         };
         /** DevLoginRequest */
         DevLoginRequest: {
@@ -739,6 +814,46 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** ImportRequest */
+        ImportRequest: {
+            /** Blob Key */
+            blob_key: string;
+            /**
+             * Exclude
+             * @default []
+             */
+            exclude: string[];
+            /**
+             * Include Ignored
+             * @default []
+             */
+            include_ignored: string[];
+            /** Row Index */
+            row_index: number;
+            /** Sheet */
+            sheet: string;
+            /** Solution Id */
+            solution_id?: string | null;
+        };
+        /**
+         * ImportResponse
+         * @description What the import did. ``added``, ``changed`` and ``unchanged`` list fact IDs (``F:aha.<slug>``).
+         */
+        ImportResponse: {
+            /** Added */
+            added: string[];
+            /** Changed */
+            changed: string[];
+            /** Created Solution */
+            created_solution: boolean;
+            /** Solution Id */
+            solution_id: string;
+            source: components["schemas"]["SourceResponse"] | null;
+            /** Tier Hint */
+            tier_hint: string | null;
+            /** Unchanged */
+            unchanged: string[];
+        };
         /**
          * Issue
          * @description One problem found in a catalog. ``where`` is catalog-relative, e.g. ``tiers.yaml: tiers[t1].core``.
@@ -841,6 +956,14 @@ export interface components {
             /** Use */
             use: string;
         };
+        /** PreviewResponse */
+        PreviewResponse: {
+            /** Blob Key */
+            blob_key: string;
+            selected: components["schemas"]["SelectedRowResponse"] | null;
+            /** Sheets */
+            sheets: components["schemas"]["SheetResponse"][];
+        };
         /** ProductName */
         ProductName: {
             /** Name */
@@ -889,6 +1012,13 @@ export interface components {
             /** Label */
             label: string;
         };
+        /** RowRefResponse */
+        RowRefResponse: {
+            /** Index */
+            index: number;
+            /** Label */
+            label: string;
+        };
         /** RubricCriterion */
         RubricCriterion: {
             /** Body Md */
@@ -904,6 +1034,30 @@ export interface components {
             criteria: components["schemas"]["RubricCriterion"][];
             /** Pass Threshold */
             pass_threshold: number;
+        };
+        /** SelectedRowResponse */
+        SelectedRowResponse: {
+            /** Columns */
+            columns: components["schemas"]["ColumnResponse"][];
+            /** Label */
+            label: string;
+            /** Row */
+            row: number;
+            /** Sheet */
+            sheet: string;
+            /** Tier Hint */
+            tier_hint: string | null;
+        };
+        /** SheetResponse */
+        SheetResponse: {
+            /** Columns */
+            columns: string[];
+            /** Name */
+            name: string;
+            /** Row Count */
+            row_count: number;
+            /** Rows */
+            rows: components["schemas"]["RowRefResponse"][];
         };
         /** SolutionCreate */
         SolutionCreate: {
@@ -1150,6 +1304,94 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    aha_import_row: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResponse"];
+                };
+            };
+            /** @description Not your upload, no such solution, or no catalog is loaded. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A sheet, row or column that isn't in the file, or a row with no values. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    aha_preview: {
+        parameters: {
+            query?: {
+                /** @description The sheet to detail. */
+                sheet?: string | null;
+                /** @description The row (0-based) to detail. */
+                row?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_aha_preview"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewResponse"];
+                };
+            };
+            /** @description No catalog is loaded. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The file is larger than the Aha! upload limit. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a .csv or .xlsx export, content that doesn't match its type, a file over a limit (sheets, rows, columns), or a sheet or row that isn't in the file. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

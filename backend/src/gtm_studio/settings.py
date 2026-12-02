@@ -70,6 +70,16 @@ class Settings(BaseSettings):
     doc_max_unzipped_bytes: int = Field(default=50 * 1024 * 1024, gt=0)  # what a .docx may expand to
     doc_max_pdf_pages: int = Field(default=200, gt=0)
     doc_timeout_seconds: float = Field(default=20.0, gt=0)
+    # Aha! exports (.csv, .xlsx) are untrusted input too. These are the limits ``AhaLimits`` carries (its
+    # defaults must stay equal to these: a test checks). The chunk size and the ZIP expansion limit are the
+    # document ones above. Unset ``aha_columns_path`` means aha_columns.yaml in config_dir: read it through
+    # ``aha_columns_file``.
+    aha_columns_path: Path | None = None
+    aha_max_file_bytes: int = Field(default=10 * 1024 * 1024, gt=0)
+    aha_max_sheets: int = Field(default=20, gt=0)
+    aha_max_rows: int = Field(default=5_000, gt=0)  # data rows in one sheet
+    aha_max_columns: int = Field(default=200, gt=0)
+    aha_max_row_facts: int = Field(default=400, gt=0)  # the facts one imported row may produce
     # Browser origins allowed to call the API cross-origin. Empty (the default) adds no CORS middleware:
     # the Vite dev proxy and a same-origin deployment don't need it. Set as a comma-separated list.
     # NoDecode: pydantic-settings would otherwise insist on a JSON array for a list field.
@@ -108,7 +118,7 @@ class Settings(BaseSettings):
     def _absolute_dirs(cls, value: Path) -> Path:
         return _resolve_path(value)
 
-    @field_validator("oidc_role_map_path", "models_path")
+    @field_validator("oidc_role_map_path", "models_path", "aha_columns_path")
     @classmethod
     def _absolute_optional_path(cls, value: Path | None) -> Path | None:
         return None if value is None else _resolve_path(value)
@@ -122,6 +132,11 @@ class Settings(BaseSettings):
     def models_file(self) -> Path:
         """The model routes: ``models_path``, else ``models.yaml`` in ``config_dir``."""
         return self.models_path or self.config_dir / "models.yaml"
+
+    @property
+    def aha_columns_file(self) -> Path:
+        """The Aha! column aliases: ``aha_columns_path``, else ``aha_columns.yaml`` in ``config_dir``."""
+        return self.aha_columns_path or self.config_dir / "aha_columns.yaml"
 
     @field_validator("oidc_issuer", "oidc_redirect_url")
     @classmethod

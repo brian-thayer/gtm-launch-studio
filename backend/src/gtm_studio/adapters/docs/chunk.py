@@ -94,6 +94,12 @@ def chunk_markdown(text: str, limits: DocumentLimits) -> tuple[Chunk, ...]:
     return chunk_sections(sections_from_markdown(text), limits)
 
 
+def split_text(text: str, max_chars: int) -> list[str]:
+    """Pieces of at most ``max_chars``, cut between paragraphs where possible and at a space inside a long
+    one. Nothing for blank text. This is how a long Aha! cell becomes several facts (S17)."""
+    return _split(text, max_chars)
+
+
 def _clean_heading(heading: str) -> str:
     return " ".join(heading.split())[:HEADING_MAX_CHARS].rstrip()
 

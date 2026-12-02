@@ -43,8 +43,8 @@ def test_a_fresh_database_is_not_migrated_and_asking_does_not_create_it(
 
 
 def test_upgrade_creates_app_meta_with_an_install_id(settings: Settings, migrated_engine: Engine) -> None:
-    assert migrate.current(settings) == "0006_solutions_context" == migrate.head(settings)
-    assert {"app_meta", "alembic_version", "llm_calls"} <= _tables(migrated_engine)
+    assert migrate.current(settings) == "0007_aha_uploads" == migrate.head(settings)
+    assert {"app_meta", "alembic_version", "llm_calls", "aha_uploads"} <= _tables(migrated_engine)
     with Session(migrated_engine) as session:
         install_id = session.scalars(select(AppMeta.value).where(AppMeta.key == INSTALL_ID_KEY)).one()
     assert uuid.UUID(install_id).version == 4
