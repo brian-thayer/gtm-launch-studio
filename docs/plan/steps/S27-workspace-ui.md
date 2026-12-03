@@ -1,6 +1,6 @@
 # S27: Solution workspace UI: solutions, context, tier, plan and Generate (trimmed for the generate-first slice)
 
-Status: todo
+Status: done
 Milestone: MV (see ADR-0007; split by ADR-0008 into S27a, S27, S27c and S38)
 Depends on: S27a, S32, S16, S21
 Human in the loop: no
@@ -70,3 +70,21 @@ Manual check: run `powershell -File scripts/dev.ps1` and log in as a dev user wh
 
 ## Notes
 - 2026-12-03: the original card (S27 with S38 folded in) was split by ADR-0008. The import preview moved to S27c, the draft viewer, e2e flow and checkpoint 3 to S38, and the theme to S27a.
+- **Size:** about 1,500 lines of source and about 900 of tests and fixtures, against a budget of 650. No criterion was left open, so the work was not split. The weight is in `PlanTab` (tier, recommendation, plan table, jobs, Generate) and `ContextTab` (notes, upload, facts, remove), and in `SolutionPage.test.tsx` (24 tests). Reviewers: the card was too small for what it lists.
+- **Deviations:**
+  - `dialog.tsx`, `textarea.tsx` and `select.tsx` were written by hand from the `radix-ui` package that is already installed (no `npx shadcn add`, no new dependency). The tier list is a **native `<select>`**: the browser's list is keyboard-operable and announced without a custom listbox.
+  - "Use T2" sets the tier directly (one audited `PUT .../tier`); it is the user's explicit action and shows only for a tier the loaded catalog has and that is not already set. A recommendation naming an unknown tier (MockLLM does this) shows as a chip with no button.
+  - "Recommend a tier" sends `regenerate: true` once a recommendation or an earlier job for that asset exists, and is disabled while that job is queued or running; "Retry draft" always sends it.
+  - Generate is blocked in the UI only for a missing permission or a missing tier (the card's two cases). When there is no context, or nothing can be drafted, the backend's own reason shows in the alert under the button.
+  - After a remove, "Document removed" (or "Note removed", "Aha! file removed") is said in a status message, because the row and the dialog are gone.
+  - `useJobs` is called by `SolutionPage`, not by the Plan tab, so polling and the "drafts changed" refresh work whichever tab is open. The progress line counts only jobs of assets in the current plan.
+  - `SOLUTION_TABS` is in `lib/navigation.ts` (a page file may not export constants: fast refresh).
+- **Found by the tests and fixed:** Radix restores focus only to a `DialogTrigger`, and the remove dialog is controlled without one, so focus was lost on close. `ContextTab` now returns it to the row's button, or to the Facts heading once the row is gone. The test setup needed Node's own `FormData` and `File` for uploads (`src/test/multipart.ts`); jsdom's make a slow upload fail with a content-length mismatch.
+- **Review:** `code-reviewer` was BLOCKED once (the UI showed the backend's raw `detail` text) and PASS WITH NITS on the second pass. Fixed: errors go through `lib/errors.ts` (`errorMessage`, `couldNot`), which builds "Could not [action]. [Reason]." only from a string `detail` on an answer below 500; `useJobs` reads the drafts again when the set of draft versions changes; the Recommend and tier-set cases above; the unused `trigger` prop; a 403 on the list shows `ForbiddenPage`; the dialog comment.
+- **Follow-ups:**
+  - The upload's `accept` list (`.md,.txt,.docx,.pdf`) is a hard-coded hint; the server's limits are not exposed by any endpoint. S27c or later could add one.
+  - Facts are grouped from `GET .../facts`; there is no sources endpoint, so a source with no current fact cannot be listed or removed.
+  - A draft's "Last updated" shows its latest version's time. S38 replaces the list with the viewer.
+  - The e2e spec for this flow is S38's (checkpoint 3); S27 only keeps the existing specs passing.
+  - The first test of a page file renders the router cold and took 1.8 s with all test files running; the open-page helpers wait up to 5 s. If other pages' tests start to flake the same way, raise `asyncUtilTimeout` once in `src/test/setup.ts`.
+- **Manual check (done):** API, worker (`MockLLM`) and Vite on a throwaway database and the real catalog, driven in headless Edge: create a solution, add a note, upload `ai-proactive-outreach.md`, set T3, Generate drafts, "3/3 drafts ready" with 3 drafts listed; then as the viewer every control was disabled with an explanation. No Bedrock call.

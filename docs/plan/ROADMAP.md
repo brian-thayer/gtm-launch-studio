@@ -57,7 +57,7 @@ Order: run the code steps first (S10a → S10 → S10b → S15 → S15b), becaus
 | S34 | Writer, `generic_doc` and `classification` schemas, grounding and brand checks, stored drafts, `gtm solution generate` (**checkpoint 2**) | done | S28, S29, S30, S31 | **the user approves a real run and judges the drafts** |
 | S32 | Planner, job queue, worker and the generation API (S32 + S33, polling) | done | S34 | |
 | S27a | Brand theme from the catalog (palette, fonts, logo, pictograms), app shell, UX copy pass (ADR-0008) | done | S15b | approve `npm install @fontsource/*` and committing 13 pictograms (agreed 2026-12-03) |
-| S27 | Solution workspace UI: solutions list, context, tier, plan, Generate with progress | todo | S27a, S32, S16, S21 | |
+| S27 | Solution workspace UI: solutions list, context, tier, plan, Generate with progress | done | S27a, S32, S16, S21 | |
 | S27c | Aha! import preview dialog | todo | S27, S17 | |
 | S38 | Draft viewer (citations, checks, regenerate, copy, download), end-to-end spec (**checkpoint 3**) | todo | S27, S27c | **the user approves a real run and judges the T3, T2 and T1 sets** |
 

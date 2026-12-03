@@ -1,0 +1,121 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, unwrap } from "@/api/client";
+import type { DocumentUpload } from "@/api/types";
+
+// Everything about one solution sits under `["solutions", id, ...]`, and the list is `["solutions"]`, so one
+// invalidation by prefix refreshes whatever is on screen.
+export const SOLUTIONS_KEY = ["solutions"] as const;
+export const solutionKey = (id: string, ...rest: string[]) => [...SOLUTIONS_KEY, id, ...rest];
+
+/** After any change: the solutions' queries are stale, and so is the activity feed (every change is audited). */
+export function useRefreshSolutions() {
+  const queryClient = useQueryClient();
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: SOLUTIONS_KEY }),
+      queryClient.invalidateQueries({ queryKey: ["activity"] }),
+    ]);
+}
+
+/** `GET /api/solutions`: every solution, newest first. */
+export function useSolutions() {
+  return useQuery({
+    queryKey: SOLUTIONS_KEY,
+    queryFn: async () => unwrap(await api.GET("/api/solutions")),
+  });
+}
+
+export function useSolution(id: string) {
+  return useQuery({
+    queryKey: solutionKey(id),
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/solutions/{solution_id}", { params: { path: { solution_id: id } } }),
+      ),
+  });
+}
+
+/** The solution's facts at their current versions, by source then keypath. */
+export function useFacts(id: string) {
+  return useQuery({
+    queryKey: solutionKey(id, "facts"),
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/solutions/{solution_id}/facts", {
+          params: { path: { solution_id: id } },
+        }),
+      ),
+  });
+}
+
+export function useCreateSolution() {
+  const refresh = useRefreshSolutions();
+  return useMutation({
+    mutationFn: async (name: string) =>
+      unwrap(await api.POST("/api/solutions", { body: { name } })),
+    onSuccess: refresh,
+  });
+}
+
+export function useAddNote(id: string) {
+  const refresh = useRefreshSolutions();
+  return useMutation({
+    mutationFn: async (note: { text: string; title?: string }) =>
+      unwrap(
+        await api.POST("/api/solutions/{solution_id}/notes", {
+          params: { path: { solution_id: id } },
+          body: { text: note.text, title: note.title || null },
+        }),
+      ),
+    onSuccess: refresh,
+  });
+}
+
+/** One multipart upload. The answer says `already_present` when the same bytes are already in the solution. */
+export function useAddDocument(id: string) {
+  const refresh = useRefreshSolutions();
+  return useMutation({
+    mutationFn: async (file: File): Promise<DocumentUpload> =>
+      unwrap(
+        await api.POST("/api/solutions/{solution_id}/documents", {
+          params: { path: { solution_id: id } },
+          // The generated body type calls the binary field a string: the serializer sends the real file.
+          body: { file: file as unknown as string },
+          bodySerializer: (body) => {
+            const form = new FormData();
+            form.append("file", body.file as unknown as Blob);
+            return form;
+          },
+        }),
+      ),
+    onSuccess: refresh,
+  });
+}
+
+export function useRemoveSource(id: string) {
+  const refresh = useRefreshSolutions();
+  return useMutation({
+    mutationFn: async (sourceId: string) =>
+      unwrap(
+        await api.DELETE("/api/solutions/{solution_id}/sources/{source_id}", {
+          params: { path: { solution_id: id, source_id: sourceId } },
+        }),
+      ),
+    onSuccess: refresh,
+  });
+}
+
+/** Sets the tier. It is audited and starts nothing: drafting is a separate, explicit action. */
+export function useSetTier(id: string) {
+  const refresh = useRefreshSolutions();
+  return useMutation({
+    mutationFn: async (tierKey: string) =>
+      unwrap(
+        await api.PUT("/api/solutions/{solution_id}/tier", {
+          params: { path: { solution_id: id } },
+          body: { tier_key: tierKey },
+        }),
+      ),
+    onSuccess: refresh,
+  });
+}

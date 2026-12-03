@@ -1,0 +1,397 @@
+import { useState, type FormEvent } from "react";
+import {
+  Ban,
+  CheckCircle2,
+  CircleDashed,
+  Clock,
+  Loader2,
+  Sparkles,
+  XCircle,
+  type LucideIcon,
+} from "lucide-react";
+import type { Job, PlanItem, Solution } from "@/api/types";
+import { ErrorAlert, FieldLabel, PermissionNote } from "@/components/solutions/shared";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { useCatalog, useTiers } from "@/hooks/useCatalog";
+import { isActive, useAssets, useGenerate, usePlan } from "@/hooks/useGeneration";
+import { can, useMe } from "@/hooks/useMe";
+import { useSetTier } from "@/hooks/useSolutions";
+import { couldNot, errorMessage } from "@/lib/errors";
+import { cn } from "@/lib/utils";
+
+const PLAN_STATUS: Record<
+  PlanItem["status"],
+  { label: string; icon: LucideIcon; variant: "secondary" | "outline" }
+> = {
+  plannable: { label: "Ready to draft", icon: CheckCircle2, variant: "secondary" },
+  not_defined: { label: "Not defined yet", icon: CircleDashed, variant: "outline" },
+  family_not_supported: { label: "Not supported yet", icon: Ban, variant: "outline" },
+};
+
+const JOB_STATUS: Record<Job["status"], { label: string; icon: LucideIcon; className?: string }> = {
+  queued: { label: "Queued", icon: Clock },
+  running: {
+    label: "Running",
+    icon: Loader2,
+    className: "animate-spin motion-reduce:animate-none",
+  },
+  succeeded: { label: "Ready", icon: CheckCircle2 },
+  failed: { label: "Failed", icon: XCircle },
+};
+
+/** Every status is text with an icon, never colour alone. */
+function StatusLabel({
+  label,
+  icon: Icon,
+  className,
+}: {
+  label: string;
+  icon: LucideIcon;
+  className?: string;
+}) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <Icon aria-hidden className={cn("size-4 shrink-0", className)} />
+      {label}
+    </span>
+  );
+}
+
+function permissionNote(canWrite: boolean, canGenerate: boolean): string | null {
+  if (canWrite && canGenerate) return null;
+  const what =
+    !canWrite && !canGenerate
+      ? "change the tier or generate drafts"
+      : canWrite
+        ? "generate drafts"
+        : "change the tier";
+  return `You can read this plan but not ${what}. Contact your administrator to get access.`;
+}
+
+function progressText(jobs: Job[]): string {
+  const ready = jobs.filter((job) => job.status === "succeeded").length;
+  const failed = jobs.filter((job) => job.status === "failed").length;
+  if (jobs.some(isActive)) return `Generating drafts... ${ready}/${jobs.length} ready`;
+  return `${ready}/${jobs.length} drafts ready${failed ? `, ${failed} failed` : ""}`;
+}
+
+function TierSection({
+  solution,
+  canWrite,
+  canGenerate,
+  jobs,
+  noPermissionId,
+}: {
+  solution: Solution;
+  canWrite: boolean;
+  canGenerate: boolean;
+  jobs: Job[];
+  noPermissionId: string | undefined;
+}) {
+  const { tiers, tierLabel } = useTiers();
+  const catalog = useCatalog();
+  const assets = useAssets(solution.id);
+  const setTier = useSetTier(solution.id);
+  const recommend = useGenerate(solution.id);
+  const [choice, setChoice] = useState<string | null>(null);
+  const value = choice ?? solution.tier_key ?? "";
+
+  const deciderKey = catalog.data?.asset_types.find((asset) => asset.decides === "tier")?.key;
+  const deciderJob = jobs.find((job) => job.asset_key === deciderKey);
+  const recommendation = assets.data?.find(
+    (asset) => asset.tier_recommendation,
+  )?.tier_recommendation;
+  // Only a tier the loaded catalog has can be used, and a tier that is already set needs no button.
+  const usable =
+    recommendation &&
+    recommendation.recommended_tier !== solution.tier_key &&
+    tiers.some((tier) => tier.key === recommendation.recommended_tier)
+      ? recommendation.recommended_tier
+      : null;
+
+  // After a tier is set, the select shows it again: an unsaved pick must not outlive the saved tier.
+  const setTierTo = (tierKey: string) =>
+    setTier.mutate(tierKey, { onSuccess: () => setChoice(null) });
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setTierTo(value);
+  };
+
+  return (
+    <section aria-labelledby="tier-heading" className="space-y-3">
+      <h2 id="tier-heading" className="text-xl">
+        Tier
+      </h2>
+      <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
+        <div className="w-64 space-y-1">
+          <FieldLabel htmlFor="tier-select">Select a tier</FieldLabel>
+          <Select
+            id="tier-select"
+            value={value}
+            onChange={(event) => setChoice(event.target.value)}
+            disabled={!canWrite}
+            aria-describedby={canWrite ? "tier-help" : noPermissionId}
+          >
+            <option value="">(None)</option>
+            {tiers.map((tier) => (
+              <option key={tier.key} value={tier.key}>
+                {tier.label}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <Button
+          type="submit"
+          disabled={!canWrite || setTier.isPending || !value || value === solution.tier_key}
+          aria-describedby={canWrite ? undefined : noPermissionId}
+        >
+          {setTier.isPending ? "Setting tier..." : "Set tier"}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={
+            !canGenerate ||
+            !deciderKey ||
+            recommend.isPending ||
+            (deciderJob !== undefined && isActive(deciderJob))
+          }
+          aria-describedby={canGenerate ? undefined : noPermissionId}
+          // Asking again after an earlier job (done or failed) is a new draft, not the same one back.
+          onClick={() =>
+            deciderKey &&
+            recommend.mutate({
+              assetKeys: [deciderKey],
+              regenerate: recommendation != null || deciderJob !== undefined,
+            })
+          }
+        >
+          {recommend.isPending ? "Recommending tier..." : "Recommend a tier"}
+        </Button>
+      </form>
+      <p id="tier-help" className="text-xs text-muted-foreground">
+        The tier decides which assets are planned. Setting it does not start any drafts.
+      </p>
+      {setTier.isError && <ErrorAlert>{errorMessage(setTier.error, "set tier")}</ErrorAlert>}
+      {setTier.isSuccess && (
+        <p role="status" className="text-sm">
+          Tier set to {tierLabel(setTier.variables)}
+        </p>
+      )}
+      {recommend.isError && (
+        <ErrorAlert>{errorMessage(recommend.error, "recommend tier")}</ErrorAlert>
+      )}
+      {recommendation && (
+        <div className="space-y-2 rounded-md border p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="secondary">
+              <Sparkles aria-hidden />
+              Recommended: {tierLabel(recommendation.recommended_tier)}
+            </Badge>
+            <span className="text-sm text-muted-foreground">
+              Confidence: {recommendation.confidence}
+            </span>
+            {usable && (
+              <Button
+                size="sm"
+                disabled={!canWrite || setTier.isPending}
+                aria-describedby={canWrite ? undefined : noPermissionId}
+                onClick={() => setTierTo(usable)}
+              >
+                Use {tierLabel(usable)}
+              </Button>
+            )}
+          </div>
+          <p className="text-sm">{recommendation.summary.text}</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function JobCell({
+  job,
+  plannable,
+  canGenerate,
+  retrying,
+  onRetry,
+  assetName,
+  noPermissionId,
+}: {
+  job: Job | undefined;
+  plannable: boolean;
+  canGenerate: boolean;
+  retrying: boolean;
+  onRetry: () => void;
+  assetName: string;
+  noPermissionId: string | undefined;
+}) {
+  if (!job) return <span>{plannable ? "Not started" : "(None)"}</span>;
+  const { label, icon, className } = JOB_STATUS[job.status];
+  return (
+    <div className="space-y-1">
+      <StatusLabel label={label} icon={icon} className={className} />
+      {job.status === "failed" && (
+        <>
+          <p className="text-sm whitespace-normal text-destructive">
+            {couldNot("write the draft", job.error)}
+          </p>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!canGenerate || retrying}
+            aria-label={`Retry draft for ${assetName}`}
+            aria-describedby={canGenerate ? undefined : noPermissionId}
+            onClick={onRetry}
+          >
+            Retry draft
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The tier, the assets it plans and the Generate action, with the progress of the drafting jobs. `jobs` come
+ * from the page (they poll while any is queued or running, whichever tab is open). Nothing here decides what
+ * is planned or ready: it shows what the API returned.
+ */
+export function PlanTab({ solution, jobs }: { solution: Solution; jobs: Job[] | undefined }) {
+  const { data: me } = useMe();
+  const plan = usePlan(solution.id);
+  const generate = useGenerate(solution.id);
+  const canWrite = can(me, "context:write");
+  const canGenerate = can(me, "asset:generate");
+  const note = permissionNote(canWrite, canGenerate);
+  const noPermissionId = note ? "plan-permission" : undefined;
+
+  // Jobs of assets the current plan doesn't list (from an earlier tier) don't count toward its progress.
+  const planned = plan.data ? new Set(plan.data.items.map((item) => item.asset_key)) : null;
+  const relevant = (jobs ?? []).filter((job) => !planned || planned.has(job.asset_key));
+  const jobByAsset = new Map(relevant.map((job) => [job.asset_key, job]));
+  const busy = generate.isPending || relevant.some(isActive);
+
+  // Only what the card names. Whatever else the backend refuses (no context, nothing to draft) comes back as
+  // its own reason in the alert under the button.
+  const blockedReason = !canGenerate
+    ? "You don't have permission to generate drafts."
+    : !solution.tier_key
+      ? "Set a tier to plan drafts."
+      : null;
+
+  return (
+    <div className="space-y-8">
+      {note && <PermissionNote id="plan-permission">{note}</PermissionNote>}
+      <TierSection
+        solution={solution}
+        canWrite={canWrite}
+        canGenerate={canGenerate}
+        jobs={relevant}
+        noPermissionId={noPermissionId}
+      />
+
+      <section aria-labelledby="plan-heading" className="space-y-4">
+        <h2 id="plan-heading" className="text-xl">
+          Planned assets
+        </h2>
+        {plan.isPending && <p role="status">Loading plan...</p>}
+        {plan.isError && <ErrorAlert>{errorMessage(plan.error, "load plan")}</ErrorAlert>}
+        {plan.data && (
+          <>
+            {!plan.data.tier_key && (
+              <p className="text-sm text-muted-foreground">
+                No tier is set, so only the asset that recommends a tier is planned.
+              </p>
+            )}
+            <Table aria-label="Planned assets">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Asset</TableHead>
+                  <TableHead>Audience</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Draft</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {plan.data.items.map((item) => {
+                  const { label, icon: StatusIcon, variant } = PLAN_STATUS[item.status];
+                  return (
+                    <TableRow key={item.asset_key}>
+                      <TableCell className="align-top font-medium">
+                        {item.name}
+                        {item.foundation && (
+                          <Badge variant="outline" className="ml-2">
+                            Foundation
+                          </Badge>
+                        )}
+                      </TableCell>
+                      <TableCell className="align-top capitalize">
+                        {item.audience ?? "(None)"}
+                      </TableCell>
+                      <TableCell className="align-top">
+                        <Badge variant={variant}>
+                          <StatusIcon aria-hidden />
+                          {label}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="align-top whitespace-normal">
+                        <JobCell
+                          job={jobByAsset.get(item.asset_key)}
+                          plannable={item.status === "plannable"}
+                          canGenerate={canGenerate}
+                          retrying={generate.isPending}
+                          assetName={item.name}
+                          noPermissionId={noPermissionId}
+                          onRetry={() =>
+                            generate.mutate({ assetKeys: [item.asset_key], regenerate: true })
+                          }
+                        />
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+            {plan.data.available_later.length > 0 && (
+              <p className="text-sm text-muted-foreground">
+                Also available later:{" "}
+                {plan.data.available_later.map((asset) => asset.name).join(", ")}
+              </p>
+            )}
+          </>
+        )}
+
+        <div className="space-y-2">
+          <Button
+            disabled={blockedReason !== null || busy}
+            aria-describedby="generate-help"
+            onClick={() => generate.mutate({})}
+          >
+            {busy ? "Generating drafts..." : "Generate drafts"}
+          </Button>
+          <p id="generate-help" className="text-sm text-muted-foreground">
+            {blockedReason ??
+              "Drafts are written from this solution's context and are not reviewed."}
+          </p>
+          {generate.isError && (
+            <ErrorAlert>{errorMessage(generate.error, "generate drafts")}</ErrorAlert>
+          )}
+          <p role="status" className="text-sm">
+            {relevant.length > 0 ? progressText(relevant) : ""}
+          </p>
+        </div>
+      </section>
+    </div>
+  );
+}

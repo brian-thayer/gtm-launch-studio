@@ -31,6 +31,18 @@ export function useAssetType(key: string | null) {
   });
 }
 
+/**
+ * The catalog's tiers in the order the backend sent them, and a lookup from a tier key to its label (the key
+ * itself when the catalog doesn't have it, or isn't loaded). The UI keeps no tier names of its own.
+ */
+export function useTiers() {
+  const tiers = useCatalog().data?.tiers ?? [];
+  return {
+    tiers,
+    tierLabel: (key: string) => tiers.find((tier) => tier.key === key)?.label ?? key,
+  };
+}
+
 export function useBrand() {
   return useQuery({
     queryKey: [...CATALOG_KEY, "brand"],

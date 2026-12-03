@@ -10,12 +10,20 @@ import {
 import { AppLayout } from "@/components/AppLayout";
 import { ServerErrorPage } from "@/components/ServerErrorPage";
 import { meQuery } from "@/hooks/useMe";
-import { LOGIN_ERRORS, safeNext, type LoginError } from "@/lib/navigation";
+import {
+  LOGIN_ERRORS,
+  safeNext,
+  SOLUTION_TABS,
+  type LoginError,
+  type SolutionTab,
+} from "@/lib/navigation";
 import { ActivityPage } from "@/pages/ActivityPage";
 import { CatalogPage } from "@/pages/CatalogPage";
 import { HomePage } from "@/pages/HomePage";
 import { LoginPage } from "@/pages/LoginPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
+import { SolutionPage } from "@/pages/SolutionPage";
+import { SolutionsPage } from "@/pages/SolutionsPage";
 import { ThemeSync } from "@/theme/branding";
 
 export interface RouterContext {
@@ -91,6 +99,22 @@ const catalogRoute = createRoute({
   component: CatalogPage,
 });
 
+const solutionsRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: "/solutions",
+  component: SolutionsPage,
+});
+
+const solutionRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: "/solutions/$solutionId",
+  // The open tab lives in the URL. Any other value is dropped, so the page opens on Context.
+  validateSearch: (search: Record<string, unknown>): { tab?: SolutionTab } => ({
+    tab: SOLUTION_TABS.find((known) => known === search.tab),
+  }),
+  component: SolutionPage,
+});
+
 // Unknown paths sit under the guard too: a signed-out visitor gets the login page, not a 404.
 const notFoundRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
@@ -100,7 +124,14 @@ const notFoundRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   loginRoute,
-  authenticatedRoute.addChildren([homeRoute, activityRoute, catalogRoute, notFoundRoute]),
+  authenticatedRoute.addChildren([
+    homeRoute,
+    activityRoute,
+    catalogRoute,
+    solutionsRoute,
+    solutionRoute,
+    notFoundRoute,
+  ]),
 ]);
 
 /** `history` is for tests (a memory history); the app uses the browser's. */

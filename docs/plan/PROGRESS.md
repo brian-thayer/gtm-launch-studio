@@ -627,3 +627,28 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - backend: `uv run pytest` 1251 passed, 1 deselected (1215 before). `ruff check` is clean, `pyright` has 0 errors, `lint-imports` keeps 5 contracts. `gtm catalog validate` gives 0 errors on the real catalog (43 warnings, 28 TODOs; `visual.yaml` has only its TODO markers) and 0 errors on the demo catalog.
   - frontend: `npm run lint`, `typecheck` and `format:check` are clean. `npm run test` 115 passed (95 before). `npm run e2e` 11 passed on Edge (demo catalog, neutral theme, no broken images).
   - manual: Playwright screenshots against the API on the real catalog (login, home, catalog, 404) show the logo, palette, fonts, stripe and pictograms, with no broken image and no request leaving the machine. No Bedrock call was made.
+
+## S27 Solution workspace UI (2026-12-03)
+- Built:
+  - Routes `/solutions` and `/solutions/$solutionId?tab=context|plan|drafts`, a "Solutions" nav item and a Solutions card on Home. The list shows each solution's tier label and last updated time, with a Create solution dialog. The page has three tabs, a tier badge, and the 403 and 404 states.
+  - Context tab: facts grouped by source with their stable IDs, Add note, Upload document (a hint for the file types; the server checks them), and Remove with a confirmation dialog that returns focus and says "Document removed".
+  - Plan tab: tier select and "Set tier", "Recommend a tier" with a "Use T2" button, the planned assets with status chips (icon and text), per-job status with "Retry draft", Generate drafts, and a progress line ("Generating drafts... 1/2 ready").
+  - Drafts tab: each draft's version, "Draft, not reviewed", "Context changed since this draft" and last updated time. S38 replaces it with the viewer.
+  - Hooks and helpers: `useSolutions`, `useGeneration` (jobs poll on the page only while one is queued or running), `useTiers`, `lib/errors.ts` ("Could not [action]. [Reason]."), `lib/polling.ts`; `dialog`, `textarea` and native `select` components.
+  - The UI computes nothing: the plan, statuses, recommendation and `context_changed` are what the API sent. There is no approval UI: a test reads each tab for "approve".
+- Deviations:
+  - About 2.3 times the card's size budget (1,500 lines of source, 900 of tests). Nothing was left open, so it was not split.
+  - Dialog, textarea and select were written by hand from the installed `radix-ui` (no new dependency); the tier list is a native `<select>`.
+  - "Use T2" sets the tier directly. Generate is blocked in the UI only for a missing permission or tier; any other refusal shows the backend's own reason.
+  - Details are in the card's Notes.
+- Review: `code-reviewer` BLOCKED on the first pass (raw backend `detail` text shown to users). Fixed with `lib/errors.ts` and its tests, and the drafts now refresh when the jobs' draft versions change. The second pass was PASS WITH NITS. Fixed: Recommend a tier after an earlier job, the tier pick after Set tier, an unused prop, a 403 on the list, a "removed" message and a comment in `dialog.tsx`.
+- Follow-ups:
+  - the upload's accepted file types are hard-coded (no endpoint exposes the server's limits);
+  - a source with no current fact cannot be listed or removed (no sources endpoint);
+  - the first test in a page file renders the router cold, so its wait is 5 s;
+  - the e2e spec for this flow belongs to S38.
+- Verification:
+  - frontend: `npm run lint`, `typecheck` and `format:check` are clean. `npm run test` 160 passed (115 before), run twice in a row after the last change. `npm run e2e` 11 passed on Edge.
+  - backend: no change. `uv run pytest -q` 1251 passed, 1 deselected (last run during this step).
+  - manual: API, worker (`MockLLM`) and Vite on a throwaway database and the real catalog, in headless Edge: create a solution, add a note, upload a document, set T3, Generate drafts, "3/3 drafts ready" with 3 drafts listed. As the viewer, every control was disabled with an explanation.
+  - no Bedrock call was made.

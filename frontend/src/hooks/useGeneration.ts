@@ -1,0 +1,93 @@
+import { useEffect, useRef } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, unwrap } from "@/api/client";
+import type { Job } from "@/api/types";
+import { JOBS_POLL_MS } from "@/lib/polling";
+import { solutionKey, useRefreshSolutions } from "./useSolutions";
+
+/** A job the worker has not finished. */
+export const isActive = (job: Job) => job.status === "queued" || job.status === "running";
+
+/** What the solution's tier asks for. The backend computes it; the UI never does. */
+export function usePlan(id: string) {
+  return useQuery({
+    queryKey: solutionKey(id, "plan"),
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/solutions/{solution_id}/plan", {
+          params: { path: { solution_id: id } },
+        }),
+      ),
+  });
+}
+
+/** Each asset that has a draft: its latest version, whether the context changed since, and the tier recommendation. */
+export function useAssets(id: string) {
+  return useQuery({
+    queryKey: solutionKey(id, "assets"),
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/solutions/{solution_id}/assets", {
+          params: { path: { solution_id: id } },
+        }),
+      ),
+  });
+}
+
+/**
+ * The newest job of each asset. It polls only while a job is queued or running, then stops. Whenever a job
+ * has written a draft, the draft list is read again: that is when new drafts exist.
+ */
+export function useJobs(id: string) {
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: solutionKey(id, "jobs"),
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/solutions/{solution_id}/jobs", {
+          params: { path: { solution_id: id } },
+        }),
+      ),
+    refetchInterval: (current) => (current.state.data?.some(isActive) ? JOBS_POLL_MS : false),
+  });
+
+  // The draft versions the jobs have made so far. When that set changes, a draft was written, so the list of
+  // drafts is read again (this also covers a job that was already done the first time it was read).
+  const versions = (query.data ?? [])
+    .map((job) => job.asset_version_id)
+    .filter(Boolean)
+    .join(",");
+  const seen = useRef<string | null>(null);
+  useEffect(() => {
+    if (seen.current !== null && seen.current !== versions) {
+      void queryClient.invalidateQueries({ queryKey: solutionKey(id, "assets") });
+    }
+    if (query.data) seen.current = versions;
+  }, [query.data, versions, id, queryClient]);
+
+  return query;
+}
+
+/**
+ * `POST .../generate` (`asset:generate`): queue drafting jobs. Without `assetKeys` it queues every asset the
+ * plan can draft. `regenerate` queues a new draft even when the same work was queued before.
+ */
+export function useGenerate(id: string) {
+  const refresh = useRefreshSolutions();
+  return useMutation({
+    mutationFn: async ({
+      assetKeys,
+      regenerate = false,
+    }: {
+      assetKeys?: string[];
+      regenerate?: boolean;
+    }) =>
+      unwrap(
+        await api.POST("/api/solutions/{solution_id}/generate", {
+          params: { path: { solution_id: id } },
+          body: { asset_keys: assetKeys ?? null, regenerate },
+        }),
+      ),
+    onSuccess: refresh,
+  });
+}

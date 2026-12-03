@@ -4,15 +4,21 @@
  */
 import type {
   ActivityEvent,
+  AssetSummary,
   AssetTypeResponse,
   AuthOptions,
   Brand,
   Branding,
   CatalogResponse,
+  Fact,
+  Job,
   MatrixResponse,
   Me,
   Permission,
+  Plan,
   ReloadResponse,
+  Solution,
+  Source,
 } from "@/api/types";
 
 /** `GET /api/branding` with no catalog theme: the default every test gets (`server.ts`). */
@@ -285,3 +291,156 @@ export const reloadRejected: ReloadResponse = {
   new_hash: null,
   issues: [{ level: "error", where: "tiers.yaml: tiers[tier_big].core", message: "unknown asset" }],
 };
+
+/** A signed-in user who holds exactly `permissions`, to test what the UI disables. */
+export const meWith = (...permissions: Permission[]): Me => ({ ...viewerMe, permissions });
+
+/** `catalogOverview` where `classify` is the asset that recommends the tier (`decides: "tier"`). */
+export const catalogWithDecider: CatalogResponse = {
+  ...catalogOverview,
+  asset_types: catalogOverview.asset_types.map((asset) =>
+    asset.key === "classify" ? { ...asset, decides: "tier" as const } : asset,
+  ),
+};
+
+export const solutionFixture: Solution = {
+  id: "11111111-1111-4111-8111-111111111111",
+  name: "Widget launch",
+  description: null,
+  tier_key: "tier_big",
+  tier_set_at: "2026-12-01T10:00:00Z",
+  tier_set_by_user_id: adminMe.id,
+  created_by_user_id: adminMe.id,
+  created_at: "2026-12-01T09:00:00Z",
+  updated_at: "2026-12-02T14:30:00Z",
+};
+
+export const noTierSolution: Solution = {
+  ...solutionFixture,
+  tier_key: null,
+  tier_set_at: null,
+  tier_set_by_user_id: null,
+};
+
+export const noteSource: Source = { id: "src-note", kind: "note", label: "Kickoff note", seq: 1 };
+export const docSource: Source = { id: "src-doc", kind: "document", label: "overview.md", seq: 2 };
+
+export const solutionFacts: Fact[] = [
+  {
+    id: "F:note.1",
+    keypath: "note.1",
+    label: "Kickoff note",
+    value: "Launches in March for enterprise customers.",
+    version: 1,
+    context_key: null,
+    source: noteSource,
+  },
+  {
+    id: "F:doc.2.overview",
+    keypath: "doc.2.overview",
+    label: "Overview",
+    value: "Widget adds proactive outreach to every account.",
+    version: 1,
+    context_key: null,
+    source: docSource,
+  },
+];
+
+const planItem = (asset_key: string, name: string, status: Plan["items"][number]["status"]) => ({
+  asset_key,
+  name,
+  status,
+  audience: "internal" as const,
+  family: "document",
+  foundation: asset_key === "brief",
+  gate: "gate_one",
+  required_context: [],
+});
+
+/** What the backend plans with no tier: only the asset that recommends one. */
+export const noTierPlan: Plan = {
+  tier_key: null,
+  items: [planItem("classify", "Classify", "plannable")],
+  available_later: [],
+};
+
+/** A tier's plan with one asset in each state a row can show. */
+export const tierPlan: Plan = {
+  tier_key: "tier_big",
+  items: [
+    planItem("brief", "Brief", "plannable"),
+    planItem("classify", "Classify", "plannable"),
+    planItem("deep_dive", "Deep dive", "not_defined"),
+    planItem("old_format", "Old format", "family_not_supported"),
+  ],
+  available_later: [{ asset_key: "extra_note", name: "Extra note", why: "Optional for this tier" }],
+};
+
+export const job = (
+  asset_key: string,
+  status: Job["status"],
+  overrides: Partial<Job> = {},
+): Job => ({
+  id: `job-${asset_key}`,
+  asset_key,
+  asset_version_id: status === "succeeded" ? `version-${asset_key}` : null,
+  attempts: 1,
+  created_at: "2026-12-03T09:00:00Z",
+  created_by_user_id: adminMe.id,
+  error: null,
+  finished_at: status === "succeeded" || status === "failed" ? "2026-12-03T09:01:00Z" : null,
+  snapshot_id: "snapshot-1",
+  solution_id: solutionFixture.id,
+  started_at: status === "queued" ? null : "2026-12-03T09:00:30Z",
+  status,
+  tier_key: "tier_big",
+  version: status === "succeeded" ? 1 : null,
+  ...overrides,
+});
+
+export const draftSummary = (
+  asset_key: string,
+  name: string,
+  {
+    context_changed = false,
+    ...overrides
+  }: Partial<AssetSummary> & { context_changed?: boolean } = {},
+): AssetSummary => ({
+  asset_key,
+  name,
+  audience: "internal",
+  tier_recommendation: null,
+  version_count: 1,
+  latest: {
+    id: `version-${asset_key}`,
+    version: 1,
+    created_at: "2026-12-03T09:01:00Z",
+    created_by_user_id: adminMe.id,
+    tier_key: "tier_big",
+    missing_inputs: 0,
+    context_changed,
+    checks: {
+      grounding_ok: true,
+      unknown_ids: 0,
+      uncited_claims: 0,
+      brand_hard: 0,
+      brand_soft: 0,
+      tier_ok: null,
+    },
+  },
+  ...overrides,
+});
+
+/** The tier decider's draft: it recommends `tier_small` (a person still sets the tier). */
+export const recommendationDraft = draftSummary("classify", "Classify", {
+  tier_recommendation: {
+    recommended_tier: "tier_small",
+    confidence: "medium",
+    confidence_reason: { text: "One input is missing.", fact_ids: ["F:note.1"] },
+    summary: { text: "A small launch for existing customers.", fact_ids: ["F:note.1"] },
+    criteria: [],
+    neighbours: [],
+    conditions_suggested: [],
+    missing_inputs: [],
+  },
+});

@@ -2,6 +2,10 @@
 export const LOGIN_ERRORS = ["denied", "failed"] as const;
 export type LoginError = (typeof LOGIN_ERRORS)[number];
 
+/** The tabs of a solution's page, in the order they show. The open one is kept in the URL as `?tab=`. */
+export const SOLUTION_TABS = ["context", "plan", "drafts"] as const;
+export type SolutionTab = (typeof SOLUTION_TABS)[number];
+
 /** The longest `next` the backend accepts: it travels in the session cookie, which browsers cap at about 4 KB. */
 const MAX_NEXT_LENGTH = 512;
 

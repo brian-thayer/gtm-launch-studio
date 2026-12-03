@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link, Navigate } from "@tanstack/react-router";
-import { BookOpen, ChevronsUpDown, History, House, type LucideIcon } from "lucide-react";
+import { BookOpen, ChevronsUpDown, History, House, Layers, type LucideIcon } from "lucide-react";
 import type { Me } from "@/api/types";
 import { BrandLogo } from "@/components/brand";
 import { RoleBadge } from "@/components/RoleBadge";
@@ -29,7 +29,7 @@ function NavItem({
   label,
   exact = false,
 }: {
-  to: "/" | "/activity" | "/catalog";
+  to: "/" | "/activity" | "/catalog" | "/solutions";
   icon: LucideIcon;
   label: string;
   exact?: boolean;
@@ -116,6 +116,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
         <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-2">
           <ul className="space-y-1">
             <NavItem to="/" icon={House} label="Home" exact />
+            {can(me, "solution:read") && (
+              <NavItem to="/solutions" icon={Layers} label="Solutions" />
+            )}
             {can(me, "catalog:read") && <NavItem to="/catalog" icon={BookOpen} label="Catalog" />}
             {can(me, "audit:read") && <NavItem to="/activity" icon={History} label="Activity" />}
           </ul>

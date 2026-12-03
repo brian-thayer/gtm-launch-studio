@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { adminMe, brandedTheme, viewerMe } from "@/test/fixtures";
@@ -41,6 +41,23 @@ describe("HomePage", () => {
       "/catalog",
     );
     expect(screen.queryByRole("link", { name: "Open activity" })).not.toBeInTheDocument();
+  });
+
+  it("makes Solutions the main action, in the sidebar and on the page", async () => {
+    server.use(...sessionHandlers({ me: viewerMe }));
+    renderApp("/");
+
+    const open = await screen.findByRole("link", { name: "Open solutions" });
+    expect(open).toHaveAttribute("href", "/solutions");
+    // The card comes first, ahead of the catalog's.
+    expect(
+      open.compareDocumentPosition(screen.getByRole("link", { name: "Open the catalog" })),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(
+      within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", {
+        name: "Solutions",
+      }),
+    ).toHaveAttribute("href", "/solutions");
   });
 
   it("shows the catalog's pictograms when it has them, and plain icons otherwise", async () => {

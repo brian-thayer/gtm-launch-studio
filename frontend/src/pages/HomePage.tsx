@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { BookOpen, History, Rocket, type LucideIcon } from "lucide-react";
+import { BookOpen, History, Layers, Rocket, type LucideIcon } from "lucide-react";
 import { BrandIcon, PageHeader } from "@/components/brand";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useHealth } from "@/hooks/useHealth";
 import { can, useMe } from "@/hooks/useMe";
@@ -73,6 +74,21 @@ export function HomePage() {
         actions={<ApiStatusBadge />}
       />
       <div className="grid gap-4 md:grid-cols-2">
+        {can(me, "solution:read") && (
+          <div className="md:col-span-2">
+            <AreaCard
+              slot="solutions"
+              fallback={Layers}
+              title="Solutions"
+              description="Add context to a solution, set its tier and generate the drafts that tier needs."
+              link={
+                <Button asChild>
+                  <Link to="/solutions">Open solutions</Link>
+                </Button>
+              }
+            />
+          </div>
+        )}
         {can(me, "catalog:read") && (
           <AreaCard
             slot="catalog"
