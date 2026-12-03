@@ -1,0 +1,346 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  adminMe,
+  catalogWithDecider,
+  draftDetail,
+  draftSummary,
+  job,
+  meWith,
+  recommendationDraft,
+  viewerMe,
+} from "@/test/fixtures";
+import {
+  catalogHandlers,
+  sessionHandlers,
+  solutionHandlers,
+  solutionWorld,
+  type Call,
+  type SolutionWorld,
+} from "@/test/handlers";
+import { renderApp } from "@/test/renderApp";
+import { server } from "@/test/server";
+
+vi.mock("@/lib/polling", () => ({ JOBS_POLL_MS: 20 }));
+
+const brief = draftSummary("brief", "Brief", { context_changed: true });
+
+/** Open the solution's Drafts tab as `me` and wait for the first draft's viewer. */
+async function openDrafts(world: SolutionWorld, me = adminMe) {
+  const calls: Call[] = [];
+  server.use(
+    ...sessionHandlers({ me }),
+    http.get("*/api/catalog", () => HttpResponse.json(catalogWithDecider)),
+    ...catalogHandlers(),
+    ...solutionHandlers(world, calls),
+  );
+  const rendered = renderApp(`/solutions/${world.solution.id}?tab=drafts`);
+  await screen.findByRole("heading", { level: 1, name: world.solution.name }, { timeout: 5000 });
+  await screen.findByRole("note");
+  return { ...rendered, calls };
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("Draft viewer", () => {
+  it("shows the banner, the draft, its checks, missing inputs and citations", async () => {
+    const world = solutionWorld({
+      assets: [brief],
+      details: {
+        brief: draftDetail(brief, {
+          rendered_md:
+            "# Brief\n\nWidget adds **proactive outreach**.\n\n<script>alert(1)</script>",
+          manifest: [
+            ["F:doc.2.overview", "h1"],
+            ["F:note.1", "h2"],
+            ["F:gone.1", "h3"],
+          ],
+          checks: {
+            grounding: {
+              ok: false,
+              unknown_ids: [
+                { fact_id: "F:made.up", path: "claims.0", claim: "Ships to everyone." },
+              ],
+              uncited_claims: [{ path: "claims.1", claim: "It is the best." }],
+            },
+            brand: {
+              ok: false,
+              hard: [
+                {
+                  rule: "banned_external",
+                  matched: "world-class",
+                  suggestion: "remove it from an external asset",
+                  claim: "A world-class widget.",
+                  path: "claims.2",
+                },
+              ],
+              soft: [
+                {
+                  rule: "avoid",
+                  matched: "utilise",
+                  suggestion: "use",
+                  claim: "Utilise it.",
+                  path: "claims.3",
+                },
+              ],
+            },
+          },
+          missing_inputs: ["Launch date", "Pricing"],
+        }),
+      },
+    });
+    await openDrafts(world);
+
+    expect(screen.getByRole("note")).toHaveTextContent("Draft, not reviewed");
+    const draft = screen.getByRole("article", { name: "Brief" });
+    expect(within(draft).getByText("Tier: Big")).toBeInTheDocument();
+    expect(within(draft).getByText("Version 1")).toBeInTheDocument();
+    expect(
+      within(draft)
+        .getByText(/Last updated/)
+        .querySelector("time"),
+    ).toHaveAttribute("datetime", brief.latest.created_at);
+    expect(within(draft).getByText("Context changed since this draft")).toBeInTheDocument();
+
+    // Markdown through the safe renderer: raw HTML stays text.
+    expect(within(draft).getByRole("heading", { name: "Brief", level: 1 })).toBeInTheDocument();
+    expect(within(draft).getByText("proactive outreach").tagName).toBe("STRONG");
+    expect(document.querySelector("script")).toBeNull();
+    expect(within(draft).getByText("<script>alert(1)</script>")).toBeInTheDocument();
+
+    // Checks: counts on the badges, then each finding.
+    expect(within(draft).getByText("Grounding: 2 problems")).toBeInTheDocument();
+    expect(within(draft).getByText("Brand: 1 hard, 1 soft")).toBeInTheDocument();
+    const grounding = within(draft).getByRole("list", { name: "Grounding problems" });
+    expect(grounding).toHaveTextContent("Ships to everyone.");
+    expect(grounding).toHaveTextContent("Cites no facts: It is the best.");
+    const brand = within(draft).getByRole("list", { name: "Brand findings" });
+    expect(brand).toHaveTextContent("world-class (hard, not allowed in an external asset)");
+    expect(brand).toHaveTextContent("Suggestion: Remove it from an external asset");
+    expect(brand).toHaveTextContent("utilise (soft, term to avoid)");
+
+    // Missing inputs.
+    const missing = within(draft).getByRole("region", { name: "Missing inputs" });
+    expect(
+      within(missing)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Launch date", "Pricing"]);
+
+    // Citations: each ID with its label and value; one gone from the context; one unknown.
+    const citations = within(draft).getByRole("region", { name: "Citations" });
+    const items = within(citations).getAllByRole("listitem");
+    expect(items).toHaveLength(4);
+    expect(items[0]).toHaveTextContent("F:doc.2.overview");
+    expect(await within(items[0]!).findByText("Overview")).toBeInTheDocument();
+    expect(items[0]).toHaveTextContent("Widget adds proactive outreach to every account.");
+    expect(items[1]).toHaveTextContent("Kickoff note");
+    expect(items[2]).toHaveTextContent("No longer in this solution's context");
+    expect(items[3]).toHaveTextContent("F:made.up");
+    expect(items[3]).toHaveTextContent(
+      "Unknown fact: not in the context this draft was written from",
+    );
+  });
+
+  it("says when every check passes and nothing is missing", async () => {
+    await openDrafts(solutionWorld({ assets: [draftSummary("brief", "Brief")] }));
+    const draft = screen.getByRole("article", { name: "Brief" });
+    expect(await within(draft).findByText("Grounding: OK")).toBeInTheDocument();
+    expect(within(draft).getByText("Brand: OK")).toBeInTheDocument();
+    expect(within(draft).getByText("No missing inputs")).toBeInTheDocument();
+    expect(within(draft).queryByText("Context changed since this draft")).not.toBeInTheDocument();
+  });
+
+  it("says a check did not run when the draft has no result for it", async () => {
+    await openDrafts(
+      solutionWorld({
+        assets: [brief],
+        details: { brief: draftDetail(brief, { checks: {} }) },
+      }),
+    );
+    expect(await screen.findByText("Grounding: not checked")).toBeInTheDocument();
+    expect(screen.getByText("Brand: not checked")).toBeInTheDocument();
+  });
+
+  it("shows the new version once the regenerate job has written it", async () => {
+    const world = solutionWorld({ assets: [brief], jobs: [job("brief", "succeeded")] });
+    const { user } = await openDrafts(world);
+    expect(screen.getByText("Version 1")).toBeInTheDocument();
+
+    world.jobs = [job("brief", "queued", { id: "job-brief-2" })];
+    await user.click(screen.getByRole("button", { name: "Regenerate draft" }));
+    expect(await screen.findByRole("button", { name: "Regenerating draft..." })).toBeDisabled();
+
+    // The worker writes version 2: the job list changes, so the draft list and the open draft are read again.
+    const next = {
+      ...brief,
+      version_count: 2,
+      latest: { ...brief.latest, id: "version-2", version: 2 },
+    };
+    world.assets = [next];
+    world.jobs = [
+      job("brief", "succeeded", { id: "job-brief-2", asset_version_id: "version-2", version: 2 }),
+    ];
+    expect(await screen.findByText("Version 2")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Regenerate draft" })).toBeEnabled();
+  });
+
+  it("opens each draft in its own tab", async () => {
+    const { user } = await openDrafts(
+      solutionWorld({ assets: [brief, draftSummary("deep_dive", "Deep dive")] }),
+    );
+    const tabs = screen.getByRole("tablist", { name: "Drafts" });
+    expect(within(tabs).getByRole("tab", { name: /Brief/, selected: true })).toBeInTheDocument();
+    expect(within(tabs).getByRole("tab", { name: "Brief (context changed)" })).toBeInTheDocument();
+
+    await user.click(within(tabs).getByRole("tab", { name: "Deep dive" }));
+    expect(await screen.findByRole("article", { name: "Deep dive" })).toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: "Brief" })).not.toBeInTheDocument();
+  });
+
+  it("regenerates only this draft, explicitly, and shows it is being written", async () => {
+    const world = solutionWorld({ assets: [brief] });
+    const { user, calls } = await openDrafts(world);
+
+    world.jobs = [job("brief", "queued")];
+    await user.click(screen.getByRole("button", { name: "Regenerate draft" }));
+
+    await waitFor(() =>
+      expect(calls.filter((call) => call.path.endsWith("/generate"))).toEqual([
+        expect.objectContaining({ body: { asset_keys: ["brief"], regenerate: true } }),
+      ]),
+    );
+    expect(await screen.findByRole("button", { name: "Regenerating draft..." })).toBeDisabled();
+    expect(
+      screen.getByText("Writing a new version. This may take a few minutes."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows why a new version could not be written", async () => {
+    await openDrafts(
+      solutionWorld({
+        assets: [brief],
+        jobs: [job("brief", "failed", { error: "the draft was cut off at the token limit" })],
+      }),
+    );
+    expect(
+      await screen.findByText(
+        "Could not write a new version. The draft was cut off at the token limit.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Regenerate draft" })).toBeEnabled();
+  });
+
+  it("copies the Markdown to the clipboard", async () => {
+    const world = solutionWorld({ assets: [brief] });
+    const { user } = await openDrafts(world);
+
+    await user.click(screen.getByRole("button", { name: "Copy" }));
+    expect(await screen.findByText("Copied to clipboard")).toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).toBe(draftDetail(brief).rendered_md);
+  });
+
+  it("says when the clipboard can't be written", async () => {
+    const { user } = await openDrafts(solutionWorld({ assets: [brief] }));
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("denied"));
+
+    await user.click(screen.getByRole("button", { name: "Copy" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not copy to clipboard. Try again.",
+    );
+  });
+
+  it("downloads the Markdown as a .md file named after the asset and version", async () => {
+    const { user } = await openDrafts(solutionWorld({ assets: [brief] }));
+    let blob: Blob | undefined;
+    URL.createObjectURL = vi.fn((value: Blob | MediaSource) => {
+      blob = value as Blob;
+      return "blob:draft";
+    });
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    await user.click(screen.getByRole("button", { name: "Download .md" }));
+
+    expect(click).toHaveBeenCalledOnce();
+    const link = click.mock.contexts[0] as HTMLAnchorElement;
+    expect(link.download).toBe("brief-v1.md");
+    expect(link.href).toBe("blob:draft");
+    expect(blob?.type).toBe("text/markdown;charset=utf-8");
+    expect(await blob?.text()).toBe(draftDetail(brief).rendered_md);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:draft");
+  });
+
+  it("lets a reader read, copy and download, but not regenerate", async () => {
+    await openDrafts(solutionWorld({ assets: [brief] }), viewerMe);
+
+    const regenerate = screen.getByRole("button", { name: "Regenerate draft" });
+    expect(regenerate).toBeDisabled();
+    expect(regenerate).toHaveAccessibleDescription(
+      "You can read this draft but not regenerate it. Contact your administrator to get access.",
+    );
+    expect(screen.getByRole("button", { name: "Copy" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Download .md" })).toBeEnabled();
+  });
+});
+
+describe("Tier recommendation in the viewer", () => {
+  const recommendation = recommendationDraft.tier_recommendation!;
+  const decider = {
+    ...recommendationDraft,
+    tier_recommendation: {
+      ...recommendation,
+      criteria: [
+        {
+          criterion: "Revenue impact",
+          level: "Low: an add-on for existing customers",
+          fits_tier: "tier_small",
+          evidence: [],
+        },
+      ],
+      neighbours: [
+        { tier: "tier_big", why_not: { text: "No new market.", fact_ids: ["F:note.1"] } },
+      ],
+      conditions_suggested: [
+        { condition: "Needs setup", reason: { text: "Admins turn it on.", fact_ids: [] } },
+      ],
+    },
+  };
+
+  it("shows the reasoning and sets the recommended tier only when asked", async () => {
+    const world = solutionWorld({ assets: [decider] });
+    const { user, calls } = await openDrafts(world);
+
+    const panel = screen.getByRole("region", { name: "Tier recommendation" });
+    expect(within(panel).getByText("Recommended: Small")).toBeInTheDocument();
+    expect(within(panel).getByText("A small launch for existing customers.")).toBeInTheDocument();
+    expect(within(panel).getByText("One input is missing.")).toBeInTheDocument();
+    expect(within(panel).getByRole("table", { name: "Tier criteria" })).toHaveTextContent(
+      "Revenue impactLow: an add-on for existing customersSmall",
+    );
+    expect(panel).toHaveTextContent("Big No new market.");
+    expect(panel).toHaveTextContent("Needs setup Admins turn it on.");
+    expect(calls.filter((call) => call.method === "PUT")).toEqual([]);
+
+    await user.click(within(panel).getByRole("button", { name: "Use Small" }));
+    expect(await within(panel).findByText("Tier set to Small")).toBeInTheDocument();
+    expect(calls.filter((call) => call.method === "PUT")).toEqual([
+      expect.objectContaining({ body: { tier_key: "tier_small" } }),
+    ]);
+  });
+
+  it("disables Use for someone who can't set the tier, and says why", async () => {
+    await openDrafts(
+      solutionWorld({ assets: [decider] }),
+      meWith("solution:read", "catalog:read", "asset:generate"),
+    );
+    const use = screen.getByRole("button", { name: "Use Small" });
+    expect(use).toBeDisabled();
+    expect(use).toHaveAccessibleDescription(
+      "You can read this recommendation but not set the tier. Contact your administrator to get access.",
+    );
+  });
+});

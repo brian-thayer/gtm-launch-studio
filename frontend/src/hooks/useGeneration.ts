@@ -35,6 +35,22 @@ export function useAssets(id: string) {
 }
 
 /**
+ * One asset's latest draft in full: Markdown, manifest, checks and missing inputs. Its key sits under the
+ * draft list's, so whatever refreshes the list (a job writing a draft) refreshes it too.
+ */
+export function useAsset(id: string, assetKey: string) {
+  return useQuery({
+    queryKey: solutionKey(id, "assets", assetKey),
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/solutions/{solution_id}/assets/{asset_key}", {
+          params: { path: { solution_id: id, asset_key: assetKey } },
+        }),
+      ),
+  });
+}
+
+/**
  * The newest job of each asset. It polls only while a job is queued or running, then stops. Whenever a job
  * has written a draft, the draft list is read again: that is when new drafts exist.
  */

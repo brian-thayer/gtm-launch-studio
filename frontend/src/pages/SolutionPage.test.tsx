@@ -402,7 +402,7 @@ describe("Plan tab", () => {
 });
 
 describe("Drafts tab", () => {
-  it("lists each draft as not reviewed, with a hint when the context has changed", async () => {
+  it("opens each draft in its own tab, labelled as not reviewed", async () => {
     const world = solutionWorld({
       assets: [
         draftSummary("brief", "Brief", { context_changed: true }),
@@ -411,15 +411,16 @@ describe("Drafts tab", () => {
     });
     await openSolution({ tab: "drafts", world });
 
-    // The sidebar is a list too: look only inside the page.
-    const items = await within(screen.getByRole("main")).findAllByRole("listitem");
-    expect(items).toHaveLength(2);
-    expect(within(items[0]!).getByText("Version 1")).toBeInTheDocument();
-    expect(within(items[0]!).getByText("Draft, not reviewed")).toBeInTheDocument();
-    expect(within(items[0]!).getByText("Context changed since this draft")).toBeInTheDocument();
+    const tabs = await screen.findByRole("tablist", { name: "Drafts" });
     expect(
-      within(items[1]!).queryByText("Context changed since this draft"),
-    ).not.toBeInTheDocument();
+      within(tabs)
+        .getAllByRole("tab")
+        .map((tab) => tab.textContent),
+    ).toEqual(["Brief (context changed)", "Classify"]);
+    const draft = await screen.findByRole("article", { name: "Brief" });
+    expect(screen.getByRole("note")).toHaveTextContent("Draft, not reviewed");
+    expect(within(draft).getByText("Version 1")).toBeInTheDocument();
+    expect(within(draft).getByText("Context changed since this draft")).toBeInTheDocument();
   });
 
   it("points an empty list to the Plan tab", async () => {
@@ -436,6 +437,8 @@ describe("Drafts tab", () => {
     for (const tab of ["Context", "Plan", "Drafts"]) {
       await user.click(await screen.findByRole("tab", { name: tab }));
       await screen.findByRole("tab", { name: tab, selected: true });
+      // The Drafts tab: wait for the viewer itself, not only its loading text.
+      if (tab === "Drafts") await screen.findByRole("note");
       expect(screen.getByRole("main").textContent).not.toMatch(/approv/i);
     }
     expect(

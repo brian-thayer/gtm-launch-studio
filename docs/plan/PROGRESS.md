@@ -676,3 +676,39 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - `npm run e2e`: the 11 existing specs pass on Edge (47 s with `--workers=3`; the first run of the step, at 7 workers, also passed 11, and later runs at 7 workers timed out one or two specs near their 30 s limit with and without the new spec).
   - manual: headless Edge against the API, demo catalog and `fixtures/demo/aha/aha_export_v1.xlsx`: row 1 became a new solution (no tier, no drafts), then row 2 was added to it with changed and unchanged counts. A preview of row 1 on the real catalog gave `tier_hint: t1`, 4 recognised and 18 passed-through columns.
   - backend: no change, not run. No Bedrock call was made.
+
+## S38 Draft viewer, end-to-end flow and checkpoint 3 (2026-12-03; code done, checkpoint 3 open)
+- Built:
+  - Drafts tab: vertical inner tabs, one per asset, each showing its latest version in `components/drafts/DraftViewer.tsx`. The viewer has:
+    - the persistent "Draft, not reviewed" banner;
+    - the Markdown, through `Markdown` only;
+    - tier, version, "Last updated" and the "Context changed since this draft" badge;
+    - Grounding and Brand badges, with each finding;
+    - missing inputs;
+    - citations resolved to the fact's label and value, with unknown IDs shown as a warning.
+  - Actions: Regenerate draft (`regenerate: true` for that asset; needs `asset:generate`; "Regenerating draft..." while its job runs; a failed job's reason), Copy ("Copied to clipboard", or a "Could not" alert, including when there is no clipboard API), and Download .md (`<asset>-v<n>.md`).
+  - `TierRecommendationPanel`: the decider's recommendation, confidence, criteria, why not the neighbouring tiers, conditions to confirm, and "Use [tier]" (needs `context:write`). `usableTier` (`lib/tiers.ts`) is shared with the Plan tab.
+  - `useAsset`, `lib/checks.ts` (types for the untyped `checks` JSON; it computes nothing), and the `draftDetail` fixture with a `details` map in `solutionWorld`.
+  - e2e: `backend.mjs` also runs `gtm worker`. `solution-flow.spec.ts` logs in, imports an Aha! CSV row, adds a note, uploads the demo PRD, sets Tier 3, generates, and checks every draft's banner and `F:` citation. It fails if any request leaves localhost.
+- Deviations:
+  - About 1,060 lines against the card's 550, mostly tests and the recommendation's reasoning.
+  - "Grounding: not checked" and "Brand: not checked" when a draft has no stored result for a check.
+- Review: `code-reviewer` PASS WITH NITS, nothing blocking in the code. Fixed:
+  - the "0 problems" wording;
+  - the brand badge now uses the backend's `ok`;
+  - separate status lines, and "Copied" clears after a moment;
+  - the missing-clipboard guard;
+  - `useId` for the panel's ids;
+  - the "never approve" test now waits for the viewer;
+  - a new test that Version 2 appears after a regenerate.
+- Follow-ups:
+  - type `checks` in the API schema;
+  - mark a cited fact whose value changed since the draft (the manifest's `value_hash`, with S37);
+  - show older versions (S38b or S43);
+  - **checkpoint 3** (the user's Bedrock run and judgement).
+- Verification:
+  - frontend: `npm run lint`, `typecheck` and `format:check` clean. `npm run test` 196 passed (183 before), 19 files.
+  - `npm run e2e`: 12 passed on Edge at the default worker count (about 55 s), including the new flow spec, in which the worker drafted 7 Tier 3 assets on the mock.
+  - backend: no code change. `uv run pytest -q` 1,251 passed.
+  - No Bedrock call was made.
+

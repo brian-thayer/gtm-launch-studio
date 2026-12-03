@@ -7,6 +7,7 @@ import type {
   AhaColumn,
   AhaImportResult,
   AhaPreview,
+  AssetDetail,
   AssetSummary,
   AssetTypeResponse,
   AuthOptions,
@@ -446,6 +447,31 @@ export const recommendationDraft = draftSummary("classify", "Classify", {
     conditions_suggested: [],
     missing_inputs: [],
   },
+});
+
+/**
+ * `GET .../assets/{key}` for a draft summary: Markdown that cites the first fact, a manifest with that fact,
+ * every check passing and no missing inputs. A test overrides the parts it is about.
+ */
+export const draftDetail = (
+  asset: AssetSummary,
+  overrides: Partial<AssetDetail> = {},
+): AssetDetail => ({
+  asset,
+  catalog_version_hash: "abc123def456",
+  snapshot_hash: "snapshot-hash",
+  content: {},
+  rendered_md: `# ${asset.name}
+
+Widget adds proactive outreach. [F:doc.2.overview]`,
+  manifest: [["F:doc.2.overview", "hash-overview"]],
+  checks: {
+    grounding: { ok: true, unknown_ids: [], uncited_claims: [] },
+    brand: { ok: true, hard: [], soft: [] },
+  },
+  missing_inputs: [],
+  older_versions: [],
+  ...overrides,
 });
 
 const ahaColumns = (sample: string): AhaColumn[] => [

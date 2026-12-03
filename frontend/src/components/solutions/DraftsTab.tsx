@@ -1,24 +1,32 @@
+import { useState } from "react";
 import { FileText, RefreshCw } from "lucide-react";
+import type { Job, Solution } from "@/api/types";
 import { BrandIcon, EmptyState } from "@/components/brand";
+import { DraftViewer } from "@/components/drafts/DraftViewer";
 import { ErrorAlert } from "@/components/solutions/shared";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAssets } from "@/hooks/useGeneration";
 import { errorMessage } from "@/lib/errors";
-import { formatDateTime } from "@/lib/time";
 
 /**
- * The assets that have a draft. Reading one (citations, checks, copy and download) is the draft viewer's job
- * (S38). Every draft is labelled as not reviewed: nothing here can change a draft's status.
+ * The assets that have a draft, one inner tab each, showing its latest version in the draft viewer. Every
+ * draft is labelled as not reviewed: nothing here can change a draft's status. `jobs` come from the page.
  */
 export function DraftsTab({
-  solutionId,
+  solution,
+  jobs,
   onOpenPlan,
 }: {
-  solutionId: string;
+  solution: Solution;
+  jobs: Job[] | undefined;
   onOpenPlan: () => void;
 }) {
-  const assets = useAssets(solutionId);
+  const assets = useAssets(solution.id);
+  const [picked, setPicked] = useState<string | null>(null);
+  const list = assets.data ?? [];
+  // The pick is UI state; a pick that is no longer listed falls back to the first draft.
+  const selected = list.some((asset) => asset.asset_key === picked) ? picked : list[0]?.asset_key;
 
   return (
     <section aria-labelledby="drafts-heading" className="space-y-4">
@@ -39,28 +47,35 @@ export function DraftsTab({
           }
         />
       )}
-      {assets.data && assets.data.length > 0 && (
-        <ul className="divide-y rounded-md border">
-          {assets.data.map((asset) => (
-            <li key={asset.asset_key} className="flex flex-wrap items-center gap-3 p-3">
-              <span className="font-medium">{asset.name}</span>
-              <Badge variant="outline">Version {asset.latest.version}</Badge>
-              <Badge variant="secondary">Draft, not reviewed</Badge>
-              {asset.latest.context_changed && (
-                <Badge variant="outline">
-                  <RefreshCw aria-hidden />
-                  Context changed since this draft
-                </Badge>
-              )}
-              <span className="ml-auto text-sm text-muted-foreground">
-                Last updated{" "}
-                <time dateTime={asset.latest.created_at}>
-                  {formatDateTime(asset.latest.created_at)}
-                </time>
-              </span>
-            </li>
+      {selected && (
+        <Tabs
+          orientation="vertical"
+          value={selected}
+          onValueChange={setPicked}
+          className="items-start gap-6"
+        >
+          <TabsList variant="line" aria-label="Drafts" className="w-56 shrink-0">
+            {list.map((asset) => (
+              <TabsTrigger key={asset.asset_key} value={asset.asset_key} className="py-2">
+                <span className="truncate">{asset.name}</span>
+                {asset.latest.context_changed && (
+                  <>
+                    <RefreshCw aria-hidden /> <span className="sr-only">(context changed)</span>
+                  </>
+                )}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {list.map((asset) => (
+            <TabsContent key={asset.asset_key} value={asset.asset_key} className="min-w-0">
+              <DraftViewer
+                solution={solution}
+                assetKey={asset.asset_key}
+                job={jobs?.find((job) => job.asset_key === asset.asset_key)}
+              />
+            </TabsContent>
           ))}
-        </ul>
+        </Tabs>
       )}
     </section>
   );

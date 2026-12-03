@@ -27,6 +27,7 @@ import { isActive, useAssets, useGenerate, usePlan } from "@/hooks/useGeneration
 import { can, useMe } from "@/hooks/useMe";
 import { useSetTier } from "@/hooks/useSolutions";
 import { couldNot, errorMessage } from "@/lib/errors";
+import { usableTier } from "@/lib/tiers";
 import { cn } from "@/lib/utils";
 
 const PLAN_STATUS: Record<
@@ -111,13 +112,7 @@ function TierSection({
   const recommendation = assets.data?.find(
     (asset) => asset.tier_recommendation,
   )?.tier_recommendation;
-  // Only a tier the loaded catalog has can be used, and a tier that is already set needs no button.
-  const usable =
-    recommendation &&
-    recommendation.recommended_tier !== solution.tier_key &&
-    tiers.some((tier) => tier.key === recommendation.recommended_tier)
-      ? recommendation.recommended_tier
-      : null;
+  const usable = usableTier(recommendation?.recommended_tier, solution.tier_key, tiers);
 
   // After a tier is set, the select shows it again: an unsaved pick must not outlive the saved tier.
   const setTierTo = (tierKey: string) =>

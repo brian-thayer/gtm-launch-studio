@@ -1,5 +1,7 @@
-// Starts the API for an e2e run on a fresh database: delete storage/e2e.db, migrate it, seed the dev users
-// (config/dev_users.yaml), then serve on port 8000. playwright.config.ts runs this as its webServer.
+// Starts the API and the worker for an e2e run on a fresh database: delete storage/e2e.db, migrate it, seed
+// the dev users (config/dev_users.yaml), then serve on port 8000 and run `gtm worker` beside it, so the
+// drafting jobs that Generate queues are run (on the mock LLM). playwright.config.ts runs this as its
+// webServer. If either process exits, the script exits and takes the other one down.
 //
 // It is a script, not a Playwright `globalSetup`, because Playwright starts `webServer` before it runs
 // `globalSetup`, so the API would already be up on an unprepared database.
@@ -56,5 +58,15 @@ const api = spawn(
   ],
   { cwd: backend, env, stdio: "inherit" },
 );
-api.on("exit", (code) => process.exit(code ?? 1));
-for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => api.kill());
+// The worker claims queued jobs from the same database, with the same catalog and the mock LLM.
+const worker = spawn(executable("gtm"), ["worker"], { cwd: backend, env, stdio: "inherit" });
+
+const children = [api, worker];
+const stopAll = () => children.forEach((child) => child.kill());
+for (const child of children) {
+  child.on("exit", (code) => {
+    stopAll();
+    process.exit(code ?? 1);
+  });
+}
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, stopAll);

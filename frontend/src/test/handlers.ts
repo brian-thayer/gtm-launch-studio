@@ -5,6 +5,7 @@
 import { http, HttpResponse, type HttpHandler } from "msw";
 import type {
   ActivityEvent,
+  AssetDetail,
   AssetSummary,
   AuthOptions,
   Branding,
@@ -23,6 +24,7 @@ import {
   catalogOverview,
   devOptions,
   devUsers,
+  draftDetail,
   emptyBranding,
   reloadOk,
   solutionFacts,
@@ -142,6 +144,8 @@ export interface SolutionWorld {
   plan: Plan;
   jobs: Job[];
   assets: AssetSummary[];
+  /** Each draft in full, by asset key. An asset listed in `assets` without one gets `draftDetail(summary)`. */
+  details: Record<string, AssetDetail>;
 }
 
 /** One request a solution handler received, for a test to check what was sent. */
@@ -159,6 +163,7 @@ export function solutionWorld(overrides: Partial<SolutionWorld> = {}): SolutionW
     plan: tierPlan,
     jobs: [],
     assets: [],
+    details: {},
     ...overrides,
   };
 }
@@ -193,6 +198,13 @@ export function solutionHandlers(world: SolutionWorld, calls: Call[] = []): Http
     http.get(`${base}/plan`, () => HttpResponse.json(world.plan)),
     http.get(`${base}/jobs`, () => HttpResponse.json(world.jobs)),
     http.get(`${base}/assets`, () => HttpResponse.json(world.assets)),
+    http.get(`${base}/assets/:assetKey`, ({ params }) => {
+      const key = String(params.assetKey);
+      const summary = world.assets.find((asset) => asset.asset_key === key);
+      if (!summary)
+        return HttpResponse.json({ detail: "no draft of that asset yet" }, { status: 404 });
+      return HttpResponse.json(world.details[key] ?? draftDetail(summary));
+    }),
     http.post(`${base}/notes`, async ({ request }) => {
       await record(request);
       return HttpResponse.json({ ...world.facts[0], id: "F:note.9" }, { status: 201 });

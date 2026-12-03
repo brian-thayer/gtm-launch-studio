@@ -87,7 +87,11 @@ export function SolutionPage() {
             <PlanTab solution={solution.data} jobs={jobs.data} />
           </TabsContent>
           <TabsContent value="drafts" className="pt-4">
-            <DraftsTab solutionId={solutionId} onOpenPlan={() => onTabChange("plan")} />
+            <DraftsTab
+              solution={solution.data}
+              jobs={jobs.data}
+              onOpenPlan={() => onTabChange("plan")}
+            />
           </TabsContent>
         </Tabs>
       )}

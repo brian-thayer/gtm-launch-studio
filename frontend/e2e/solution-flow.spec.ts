@@ -1,0 +1,75 @@
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { expect, test } from "@playwright/test";
+import { logInAs } from "./helpers";
+
+// The whole generate-first slice on the e2e backend (e2e/backend.mjs): the API and the worker, the mock LLM
+// and the demo catalog. Every draft the mock writes cites the snapshot's first fact.
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const ahaExport = join(repoRoot, "fixtures", "demo", "aha", "aha_list_features.csv");
+const prd = join(repoRoot, "fixtures", "demo", "prds", "ai-proactive-outreach.md");
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
+
+test("import, add context, set a tier, generate and read the drafts", async ({ page }) => {
+  // Nothing may leave the machine: any request to another host fails the test.
+  const outside: string[] = [];
+  await page.context().route(
+    (url) => !LOCAL_HOSTS.has(url.hostname),
+    (route) => {
+      outside.push(route.request().url());
+      return route.abort();
+    },
+  );
+
+  await logInAs(page, "Avery Admin");
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Solutions" })
+    .click();
+
+  // Import one Aha! row into a new solution.
+  await page.getByRole("button", { name: "Import from Aha!" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByLabel("Drag and drop or select an Aha! export (.csv, .xlsx)")
+    .setInputFiles(ahaExport);
+  await expect(dialog.getByRole("heading", { name: "Review the row" })).toBeVisible();
+  await dialog.getByRole("radio", { name: "Create solution" }).check();
+  await dialog.getByRole("button", { name: "Import row" }).click();
+  await expect(dialog.getByRole("heading", { name: "Row imported" })).toBeVisible();
+  await dialog.getByRole("link", { name: "Open solution" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Agent Mobile App" })).toBeVisible();
+
+  // Add a note and a document.
+  await page.getByRole("textbox", { name: "Note" }).fill("Beta customers want it before March.");
+  await page.getByRole("button", { name: "Add note" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Note added" })).toBeVisible();
+  await page.getByLabel("Select a document").setInputFiles(prd);
+  await page.getByRole("button", { name: "Upload document" }).click();
+  await expect(
+    page.getByRole("table", { name: "Facts from ai-proactive-outreach.md" }),
+  ).toBeVisible();
+
+  // Set a tier, then generate (the tier alone starts nothing).
+  await page.getByRole("tab", { name: "Plan" }).click();
+  await page.getByRole("combobox", { name: "Select a tier" }).selectOption({ label: "Tier 3" });
+  await page.getByRole("button", { name: "Set tier" }).click();
+  await expect(page.getByText("Tier set to Tier 3")).toBeVisible();
+  await page.getByRole("button", { name: "Generate drafts" }).click();
+  await expect(page.getByText(/^\d+\/\d+ drafts ready$/)).toBeVisible({ timeout: 60_000 });
+
+  // Every draft is labelled as not reviewed and cites fact IDs.
+  await page.getByRole("tab", { name: "Drafts" }).click();
+  const drafts = page.getByRole("tablist", { name: "Drafts" }).getByRole("tab");
+  const count = await drafts.count();
+  expect(count).toBeGreaterThan(0);
+  for (let index = 0; index < count; index++) {
+    await drafts.nth(index).click();
+    await expect(page.getByRole("note")).toContainText("Draft, not reviewed");
+    const citations = page.getByRole("region", { name: "Citations" });
+    await expect(citations.getByText(/^F:/).first()).toBeVisible();
+  }
+  await expect(page.getByRole("button", { name: /approv/i })).toHaveCount(0);
+
+  expect(outside).toEqual([]);
+});

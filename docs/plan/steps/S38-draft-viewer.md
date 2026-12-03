@@ -1,6 +1,6 @@
 # S38: Draft viewer, end-to-end flow and checkpoint 3 (trimmed for the generate-first slice)
 
-Status: todo
+Status: in progress (code, tests and e2e done 2026-12-03; checkpoint 3 waits for the user's Bedrock run)
 Milestone: MV (see ADR-0007, ADR-0008)
 Depends on: S27, S27c
 Human in the loop: yes (**checkpoint 3:** the user approves a real Bedrock run on a real solution and judges the T3, T2 and T1 sets)
@@ -58,3 +58,16 @@ Manual check: run `powershell -File scripts/dev.ps1`, log in as a dev user who h
 
 ## Notes
 - 2026-12-03: carded on its own again by ADR-0008. It was folded into the S27 card; this is the viewer part of it, plus that card's e2e spec and checkpoint 3.
+- 2026-12-03, implementation (branch `step/S38-draft-viewer`):
+  - Built as carded. The Drafts tab has vertical inner tabs, one per asset; a stale draft's tab carries an icon and the hidden text "(context changed)". `components/drafts/DraftViewer.tsx` and `TierRecommendationPanel.tsx`, `useAsset`, `lib/checks.ts` (types for the untyped `checks` JSON), `lib/tiers.ts` (`usableTier`, moved out of `PlanTab` unchanged).
+  - `e2e/backend.mjs` runs `gtm worker` beside the API; if either exits, both stop. `e2e/solution-flow.spec.ts` covers the whole slice on the mock LLM and aborts and records any request to a host other than localhost.
+  - **Deviations:**
+    - About 1,060 lines against the card's 550. Most of the difference is tests, plus the recommendation's reasoning (criteria table, why not the neighbouring tiers, conditions to confirm).
+    - Button labels are "Regenerate draft" (verb + object), "Copy" and "Download .md".
+    - A check with no stored result says "Grounding: not checked" or "Brand: not checked", instead of "0 problems".
+  - **Follow-ups:**
+    - `checks` has no type in the OpenAPI schema (`AssetDetailResponse.checks` is `dict`). Type it in the backend so the frontend reader can go.
+    - Citations show each fact's **current** label and value, not the value the draft cited. Compare the manifest's `value_hash` with the current fact to mark a cited fact that has changed since (with S37).
+    - Older versions (`older_versions`) are not shown; the viewer shows only the latest version (S38b or S43).
+    - `npm run e2e` passed 12/12 at the default worker count, twice. The saturation noted at S27c did not show up here.
+  - **Checkpoint 3: not yet run.** It needs the user's approval for a Bedrock run (`GTM_LLM_PROVIDER=bedrock GTM_ALLOW_BEDROCK=1` in the dev runner). It still has to record the token totals per run for T3, T2 and T1, the drafts judged good and bad, the checks' hit rates, and the next steps ranked by what hurt most.
