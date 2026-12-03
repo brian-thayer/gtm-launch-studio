@@ -18,7 +18,7 @@ export function BrandLogo({ className }: { className?: string }) {
       src={url}
       alt=""
       data-testid="brand-logo"
-      className={cn("h-14 w-auto min-w-[65px]", className)}
+      className={cn("h-14 w-auto min-w-16.25", className)}
       onError={() => setFailed(url)}
     />
   );

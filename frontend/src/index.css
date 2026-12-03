@@ -95,7 +95,7 @@
 @layer components {
   /* Eyebrow text: all caps, mono, tracking 25 (brand guide p.22, p.24). */
   .eyebrow {
-    @apply font-mono text-xs font-medium tracking-[0.025em] text-muted-foreground uppercase;
+    @apply font-mono text-xs font-medium tracking-wide text-muted-foreground uppercase;
   }
   /* The thin brand stripe: the catalog's gradient, a limited area as the guide allows (p.20). */
   .brand-stripe {
