@@ -1,10 +1,41 @@
 import { screen, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
-import { adminMe, viewerMe } from "@/test/fixtures";
-import { catalogHandlers, sessionHandlers } from "@/test/handlers";
+import { adminMe, brandedTheme, viewerMe } from "@/test/fixtures";
+import { brandingHandler, catalogHandlers, sessionHandlers } from "@/test/handlers";
 import { renderApp } from "@/test/renderApp";
 import { server } from "@/test/server";
+
+describe("AppLayout theme (ADR-0008)", () => {
+  it("shows the catalog's logo, decorative, beside the product name", async () => {
+    server.use(brandingHandler(brandedTheme), ...sessionHandlers({ me: viewerMe }));
+    renderApp("/");
+
+    const home = await screen.findByRole("link", { name: "GTM Launch Studio home" });
+    const logo = await within(home).findByTestId("brand-logo");
+    expect(logo).toHaveAttribute("src", brandedTheme.logo_url);
+    expect(logo).toHaveAttribute("alt", "");
+  });
+
+  it("has no logo and no broken image when the catalog has none", async () => {
+    server.use(...sessionHandlers({ me: viewerMe }));
+    renderApp("/");
+
+    const home = await screen.findByRole("link", { name: "GTM Launch Studio home" });
+    expect(within(home).queryByTestId("brand-logo")).not.toBeInTheDocument();
+    expect(home).toHaveTextContent("GTM Launch Studio");
+  });
+
+  it("applies the catalog's colours to the document, on the login page too", async () => {
+    server.use(brandingHandler(brandedTheme), ...sessionHandlers({ me: null }));
+    renderApp("/login");
+
+    await screen.findByRole("button", { name: "Log in as Avery Admin" });
+    await expect
+      .poll(() => document.documentElement.style.getPropertyValue("--primary"))
+      .toBe(brandedTheme.colors.primary);
+  });
+});
 
 describe("AppLayout", () => {
   it("hides the Activity nav item from a viewer, who lacks audit:read", async () => {
@@ -63,9 +94,9 @@ describe("AppLayout", () => {
     const { user, router } = renderApp("/");
 
     await user.click(await screen.findByRole("button", { name: adminMe.display_name }));
-    await user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Log out" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not sign out");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not log out");
     expect(router.state.location.pathname).toBe("/");
   });
 
@@ -74,10 +105,10 @@ describe("AppLayout", () => {
     const { user, router } = renderApp("/");
 
     await user.click(await screen.findByRole("button", { name: adminMe.display_name }));
-    await user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Log out" }));
 
     expect(
-      await screen.findByRole("button", { name: "Sign in as Avery Admin" }),
+      await screen.findByRole("button", { name: "Log in as Avery Admin" }),
     ).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/login");
   });

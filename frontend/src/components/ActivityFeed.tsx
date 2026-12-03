@@ -14,7 +14,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useActivity, type ActivityFilters, type ActivityScope } from "@/hooks/useActivity";
-import { relativeTime } from "@/lib/time";
+import { formatDateTime, relativeTime } from "@/lib/time";
 
 /** A request ID that copies itself on click: it is what you quote when you ask "what happened here?". */
 function RequestId({ id }: { id: string | null }) {
@@ -64,7 +64,7 @@ function ActivityRow({
     <TableRow>
       <TableCell className="whitespace-nowrap">
         <time dateTime={event.occurred_at} title={relativeTime(event.occurred_at)}>
-          {new Date(event.occurred_at).toLocaleString()}
+          {formatDateTime(event.occurred_at)}
         </time>
       </TableCell>
       <TableCell>
@@ -138,10 +138,10 @@ export function ActivityFeed({ scope }: { scope: ActivityScope }) {
         )}
       </form>
 
-      {activity.isPending && <p role="status">Loading activity…</p>}
+      {activity.isPending && <p role="status">Loading activity...</p>}
       {activity.isError && (
         <p role="alert" className="text-destructive">
-          Could not load the activity.
+          Could not load activity. Try again.
         </p>
       )}
 
@@ -160,7 +160,7 @@ export function ActivityFeed({ scope }: { scope: ActivityScope }) {
             {events.length === 0 && (
               <TableRow>
                 <TableCell colSpan={5} className="text-center text-muted-foreground">
-                  No activity matches.
+                  No activity matches these filters
                 </TableCell>
               </TableRow>
             )}
@@ -187,7 +187,7 @@ export function ActivityFeed({ scope }: { scope: ActivityScope }) {
           disabled={activity.isFetchingNextPage}
           onClick={() => void activity.fetchNextPage()}
         >
-          {activity.isFetchingNextPage ? "Loading…" : "Load more"}
+          {activity.isFetchingNextPage ? "Loading activity..." : "Show more"}
         </Button>
       )}
     </div>

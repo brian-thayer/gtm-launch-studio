@@ -208,6 +208,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/branding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Branding
+         * @description Colours, gradient, font stacks and image URLs for the app's theme. Empty with no catalog loaded.
+         */
+        get: operations["branding_branding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/branding/icons/{slot}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Icon
+         * @description One UI pictogram, by the slot name ``visual.yaml`` maps it to.
+         */
+        get: operations["branding_icon"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/branding/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Logo
+         * @description The catalog's logo file.
+         */
+        get: operations["branding_logo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/catalog": {
         parameters: {
             query?: never;
@@ -816,6 +876,25 @@ export interface components {
             visual: components["schemas"]["Visual"];
             /** Voice Md */
             voice_md: string;
+        };
+        /** BrandingResponse */
+        BrandingResponse: {
+            /** Colors */
+            colors: {
+                [key: string]: string;
+            };
+            /** Fonts */
+            fonts: {
+                [key: string]: string;
+            };
+            /** Gradient */
+            gradient: string[];
+            /** Icons */
+            icons: {
+                [key: string]: string;
+            };
+            /** Logo Url */
+            logo_url: string | null;
         };
         /** CatalogResponse */
         CatalogResponse: {
@@ -1609,6 +1688,33 @@ export interface components {
             slide: {
                 [key: string]: unknown;
             };
+            /**
+             * @default {
+             *       "gradient": [],
+             *       "icons": {}
+             *     }
+             */
+            ui: components["schemas"]["VisualUi"];
+        };
+        /**
+         * VisualUi
+         * @description How the app's own screens wear the brand (ADR-0008). ``gradient`` names 2 or 3 ``colors`` keys for
+         *     the brand stripe; ``icons`` maps a UI slot (``documents``, ``empty``, ...) to a pictogram file path
+         *     relative to the catalog folder. Slots are UI vocabulary; the frontend falls back when one is absent.
+         */
+        VisualUi: {
+            /**
+             * Gradient
+             * @default []
+             */
+            gradient: string[];
+            /**
+             * Icons
+             * @default {}
+             */
+            icons: {
+                [key: string]: string;
+            };
         };
     };
     responses: never;
@@ -1940,6 +2046,93 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AuthOptions"];
                 };
+            };
+        };
+    };
+    branding_branding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandingResponse"];
+                };
+            };
+        };
+    };
+    branding_icon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slot: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                    "image/svg+xml": unknown;
+                };
+            };
+            /** @description No catalog is loaded, or it names no such file. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    branding_logo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                    "image/svg+xml": unknown;
+                };
+            };
+            /** @description No catalog is loaded, or it names no such file. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

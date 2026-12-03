@@ -13,7 +13,7 @@ import { useBrand } from "@/hooks/useCatalog";
 /** Voice, claims and legal guidance (Markdown), the terminology tables and the colour swatches. */
 export function BrandTab() {
   const brand = useBrand();
-  if (brand.isPending) return <p role="status">Loading brand…</p>;
+  if (brand.isPending) return <p role="status">Loading brand...</p>;
   if (brand.isError) {
     return (
       <p role="alert" className="text-destructive">

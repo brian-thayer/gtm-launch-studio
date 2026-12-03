@@ -29,9 +29,13 @@ GOOD_SECRET = "s" * 48
 
 # Open because they are how a session starts (or, for health and options, what a signed-out page needs).
 # The OIDC pair change nothing until the identity provider has vouched for someone (tests/api/test_oidc.py).
+# The branding routes are the login page's theme: read-only catalog colours and images (ADR-0008).
 OPEN_ROUTES = {
     "/api/health",
     "/api/auth/options",
+    "/api/branding",
+    "/api/branding/logo",
+    "/api/branding/icons/{slot}",
     "/api/auth/dev/login",
     "/api/auth/oidc/login",
     "/api/auth/oidc/callback",

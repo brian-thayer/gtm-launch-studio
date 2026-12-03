@@ -1,3 +1,5 @@
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -32,8 +34,17 @@ def test_every_route_is_under_the_api_prefix(api_routes: list[RouteInfo]) -> Non
 def test_every_api_route_declares_a_response_model_and_a_tag(api_routes: list[RouteInfo]) -> None:
     routes = [r.route for r in api_routes if r.route is not None]
     assert routes
-    # 204 and 302 have no body to describe (the OIDC login and callback redirect the browser).
-    assert [r.path for r in routes if r.response_model is None and r.status_code not in (204, 302)] == []
+
+    # 204 and 302 have no body to describe (the OIDC login and callback redirect the browser). A route that
+    # returns a file (the branding images, ADR-0008) declares its media types in `responses[200]` instead.
+    def describes_a_file(route: Any) -> bool:
+        return bool(route.responses.get(200, {}).get("content"))
+
+    assert [
+        r.path
+        for r in routes
+        if r.response_model is None and r.status_code not in (204, 302) and not describes_a_file(r)
+    ] == []
     assert [r.path for r in routes if not r.tags] == []
 
 

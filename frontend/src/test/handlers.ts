@@ -3,7 +3,7 @@
  * because the shared client's base URL differs between the app (relative) and the tests (`http://localhost`).
  */
 import { http, HttpResponse, type HttpHandler } from "msw";
-import type { ActivityEvent, AuthOptions, Me } from "@/api/types";
+import type { ActivityEvent, AuthOptions, Branding, Me } from "@/api/types";
 import {
   briefAssetType,
   catalogBrand,
@@ -11,10 +11,16 @@ import {
   catalogOverview,
   devOptions,
   devUsers,
+  emptyBranding,
   reloadOk,
 } from "./fixtures";
 
 const NOT_SIGNED_IN = { detail: "Not authenticated" };
+
+/** `GET /api/branding`. Every page asks for it, so `server.ts` installs the empty theme by default. */
+export function brandingHandler(branding: Branding = emptyBranding): HttpHandler {
+  return http.get("*/api/branding", () => HttpResponse.json(branding));
+}
 
 export const healthHandler = http.get("*/api/health", () =>
   HttpResponse.json({

@@ -616,6 +616,58 @@
         "title": "Brand",
         "type": "object"
       },
+      "BrandingResponse": {
+        "properties": {
+          "colors": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Colors",
+            "type": "object"
+          },
+          "fonts": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Fonts",
+            "type": "object"
+          },
+          "gradient": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Gradient",
+            "type": "array"
+          },
+          "icons": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Icons",
+            "type": "object"
+          },
+          "logo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo Url"
+          }
+        },
+        "required": [
+          "colors",
+          "gradient",
+          "fonts",
+          "logo_url",
+          "icons"
+        ],
+        "title": "BrandingResponse",
+        "type": "object"
+      },
       "CatalogResponse": {
         "properties": {
           "asset_types": {
@@ -2785,12 +2837,43 @@
             "default": {},
             "title": "Slide",
             "type": "object"
+          },
+          "ui": {
+            "$ref": "#/components/schemas/VisualUi",
+            "default": {
+              "gradient": [],
+              "icons": {}
+            }
           }
         },
         "required": [
           "colors"
         ],
         "title": "Visual",
+        "type": "object"
+      },
+      "VisualUi": {
+        "additionalProperties": false,
+        "description": "How the app's own screens wear the brand (ADR-0008). ``gradient`` names 2 or 3 ``colors`` keys for\nthe brand stripe; ``icons`` maps a UI slot (``documents``, ``empty``, ...) to a pictogram file path\nrelative to the catalog folder. Slots are UI vocabulary; the frontend falls back when one is absent.",
+        "properties": {
+          "gradient": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Gradient",
+            "type": "array"
+          },
+          "icons": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "title": "Icons",
+            "type": "object"
+          }
+        },
+        "title": "VisualUi",
         "type": "object"
       }
     }
@@ -3334,6 +3417,94 @@
         "summary": "Options",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/branding": {
+      "get": {
+        "description": "Colours, gradient, font stacks and image URLs for the app's theme. Empty with no catalog loaded.",
+        "operationId": "branding_branding",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandingResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Branding",
+        "tags": [
+          "branding"
+        ]
+      }
+    },
+    "/api/branding/icons/{slot}": {
+      "get": {
+        "description": "One UI pictogram, by the slot name ``visual.yaml`` maps it to.",
+        "operationId": "branding_icon",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slot",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9_]{1,40}$",
+              "title": "Slot",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {},
+              "image/svg+xml": {}
+            },
+            "description": "The image file."
+          },
+          "404": {
+            "description": "No catalog is loaded, or it names no such file."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Icon",
+        "tags": [
+          "branding"
+        ]
+      }
+    },
+    "/api/branding/logo": {
+      "get": {
+        "description": "The catalog's logo file.",
+        "operationId": "branding_logo",
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {},
+              "image/svg+xml": {}
+            },
+            "description": "The image file."
+          },
+          "404": {
+            "description": "No catalog is loaded, or it names no such file."
+          }
+        },
+        "summary": "Logo",
+        "tags": [
+          "branding"
         ]
       }
     },

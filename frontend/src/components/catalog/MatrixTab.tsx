@@ -22,7 +22,7 @@ export function MatrixTab({
   onOpenAsset: (key: string) => void;
 }) {
   const matrix = useCatalogMatrix();
-  if (matrix.isPending) return <p role="status">Loading matrix…</p>;
+  if (matrix.isPending) return <p role="status">Loading matrix...</p>;
   if (matrix.isError) {
     return (
       <p role="alert" className="text-destructive">

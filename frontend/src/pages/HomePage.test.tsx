@@ -1,62 +1,60 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { HomePage } from "./HomePage";
-
-const fetchMock = vi.hoisted(() => vi.fn<(request: Request) => Promise<Response>>());
-
-// Swap the shared client's network for a mock but keep the real client, middleware and types.
-vi.mock("@/api/client", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/api/client")>();
-  return {
-    ...actual,
-    api: actual.createApiClient({ baseUrl: "http://localhost", fetch: fetchMock }),
-  };
-});
-
-function renderHome() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <HomePage />
-    </QueryClientProvider>,
-  );
-}
+import { screen } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+import { describe, expect, it } from "vitest";
+import { adminMe, brandedTheme, viewerMe } from "@/test/fixtures";
+import { brandingHandler, sessionHandlers } from "@/test/handlers";
+import { renderApp } from "@/test/renderApp";
+import { server } from "@/test/server";
 
 describe("HomePage", () => {
-  beforeEach(() => {
-    fetchMock.mockReset();
-    fetchMock.mockResolvedValue(Response.json({ status: "ok", version: "0.1.0", env: "test" }));
-  });
-
-  it("renders the app title", () => {
-    renderHome();
+  it("welcomes the user by name", async () => {
+    server.use(...sessionHandlers({ me: adminMe }));
+    renderApp("/");
     expect(
-      screen.getByRole("heading", { level: 1, name: "GTM Launch Studio" }),
+      await screen.findByRole("heading", { level: 1, name: `Welcome, ${adminMe.display_name}` }),
     ).toBeInTheDocument();
   });
 
-  it("renders the placeholder card", () => {
-    renderHome();
-    expect(screen.getByText("Workspace")).toBeInTheDocument();
+  it("shows API: OK once the health check succeeds", async () => {
+    server.use(...sessionHandlers({ me: adminMe }));
+    renderApp("/");
+    expect(await screen.findByText("API: OK")).toBeInTheDocument();
   });
 
-  it("shows API: ok once the health check succeeds", async () => {
-    renderHome();
-    expect(screen.getByRole("status")).toHaveTextContent("API: checking");
-    expect(await screen.findByText("API: ok")).toBeInTheDocument();
-    expect(fetchMock.mock.calls[0]?.[0].url).toBe("http://localhost/api/health");
+  it.each([
+    ["the request fails", http.get("*/api/health", () => HttpResponse.error())],
+    [
+      "the API answers with an error",
+      http.get("*/api/health", () => HttpResponse.json({ detail: "down" }, { status: 503 })),
+    ],
+  ])("shows API: not available when %s", async (_, handler) => {
+    server.use(handler, ...sessionHandlers({ me: adminMe }));
+    renderApp("/");
+    expect(await screen.findByText("API: not available")).toBeInTheDocument();
   });
 
-  it("shows API: unreachable when the request fails", async () => {
-    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
-    renderHome();
-    expect(await screen.findByText("API: unreachable")).toBeInTheDocument();
+  it("links to the areas the user may open, and only those", async () => {
+    server.use(...sessionHandlers({ me: viewerMe }));
+    renderApp("/");
+    expect(await screen.findByRole("link", { name: "Open the catalog" })).toHaveAttribute(
+      "href",
+      "/catalog",
+    );
+    expect(screen.queryByRole("link", { name: "Open activity" })).not.toBeInTheDocument();
   });
 
-  it("shows API: unreachable when the API answers with an error", async () => {
-    fetchMock.mockResolvedValue(Response.json({ detail: "down" }, { status: 503 }));
-    renderHome();
-    expect(await screen.findByText("API: unreachable")).toBeInTheDocument();
+  it("shows the catalog's pictograms when it has them, and plain icons otherwise", async () => {
+    server.use(brandingHandler(brandedTheme), ...sessionHandlers({ me: adminMe }));
+    const { container } = renderApp("/");
+    await screen.findByRole("heading", { level: 1 });
+    // `welcome` and `catalog` are mapped; `activity` isn't, so it falls back. All are decorative.
+    await expect.poll(() => container.querySelector('img[data-slot="welcome"]')).not.toBeNull();
+    expect(container.querySelector('img[data-slot="catalog"]')).toHaveAttribute(
+      "src",
+      brandedTheme.icons.catalog,
+    );
+    expect(container.querySelector('img[data-slot="activity"]')).toBeNull();
+    expect(container.querySelector('span[data-slot="activity"]')).toHaveAttribute("aria-hidden");
+    for (const img of container.querySelectorAll("img")) expect(img).toHaveAttribute("alt", "");
   });
 });

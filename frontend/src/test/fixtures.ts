@@ -7,12 +7,34 @@ import type {
   AssetTypeResponse,
   AuthOptions,
   Brand,
+  Branding,
   CatalogResponse,
   MatrixResponse,
   Me,
   Permission,
   ReloadResponse,
 } from "@/api/types";
+
+/** `GET /api/branding` with no catalog theme: the default every test gets (`server.ts`). */
+export const emptyBranding: Branding = {
+  colors: {},
+  gradient: [],
+  fonts: {},
+  logo_url: null,
+  icons: {},
+};
+
+/** A themed catalog with invented colours (no real brand in code), a logo and two pictograms. */
+export const brandedTheme: Branding = {
+  colors: { primary: "#5A2D91", accent: "#C0397A", surface: "#F1EEF6", dark: "#1E1030" },
+  gradient: ["#5A2D91", "#F0A080"],
+  fonts: { heading: "Montserrat, sans-serif", body: "Roboto, sans-serif" },
+  logo_url: "/api/branding/logo?v=0123456789ab",
+  icons: {
+    welcome: "/api/branding/icons/welcome?v=0123456789ab",
+    catalog: "/api/branding/icons/catalog?v=0123456789ab",
+  },
+};
 
 const ALL_PERMISSIONS: Permission[] = [
   "solution:read",
@@ -241,7 +263,13 @@ export const catalogBrand: Brand = {
     preferred: [{ use: "customer", avoid: ["user"] }],
     banned_external: ["synergy"],
   },
-  visual: { colors: { primary: "#112233" }, fonts: {}, slide: {}, logo: null },
+  visual: {
+    colors: { primary: "#112233" },
+    fonts: {},
+    slide: {},
+    logo: null,
+    ui: { gradient: [], icons: {} },
+  },
 };
 
 export const reloadOk: ReloadResponse = {

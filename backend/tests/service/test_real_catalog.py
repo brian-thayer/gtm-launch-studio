@@ -83,3 +83,13 @@ def test_the_app_starts_on_the_real_catalog_and_serves_it(
     assert [gate["key"] for gate in body["gates"]] == [gate.key for gate in real.gates_in_order()]
     assert {role["key"] for role in body["roles"]} == {role.key for role in real.lifecycle.roles}
     assert [tier["key"] for tier in body["tiers"]] == [tier.key for tier in real.tiers_by_rank()]
+
+
+def test_the_real_catalog_themes_the_app(client: TestClient, real: Catalog) -> None:
+    """ADR-0008: the logo and every mapped pictogram are served, and the stripe has a gradient."""
+    body = client.get("/api/branding").json()
+    assert body["logo_url"] and len(body["gradient"]) >= 2
+    assert set(body["icons"]) == set(real.brand.visual.ui.icons)
+    for url in [body["logo_url"], *body["icons"].values()]:
+        response = client.get(url)
+        assert (response.status_code, response.headers["content-type"]) == (200, "image/svg+xml"), url

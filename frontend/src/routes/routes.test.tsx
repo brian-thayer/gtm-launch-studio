@@ -12,7 +12,7 @@ describe("protected routes", () => {
     const { router } = renderApp("/");
 
     expect(
-      await screen.findByRole("button", { name: "Sign in as Avery Admin" }),
+      await screen.findByRole("button", { name: "Log in as Avery Admin" }),
     ).toBeInTheDocument();
     expect(router.state.location.href).toBe("/login");
   });
@@ -21,7 +21,7 @@ describe("protected routes", () => {
     server.use(...sessionHandlers({ me: null }), ...activityHandlers({ all: [activityEvent(0)] }));
     const { router, user } = renderApp("/activity");
 
-    await user.click(await screen.findByRole("button", { name: "Sign in as Avery Admin" }));
+    await user.click(await screen.findByRole("button", { name: "Log in as Avery Admin" }));
 
     expect(await screen.findByRole("heading", { name: "Activity" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/activity");
@@ -31,7 +31,7 @@ describe("protected routes", () => {
     server.use(...sessionHandlers({ me: null }));
     const { router, user } = renderApp("/login?next=//evil.example");
 
-    await user.click(await screen.findByRole("button", { name: "Sign in as Avery Admin" }));
+    await user.click(await screen.findByRole("button", { name: "Log in as Avery Admin" }));
 
     expect(await screen.findByRole("button", { name: adminMe.display_name })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/");
@@ -42,7 +42,7 @@ describe("protected routes", () => {
     renderApp("/no/such/page");
 
     expect(
-      await screen.findByRole("button", { name: "Sign in as Avery Admin" }),
+      await screen.findByRole("button", { name: "Log in as Avery Admin" }),
     ).toBeInTheDocument();
   });
 
@@ -50,7 +50,9 @@ describe("protected routes", () => {
     server.use(...sessionHandlers({ me: adminMe }));
     renderApp("/no/such/page");
 
-    expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "We can't find this page" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
   });
 
@@ -93,7 +95,7 @@ describe("protected routes", () => {
       renderApp("/login");
 
       expect(
-        await screen.findByRole("button", { name: "Sign in as Avery Admin" }),
+        await screen.findByRole("button", { name: "Log in as Avery Admin" }),
       ).toBeInTheDocument();
     });
   });

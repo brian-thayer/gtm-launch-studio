@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { BookOpen, SearchX } from "lucide-react";
 import { isApiError } from "@/api/client";
 import type { CatalogResponse } from "@/api/types";
+import { BrandIcon, EmptyState, PageHeader } from "@/components/brand";
 import { AssetTypesTab } from "@/components/catalog/AssetTypesTab";
 import { AssetTypeSheet } from "@/components/catalog/AssetTypeSheet";
 import { BrandTab } from "@/components/catalog/BrandTab";
@@ -14,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCatalog, useReloadCatalog } from "@/hooks/useCatalog";
 import { can, useMe } from "@/hooks/useMe";
-import { relativeTime } from "@/lib/time";
+import { formatDateTime, relativeTime } from "@/lib/time";
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
@@ -28,11 +30,11 @@ function ReloadControl() {
   return (
     <div className="space-y-3">
       <Button variant="outline" disabled={reload.isPending} onClick={() => reload.mutate()}>
-        {reload.isPending ? "Reloading…" : "Reload"}
+        {reload.isPending ? "Reloading catalog..." : "Reload catalog"}
       </Button>
       {reload.isError && (
         <p role="alert" className="text-sm text-destructive">
-          Could not reload the catalog.
+          Could not reload the catalog. Try again.
         </p>
       )}
       {result?.ok && (
@@ -64,7 +66,7 @@ function CatalogHeader({ catalog }: { catalog: CatalogResponse }) {
         <span className="text-muted-foreground">
           Loaded{" "}
           <time dateTime={catalog.loaded_at} title={relativeTime(catalog.loaded_at)}>
-            {new Date(catalog.loaded_at).toLocaleString()}
+            {formatDateTime(catalog.loaded_at)}
           </time>
         </span>
         <Badge variant={errors > 0 ? "destructive" : "outline"}>{plural(errors, "error")}</Badge>
@@ -85,14 +87,17 @@ function CatalogHeader({ catalog }: { catalog: CatalogResponse }) {
 
 function NoCatalog() {
   return (
-    <div className="space-y-2 rounded-md border border-dashed p-6">
-      <h2 className="text-lg font-semibold">No catalog is loaded</h2>
-      <p className="text-sm text-muted-foreground">
-        Point <code className="font-mono">GTM_CATALOG_DIR</code> at a catalog folder and restart the
-        API. The demo catalog is at <code className="font-mono">fixtures/demo/catalog</code>. If you
-        have just added the files, an administrator can press Reload.
-      </p>
-    </div>
+    <EmptyState
+      icon={<BrandIcon slot="empty" fallback={SearchX} />}
+      title="No catalog is loaded"
+      description={
+        <>
+          Point <code className="font-mono">GTM_CATALOG_DIR</code> at a catalog folder and restart
+          the API. The demo catalog is at <code className="font-mono">fixtures/demo/catalog</code>.
+          If you have just added the files, an administrator can select Reload catalog.
+        </>
+      }
+    />
   );
 }
 
@@ -108,12 +113,16 @@ export function CatalogPage() {
 
   return (
     <section className="space-y-6">
-      <h1 className="text-3xl font-semibold tracking-tight">Catalog</h1>
+      <PageHeader
+        title="Catalog"
+        description="The GTM framework every plan and draft follows: tiers, gates, asset types and brand."
+        icon={<BrandIcon slot="catalog" fallback={BookOpen} />}
+      />
 
-      {catalog.isPending && <p role="status">Loading catalog…</p>}
+      {catalog.isPending && <p role="status">Loading catalog...</p>}
       {catalog.isError && !missing && (
         <p role="alert" className="text-destructive">
-          Could not load the catalog.
+          Could not load the catalog. Try again.
         </p>
       )}
       {catalog.data && <CatalogHeader catalog={catalog.data} />}

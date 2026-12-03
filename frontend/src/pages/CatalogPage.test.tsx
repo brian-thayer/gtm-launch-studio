@@ -79,13 +79,13 @@ describe("CatalogPage", () => {
     it("is hidden from a viewer", async () => {
       await openCatalog(viewerMe);
       await screen.findByRole("table");
-      expect(screen.queryByRole("button", { name: "Reload" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Reload catalog" })).not.toBeInTheDocument();
     });
 
     it("is shown to an admin", async () => {
       await openCatalog(adminMe);
       await screen.findByRole("table");
-      expect(screen.getByRole("button", { name: "Reload" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Reload catalog" })).toBeEnabled();
     });
 
     it("shows an admin the new version and fetches the catalog again", async () => {
@@ -98,7 +98,7 @@ describe("CatalogPage", () => {
         }),
       );
 
-      await user.click(await screen.findByRole("button", { name: "Reload" }));
+      await user.click(await screen.findByRole("button", { name: "Reload catalog" }));
 
       expect(await screen.findByText(/Catalog reloaded/)).toBeInTheDocument();
       expect(screen.getByText(reloadOk.new_hash!)).toBeInTheDocument();
@@ -111,7 +111,7 @@ describe("CatalogPage", () => {
         http.post("*/api/catalog/reload", () => HttpResponse.json(reloadRejected, { status: 409 })),
       );
 
-      await user.click(await screen.findByRole("button", { name: "Reload" }));
+      await user.click(await screen.findByRole("button", { name: "Reload catalog" }));
 
       const alert = await screen.findByRole("alert");
       expect(alert).toHaveTextContent("version already loaded stays");
@@ -129,7 +129,7 @@ describe("CatalogPage", () => {
         ),
       );
 
-      await user.click(await screen.findByRole("button", { name: "Reload" }));
+      await user.click(await screen.findByRole("button", { name: "Reload catalog" }));
 
       expect(await screen.findByRole("alert")).toHaveTextContent("Could not reload the catalog");
     });
@@ -145,7 +145,7 @@ describe("CatalogPage", () => {
       ).toBeInTheDocument();
       expect(screen.getByText("GTM_CATALOG_DIR")).toBeInTheDocument();
       expect(screen.getByText("fixtures/demo/catalog")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Reload" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Reload catalog" })).toBeInTheDocument();
       expect(screen.queryByRole("tab")).not.toBeInTheDocument();
     });
 
@@ -156,7 +156,7 @@ describe("CatalogPage", () => {
       expect(
         await screen.findByRole("heading", { name: "No catalog is loaded" }),
       ).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Reload" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Reload catalog" })).not.toBeInTheDocument();
     });
   });
 

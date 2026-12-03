@@ -1,9 +1,10 @@
 # Visual identity: colours, fonts and logo files for rendered HTML, PPTX and video.
 # source: sources/Vonage BrandGuides_2026.pdf (colour palette p.14-17, typography p.21-24, logo p.10-13).
 #
-# Icons are not part of the catalog. They stay in "gtm_catalog/sources/Vonage Icons/" (453 PNG and SVG files,
-# git-ignored) for S39 (renderer theming) to pick up. The guide's gradients, extrusions and pictograms (p.18-35)
-# are renderer work for S39 too.
+# The app's own screens also read this file (ADR-0008): `colors` roles, `fonts`, `logo` and the `ui` block below.
+# Only the 13 pictograms in `ui.icons` are part of the catalog. The other pictograms stay in
+# "gtm_catalog/sources/Vonage Icons/" (453 PNG and SVG files, git-ignored) for S39 (renderer theming) to pick up.
+# The guide's gradients, extrusions and pictograms (p.18-35) are renderer work for S39 too.
 
 colors:
   # Semantic roles. The guide names its colours but defines no roles, so this mapping is inferred.
@@ -48,6 +49,28 @@ fonts:
 # TODO(confirm): only the black files were supplied. The guide allows a white logo for dark backgrounds, and the
 #   supplied SVG's fill is #231F20 rather than #000000. Is there a white version, and is that fill acceptable?
 logo: brand/assets/Vonage_Logo_Primary_Black.svg
+
+ui:
+  # The app's theme (ADR-0008). `gradient` is the thin brand stripe: the guide's 2-tone purple-peach gradient,
+  # which it allows for limited areas (p.20). Peach is used only in gradients, never as a solid fill (p.17).
+  gradient: [primary, peach]
+  # Pictograms for page headers, empty states and home cards, shown at 32 px or larger and always decorative.
+  # The guide allows one pictogram style per asset (p.29): all 13 are the purple-to-peach gradient style.
+  # Slots are UI vocabulary; a slot that isn't listed falls back to a plain icon. Chosen 2026-12-03 (S27a).
+  icons:
+    welcome: brand/assets/icons/Launch.svg
+    solutions: brand/assets/icons/Target.svg
+    catalog: brand/assets/icons/Guide.svg
+    activity: brand/assets/icons/Analytics_Report.svg
+    notes: brand/assets/icons/Notes.svg
+    documents: brand/assets/icons/Document.svg
+    import: brand/assets/icons/Integration.svg
+    generate: brand/assets/icons/Ai.svg
+    drafts: brand/assets/icons/Blog.svg
+    empty: brand/assets/icons/Search.svg
+    error: brand/assets/icons/Caution_Alert.svg
+    forbidden: brand/assets/icons/Lock.svg
+    success: brand/assets/icons/Verified.svg
 
 slide:
   # The "V" symbol alone: use sparingly, only beside clear Vonage attribution, and with approval from the Brand,

@@ -138,7 +138,7 @@ export function AssetTypeSheet({
           </SheetDescription>
         </SheetHeader>
         <div className="px-4 pb-6">
-          {asset.isPending && <p role="status">Loading…</p>}
+          {asset.isPending && <p role="status">Loading asset type...</p>}
           {asset.isError && (
             <p role="alert" className="text-destructive">
               Could not load this asset type.

@@ -12,6 +12,7 @@ export type AssetRef = Schemas["AssetRefOut"];
 export type AssetTypeResponse = Schemas["AssetTypeResponse"];
 export type AuthOptions = Schemas["AuthOptions"];
 export type Brand = Schemas["Brand"];
+export type Branding = Schemas["BrandingResponse"];
 export type CatalogResponse = Schemas["CatalogResponse"];
 export type DevUserOption = Schemas["DevUserOption"];
 export type Issue = Schemas["Issue"];

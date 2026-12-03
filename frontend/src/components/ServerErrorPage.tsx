@@ -1,5 +1,7 @@
 import { useRouter, type ErrorComponentProps } from "@tanstack/react-router";
+import { TriangleAlert } from "lucide-react";
 import { isApiError } from "@/api/client";
+import { BrandIcon } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -13,13 +15,14 @@ export function ServerErrorPage({ error, reset }: ErrorComponentProps) {
 
   return (
     <main className="mx-auto max-w-xl space-y-4 px-6 py-24">
-      <h1 className="text-2xl font-semibold tracking-tight">
+      <BrandIcon slot="error" fallback={TriangleAlert} className="size-16" />
+      <h1 className="text-2xl">
         {unreachable ? "Can't reach the server" : "Something went wrong"}
       </h1>
       <p className="text-muted-foreground">
         {unreachable
-          ? "The server didn't answer. Check that the API is running, then try again."
-          : "This page failed to load. Try again."}
+          ? "The server didn't respond. Check that the API is running and try again."
+          : "Could not load this page. Try again."}
       </p>
       <Button
         onClick={() => {

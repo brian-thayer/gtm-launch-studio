@@ -22,7 +22,16 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from gtm_studio import __version__
 from gtm_studio.api.errors import register_exception_handlers
-from gtm_studio.api.routes import activity, aha, auth, catalog, generation, health, solutions
+from gtm_studio.api.routes import (
+    activity,
+    aha,
+    auth,
+    branding,
+    catalog,
+    generation,
+    health,
+    solutions,
+)
 from gtm_studio.audit.logging import configure_logging
 from gtm_studio.audit.middleware import REQUEST_ID_HEADER, RequestContextMiddleware
 from gtm_studio.auth.csrf import CsrfHeaderMiddleware
@@ -125,6 +134,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth.router, prefix=API_PREFIX)
     app.include_router(activity.router, prefix=API_PREFIX)
     app.include_router(catalog.router, prefix=API_PREFIX)
+    app.include_router(branding.router, prefix=API_PREFIX)
     app.include_router(solutions.router, prefix=API_PREFIX)
     app.include_router(aha.router, prefix=API_PREFIX)
     app.include_router(generation.router, prefix=API_PREFIX)

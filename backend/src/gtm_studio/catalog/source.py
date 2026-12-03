@@ -8,7 +8,7 @@ from gtm_studio.catalog.families import KNOWN_FAMILIES
 from gtm_studio.catalog.loader import CatalogLoadError, catalog_present, load_catalog
 from gtm_studio.catalog.todos import MARKER, count_todos
 from gtm_studio.domain.catalog import Catalog, Issue
-from gtm_studio.domain.catalog_rules import validate
+from gtm_studio.domain.catalog_rules import served_path_problem, validate
 
 
 def _relative(root: Path, path: Path) -> str:
@@ -33,6 +33,7 @@ def check_catalog(
         return None, [Issue(level="error", where=_relative(root, exc.path), message=exc.message)]
     counts = count_todos(root) if todos is None else todos
     issues = validate(catalog, families=KNOWN_FAMILIES, strict=strict)
+    issues += _missing_files(root, catalog)
     issues += [
         Issue(level="warning", where=where, message=f"{count} {MARKER} marker(s) to resolve")
         for where, count in sorted(counts.items())
@@ -40,11 +41,38 @@ def check_catalog(
     return catalog, issues
 
 
+def resolve_asset(root: Path, relative: str) -> Path | None:
+    """The file ``relative`` names under ``root``, or None when the path is unsafe (see
+    ``served_path_problem``), leaves the folder once resolved (a symlink), or is not a file."""
+    if served_path_problem(relative):
+        return None
+    base = root.resolve()
+    path = (base / relative).resolve()
+    if not path.is_relative_to(base) or not path.is_file():
+        return None
+    return path
+
+
+def _missing_files(root: Path, catalog: Catalog) -> list[Issue]:
+    """One error per logo or icon file that ``visual.yaml`` names and the folder lacks. A path the
+    validator already refused is left to its error."""
+    return [
+        Issue(level="error", where=f"brand/visual.yaml: {where}", message=f"file not found: {path}")
+        for where, path in catalog.brand.visual.files()
+        if not served_path_problem(path) and resolve_asset(root, path) is None
+    ]
+
+
 class FileCatalogSource:
     """The ``CatalogSource`` port over a ``gtm_catalog/``-shaped folder."""
 
     def __init__(self, root: Path) -> None:
         self._root = root
+
+    def read_asset(self, relative: str) -> bytes | None:
+        """The bytes of a logo or icon file the catalog names, or None when it is gone or unsafe."""
+        path = resolve_asset(self._root, relative)
+        return path.read_bytes() if path is not None else None
 
     def present(self) -> bool:
         return catalog_present(self._root)

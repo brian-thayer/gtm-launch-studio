@@ -113,6 +113,28 @@ class AssetTypeView:
     approver_roles: list[str]  # its own override, else its gate's
 
 
+@dataclass(frozen=True)
+class BrandingView:
+    """What the app's theme needs from ``brand/visual.yaml`` (ADR-0008). Empty when no catalog is loaded,
+    so the UI keeps its neutral theme. The validator has already checked every value."""
+
+    colors: dict[str, str]
+    gradient: list[str]  # hex values, in order
+    fonts: dict[str, str]
+    has_logo: bool
+    icon_slots: list[str]
+    version: str | None  # the catalog's version_hash, for cache-busting URLs
+
+
+@dataclass(frozen=True)
+class BrandingFile:
+    content: bytes
+    media_type: str
+
+
+_MEDIA_TYPES = {".svg": "image/svg+xml", ".png": "image/png"}
+
+
 def _summary(issues: list[Issue], todo_count: int) -> IssueSummary:
     return IssueSummary(
         errors=sum(issue.level == "error" for issue in issues),
@@ -325,3 +347,35 @@ class CatalogService:
 
     def brand_view(self) -> Brand:
         return self.current.brand
+
+    # ---- the app's own theme (open routes: no catalog is an empty theme, not a 404)
+    def branding_view(self) -> BrandingView:
+        loaded = self._loaded
+        if loaded is None:
+            return BrandingView({}, [], {}, False, [], None)
+        visual = loaded.catalog.brand.visual
+        return BrandingView(
+            colors=dict(visual.colors),
+            gradient=[visual.colors[name] for name in visual.ui.gradient],
+            fonts=dict(visual.fonts),
+            has_logo=bool(visual.logo),  # `logo: ""` is no logo, as in `Visual.files()`
+            icon_slots=sorted(visual.ui.icons),
+            version=loaded.catalog.version_hash,
+        )
+
+    def logo_file(self) -> BrandingFile:
+        """The logo's bytes. ``NotFoundError`` when there is no catalog, no logo, or the file is gone."""
+        loaded = self._loaded
+        return self._branding_file(loaded.catalog.brand.visual.logo if loaded else None)
+
+    def icon_file(self, slot: str) -> BrandingFile:
+        """A UI pictogram by slot, never by path. ``NotFoundError`` for an unknown slot."""
+        loaded = self._loaded
+        return self._branding_file(loaded.catalog.brand.visual.ui.icons.get(slot) if loaded else None)
+
+    def _branding_file(self, relative: str | None) -> BrandingFile:
+        media_type = _MEDIA_TYPES.get(relative[relative.rfind(".") :].lower()) if relative else None
+        content = self._source.read_asset(relative) if relative and media_type else None
+        if content is None or media_type is None:
+            raise NotFoundError("no such file")
+        return BrandingFile(content, media_type)

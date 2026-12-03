@@ -93,6 +93,11 @@ class CatalogSource(Protocol):
         """How many ``TODO(confirm)`` markers the loaded files hold: questions for a person, never errors."""
         ...
 
+    def read_asset(self, relative: str) -> bytes | None:
+        """The bytes of a logo or icon file named in ``brand/visual.yaml`` (a path relative to the catalog
+        folder), or None when it is missing or the path would leave the folder (ADR-0008)."""
+        ...
+
 
 class AuditLog(Protocol):
     """The append-only trail of who did what (invariant 3)."""

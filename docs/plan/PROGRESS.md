@@ -600,3 +600,30 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - `uv run gtm openapi | diff - ../frontend/openapi.json` in sync; frontend `npm run typecheck`, `npm run format:check` clean and `npm run test` 95 passed;
   - manual: a real `uvicorn` and a real `gtm worker` on a temp database with `MockLLM` (demo catalog, `tier_3`): 409 with no tier, 202 with 7 queued jobs, all `succeeded`, same request returned the same jobs;
   - no Bedrock call: every test and the manual run used `MockLLM`.
+
+## S27a Brand theme from the catalog, app shell and UX copy (2026-12-03)
+- Re-plan first: the user added the company's brand palette, its UX content style guide, logos and pictograms to S27. The S27 card was already at its size budget, so ADR-0008 splits it into S27a (theme, shell, copy), S27 (workspace), S27c (Aha! import preview) and S38 (draft viewer, end-to-end spec, checkpoint 3). All four cards are written and the roadmap is updated. `docs/ux-content-rules.md` condenses the UX guide, which is git-ignored, for every later UI step.
+- Built:
+  - Catalog: `Visual.ui` (`gradient`, `icons`) and `_check_visual`, which checks hex colours, font stacks without CSS syntax, gradient names, slot keys, and relative `.svg`/`.png` paths. `check_catalog` reports missing files. In the real catalog, `visual.yaml` gains a `ui` block and 13 curated pictograms are committed under `brand/assets/icons/`, with the user's agreement.
+  - Backend: the `CatalogSource.read_asset` port (confined to the folder) and `CatalogService.branding_view`, `logo_file` and `icon_file`. Three open, read-only routes, `GET /api/branding`, `/logo` and `/icons/{slot}`. Files are served by slot only, with `nosniff`, a sandboxing CSP and a `?v=<hash>` cache buster. OpenAPI and `schema.d.ts` regenerated.
+  - Frontend theme: `src/theme/branding.ts` maps palette roles to the CSS tokens, with light-theme contrast guards and black or white text on fills, and `ThemeSync` runs in the root route. Fonts are self-hosted with `@fontsource` (Montserrat, Roboto, Roboto Mono). `index.css` gains success, warning and brand tokens, the heading and eyebrow styles, and `.brand-stripe`.
+  - Components: `components/brand.tsx` (`BrandLogo`, `BrandIcon` with a lucide fallback, `PageHeader`, `EmptyState`). The shell is a sidebar with the logo, the product name, nav icons and the user menu.
+  - Copy: the login, home, catalog, activity, not-found, forbidden and server-error pages now follow the copy rules ("Log in", "Could not ... Try again.", `formatDateTime` "12 Feb 2026, 14:30", "Show more", "Reload catalog").
+- Deviations:
+  - Body text is Roboto Regular, not the guide's Light, for readability.
+  - The test server's defaults are now the empty theme and a healthy `/api/health`, because `renderApp` prepending health hid failing handlers.
+  - `HomePage.test` moved to MSW.
+  - `signInAs` and `signOut` in `e2e/helpers.ts` became `logInAs` and `logOut`.
+  - The card's `catalog validate --strict` check was changed to non-strict: strict already fails on existing warnings.
+- Review: `code-reviewer` PASS WITH NITS, nothing blocking. Fixed: `logo: ""` counts as no logo; the backend fixture now uses an invented colour; a test covers the `onError` fallback; the test setup resets the theme after each test; the `h1` rule in `frontend/CLAUDE.md` is clarified. Left as follow-ups: a symlink-escape test for `resolve_asset`, and `ForbiddenPage`'s `h1` inside a page's tab.
+- Follow-ups:
+  - backend `detail` strings shown to users should follow the copy rules;
+  - the `relativeTime` tooltips should read "5m ago";
+  - swapping the `welcome` pictogram is a one-line catalog change if the user prefers another;
+  - existing `npm audit` advisories;
+  - the catalog matrix scrolls sideways at 1440 px;
+  - no white logo, so there is no dark shell and no favicon yet (needs brand-team approval).
+- Verification:
+  - backend: `uv run pytest` 1251 passed, 1 deselected (1215 before). `ruff check` is clean, `pyright` has 0 errors, `lint-imports` keeps 5 contracts. `gtm catalog validate` gives 0 errors on the real catalog (43 warnings, 28 TODOs; `visual.yaml` has only its TODO markers) and 0 errors on the demo catalog.
+  - frontend: `npm run lint`, `typecheck` and `format:check` are clean. `npm run test` 115 passed (95 before). `npm run e2e` 11 passed on Edge (demo catalog, neutral theme, no broken images).
+  - manual: Playwright screenshots against the API on the real catalog (login, home, catalog, 404) show the logo, palette, fonts, stripe and pictograms, with no broken image and no request leaving the machine. No Bedrock call was made.

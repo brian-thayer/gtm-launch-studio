@@ -46,13 +46,13 @@ describe("ActivityPage", () => {
     await screen.findByText("asset.step0");
     expect(actionsShown()).toEqual(["asset.step0", "asset.step1"]);
 
-    await user.click(screen.getByRole("button", { name: "Load more" }));
+    await user.click(screen.getByRole("button", { name: "Show more" }));
     await waitFor(() => expect(actionsShown()).toHaveLength(4));
     expect(actionsShown()).toEqual(["asset.step0", "asset.step1", "asset.step2", "asset.step3"]);
 
-    await user.click(screen.getByRole("button", { name: "Load more" }));
+    await user.click(screen.getByRole("button", { name: "Show more" }));
     await waitFor(() => expect(actionsShown()).toHaveLength(5));
-    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
   });
 
   it("sends the filters it was given", async () => {

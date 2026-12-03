@@ -128,11 +128,26 @@ class Terminology(_Model):
     banned_external: list[str] = []
 
 
+class VisualUi(_Model):
+    """How the app's own screens wear the brand (ADR-0008). ``gradient`` names 2 or 3 ``colors`` keys for
+    the brand stripe; ``icons`` maps a UI slot (``documents``, ``empty``, ...) to a pictogram file path
+    relative to the catalog folder. Slots are UI vocabulary; the frontend falls back when one is absent."""
+
+    gradient: list[str] = []
+    icons: dict[str, str] = {}
+
+
 class Visual(_Model):
     colors: dict[str, str]
     fonts: dict[str, str] = {}
     logo: str | None = None
     slide: dict[str, Any] = {}
+    ui: VisualUi = VisualUi()
+
+    def files(self) -> list[tuple[str, str]]:
+        """``(where, path)`` for every file this block names that the app serves: the logo and the icons."""
+        found = [("logo", self.logo)] if self.logo else []
+        return found + [(f"ui.icons.{slot}", path) for slot, path in sorted(self.ui.icons.items())]
 
 
 class Brand(_Model):

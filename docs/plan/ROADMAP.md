@@ -56,7 +56,10 @@ Order: run the code steps first (S10a → S10 → S10b → S15 → S15b), becaus
 | S31 | Layered, cache-stable prompt assembly (brand layer, untrusted-data fence, tier depth) | done | S16, S17, S21 | |
 | S34 | Writer, `generic_doc` and `classification` schemas, grounding and brand checks, stored drafts, `gtm solution generate` (**checkpoint 2**) | done | S28, S29, S30, S31 | **the user approves a real run and judges the drafts** |
 | S32 | Planner, job queue, worker and the generation API (S32 + S33, polling) | done | S34 | |
-| S27 | Solution workspace UI: context in, import preview, tier, plan, generate, draft viewer (S27 + S38, **checkpoint 3**) | todo | S32, S17, S21 | **the user approves a real run and judges the T3, T2 and T1 sets** |
+| S27a | Brand theme from the catalog (palette, fonts, logo, pictograms), app shell, UX copy pass (ADR-0008) | done | S15b | approve `npm install @fontsource/*` and committing 13 pictograms (agreed 2026-12-03) |
+| S27 | Solution workspace UI: solutions list, context, tier, plan, Generate with progress | todo | S27a, S32, S16, S21 | |
+| S27c | Aha! import preview dialog | todo | S27, S17 | |
+| S38 | Draft viewer (citations, checks, regenerate, copy, download), end-to-end spec (**checkpoint 3**) | todo | S27, S27c | **the user approves a real run and judges the T3, T2 and T1 sets** |
 
 **After MV (the original steps resume, in this order):** S14 gold examples (into the empty slot S31 leaves) and `/review-milestone M2` → opt-in triggers and optional assets (unlocks `onboarding_guide`) → S35 judges → S22 extraction with S24 gaps and S23 corrections (and an optional LLM column-meaning pass for the Aha! importer) → S36 approvals, RBAC and the co-approver decision (then tier-setting moves to the tier decider's approver roles) → S37 freshness → S17b and S19 (several rows into one solution, saved mapping profiles, stage and gate questions), S18, S20 → M6 rendering and video → M7. Catalog work (`/add-asset-type` for the 17 undefined types) can run in parallel at any time; the planner lists an undefined type as "not defined yet".
 
@@ -76,7 +79,7 @@ Status of each step: **MV** = built in the generate-first slice, trimmed (see it
 | S24 | Deferred. Context gaps (`required_context` × tier × gate, plus each trigger's boolean fact) and follow-up questions. MV's "missing inputs" list in each draft stands in | — |
 | S25 | Deferred. Aha! API port + local mock API + webhook stub | `ingest/aha_api.py` (design notes) |
 | S26 | Deferred. Knowledge base (FTS5) behind `KnowledgeSource` | `context/local_kb.py`, `knowledge/` |
-| S27 | **MV (trimmed, with S38).** Solution workspace UI. Portfolio view, trigger switches and optional-asset opt-ins (audited user actions, ADR-0005) deferred to S27b | `app/Home.py`, `app/pages/3_Asset_Matrix.py` (ideas only) |
+| S27 | **MV (trimmed; split by ADR-0008 into S27a theme, S27 workspace, S27c import preview and S38 viewer).** Solution workspace UI. Portfolio view, trigger switches and optional-asset opt-ins (audited user actions, ADR-0005) deferred to S27b | `app/Home.py`, `app/pages/3_Asset_Matrix.py` (ideas only) |
 
 ## M4: LLM layer on Bedrock (outline; S28 to S31 were pulled into MV and carded on 2026-11-30)
 | Step | Title | Ports |
@@ -95,7 +98,7 @@ Status of each step: **MV** = built in the generate-first slice, trimmed (see it
 | S35 | Deferred. Judges: deterministic + rubric LLM panel + auto-revision | `agents/judges.py`, `config/prompts/judge.md.j2` |
 | S36 | Deferred. Review state machine, RBAC approvals, edit capture | `workflow/gates.py` |
 | S37 | Deferred. Freshness: snapshot diff → stale → regenerate-with-diff (MV shows only a non-triggering "context changed" hint) | `workflow/gates.py` (stale), `orchestrator.refresh_stale` |
-| S38 | **MV (trimmed, folded into S27's card).** Draft viewer with citations and checks. Judge flags, redline and approve deferred to S38b | `app/pages/4_Review_Queue.py` (ideas only) |
+| S38 | **MV (trimmed, own card again since ADR-0008).** Draft viewer with citations and checks, plus the slice's e2e spec and checkpoint 3. Judge flags, redline and approve deferred to S38b | `app/pages/4_Review_Queue.py` (ideas only) |
 
 ## M6: Rendering, launch, video (outline)
 | Step | Title | Ports |

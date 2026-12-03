@@ -8,8 +8,10 @@ Errors stop the app from using the catalog. Warnings are things worth a look; wi
 errors. (``TODO(confirm)`` markers are warnings that ``catalog/source.py`` adds, and they stay warnings.)
 """
 
+import re
 from collections import Counter
 from collections.abc import Collection, Iterable, Mapping
+from pathlib import PurePosixPath
 
 from gtm_studio.domain.catalog import Catalog, Issue
 from gtm_studio.domain.identity import SYSTEM_ROLES, check_role_key
@@ -262,3 +264,47 @@ def _check_brand(catalog: Catalog, out: _Issues) -> None:
     ):
         if not text.strip():
             out.error(f"brand/{name}", "the file is empty")
+    _check_visual(catalog, out)
+
+
+_VISUAL = "brand/visual.yaml"
+HEX_COLOR = re.compile(r"#[0-9A-Fa-f]{6}")
+FONT_STACK = re.compile(r"[A-Za-z0-9 ,'\"-]+")
+UI_SLOT = re.compile(r"[a-z0-9_]{1,40}")
+SERVED_SUFFIXES = (".svg", ".png")
+
+
+def _check_visual(catalog: Catalog, out: _Issues) -> None:
+    """The app's theme reads these values into CSS and serves these files (ADR-0008), so each must be a
+    plain hex colour, a font stack with no CSS syntax in it, and a relative image path inside the folder."""
+    visual = catalog.brand.visual
+    for name, value in sorted(visual.colors.items()):
+        if not HEX_COLOR.fullmatch(value):
+            out.error(f"{_VISUAL}: colors.{name}", f"{value!r} is not a #RRGGBB colour")
+    for name, value in sorted(visual.fonts.items()):
+        if not FONT_STACK.fullmatch(value):
+            out.error(f"{_VISUAL}: fonts.{name}", "use only letters, digits, spaces, commas, quotes and -")
+    gradient = visual.ui.gradient
+    if gradient and not 2 <= len(gradient) <= 3:
+        out.error(f"{_VISUAL}: ui.gradient", f"has {len(gradient)} colours: use 2 or 3")
+    for name in gradient:
+        if name not in visual.colors:
+            out.error(f"{_VISUAL}: ui.gradient", f"{name!r} is not a key of colors")
+    for slot in sorted(visual.ui.icons):
+        if not UI_SLOT.fullmatch(slot):
+            out.error(f"{_VISUAL}: ui.icons", f"slot {slot!r} must match [a-z0-9_]{{1,40}}")
+    for where, path in visual.files():
+        problem = served_path_problem(path)
+        if problem:
+            out.error(f"{_VISUAL}: {where}", problem)
+
+
+def served_path_problem(path: str) -> str | None:
+    """Why a file path from ``visual.yaml`` can't be served, or None. Pure: whether it exists is checked by
+    ``catalog/source.py``."""
+    parts = PurePosixPath(path.replace("\\", "/")).parts
+    if not parts or path.startswith(("/", "\\")) or ":" in path or ".." in parts:
+        return f"{path!r} must be a relative path inside the catalog folder"
+    if not path.lower().endswith(SERVED_SUFFIXES):
+        return f"{path!r} must be an .svg or .png file"
+    return None

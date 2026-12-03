@@ -16,6 +16,7 @@ import { CatalogPage } from "@/pages/CatalogPage";
 import { HomePage } from "@/pages/HomePage";
 import { LoginPage } from "@/pages/LoginPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
+import { ThemeSync } from "@/theme/branding";
 
 export interface RouterContext {
   queryClient: QueryClient;
@@ -23,7 +24,15 @@ export interface RouterContext {
 
 // Code-based route tree. Everything except /login hangs under `authenticatedRoute`, so a new page is
 // protected by adding it there. Attach new routes with `addChildren`.
-const rootRoute = createRootRouteWithContext<RouterContext>()({ component: Outlet });
+// The root applies the catalog's theme (ADR-0008), so the login page wears it too.
+const rootRoute = createRootRouteWithContext<RouterContext>()({
+  component: () => (
+    <>
+      <ThemeSync />
+      <Outlet />
+    </>
+  ),
+});
 
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,

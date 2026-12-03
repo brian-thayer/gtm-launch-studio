@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { signInAs } from "./helpers";
+import { logInAs } from "./helpers";
 
 // The e2e API serves the synthetic demo catalog (fixtures/demo/catalog): three tiers, eight gates.
 const HASH = /^[0-9a-f]{12}$/;
 
 async function openCatalog(page: import("@playwright/test").Page, displayName: string) {
-  await signInAs(page, displayName);
+  await logInAs(page, displayName);
   await page
     .getByRole("navigation", { name: "Main" })
     .getByRole("link", { name: "Catalog" })
@@ -22,7 +22,7 @@ test("the admin sees the version hash and the demo matrix, then reloads it", asy
   const matrix = page.getByRole("table", { name: "Assets by tier and gate" });
   await expect(matrix.getByRole("rowheader")).toHaveText(["Tier 1", "Tier 2", "Tier 3"]);
 
-  await page.getByRole("button", { name: "Reload" }).click();
+  await page.getByRole("button", { name: "Reload catalog" }).click();
   // The files didn't change, so the version is the same: the reload only reports it.
   const result = page.getByRole("status").filter({ hasText: "Catalog reloaded" });
   // A reload reads and validates every catalog file, and took about 4 s with three workers sharing the API.
@@ -42,11 +42,11 @@ test("the admin sees the version hash and the demo matrix, then reloads it", asy
   ).toBeVisible();
 });
 
-test("a viewer sees the catalog but has no Reload button", async ({ page }) => {
+test("a viewer sees the catalog but has no Reload catalog button", async ({ page }) => {
   await openCatalog(page, "Val Viewer");
 
   await expect(page.getByRole("table", { name: "Assets by tier and gate" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Reload" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Reload catalog" })).toHaveCount(0);
 });
 
 test("tabs and the asset type sheet work from the keyboard", async ({ page }) => {

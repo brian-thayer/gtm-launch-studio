@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { History } from "lucide-react";
 import { ActivityFeed } from "@/components/ActivityFeed";
+import { BrandIcon, PageHeader } from "@/components/brand";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ActivityScope } from "@/hooks/useActivity";
 import { can, useMe } from "@/hooks/useMe";
@@ -17,7 +19,11 @@ export function ActivityPage() {
 
   return (
     <section className="space-y-6">
-      <h1 className="text-3xl font-semibold tracking-tight">Activity</h1>
+      <PageHeader
+        title="Activity"
+        description="Who changed what, and when. Every change in the app is recorded here."
+        icon={<BrandIcon slot="activity" fallback={History} />}
+      />
       <Tabs value={activeTab} onValueChange={(value) => setTab(value as ActivityScope)}>
         <TabsList>
           {canReadAll && <TabsTrigger value="all">All activity</TabsTrigger>}
