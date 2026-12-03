@@ -34,6 +34,39 @@ class NewAssetVersion:
 
 
 @dataclass(frozen=True)
+class ChecksSummary:
+    """The counts a list shows from a version's stored ``checks`` (the viewer reads the full JSON)."""
+
+    grounding_ok: bool
+    unknown_ids: int
+    uncited_claims: int
+    brand_hard: int
+    brand_soft: int
+    tier_ok: bool | None  # only a tier recommendation has a tier check
+
+
+def summarize_checks(checks: dict[str, Any]) -> ChecksSummary:
+    """Every S34 draft has a grounding and a brand check. A version stored without one is read as not
+    grounded (nothing proved it), so a list never fails on it."""
+    grounding: dict[str, Any] = checks.get("grounding") or {}
+    brand: dict[str, Any] = checks.get("brand") or {}
+    tier: dict[str, Any] | None = checks.get("tier")
+    return ChecksSummary(
+        grounding_ok=bool(grounding.get("ok", False)),
+        unknown_ids=_count(grounding, "unknown_ids"),
+        uncited_claims=_count(grounding, "uncited_claims"),
+        brand_hard=_count(brand, "hard"),
+        brand_soft=_count(brand, "soft"),
+        tier_ok=None if tier is None else bool(tier.get("ok", False)),
+    )
+
+
+def _count(section: dict[str, Any], key: str) -> int:
+    items: list[Any] = section.get(key) or []
+    return len(items)
+
+
+@dataclass(frozen=True)
 class AssetVersionView:
     id: str
     asset_id: str

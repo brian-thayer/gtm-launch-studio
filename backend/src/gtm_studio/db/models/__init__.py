@@ -7,6 +7,7 @@ from gtm_studio.db.models.app_meta import AppMeta
 from gtm_studio.db.models.asset import Asset, AssetVersion
 from gtm_studio.db.models.audit import AuditEvent
 from gtm_studio.db.models.identity import Role, User, UserRole
+from gtm_studio.db.models.job import Job
 from gtm_studio.db.models.llm import LlmCall
 from gtm_studio.db.models.solution import (
     ContextSnapshot,
@@ -27,6 +28,7 @@ __all__ = [
     "ContextSource",
     "Fact",
     "FactVersion",
+    "Job",
     "LlmCall",
     "Role",
     "SnapshotFact",

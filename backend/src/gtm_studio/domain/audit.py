@@ -64,6 +64,12 @@ class AuditAction(StrEnum):
     # The writer stored a new draft version (entity "solution"). details: asset and version IDs, the version
     # number, snapshot, llm call, token counts and check counts. Never the draft's text.
     ASSET_DRAFT_GENERATED = "asset.draft_generated"
+    # A person asked for drafts (entity "solution"), the explicit action that starts generation (invariant 2).
+    # `job.enqueued` is one event per new job (details: job_id, asset_key, snapshot, catalog hash, tier);
+    # `generation.requested` is one event per request that queued anything (details: job_ids, asset_keys,
+    # hashes, counts). IDs, keys, hashes and counts only. Asking again for work already queued writes neither.
+    JOB_ENQUEUED = "job.enqueued"
+    GENERATION_REQUESTED = "generation.requested"
 
 
 def canonical_hash(obj: Any) -> str:

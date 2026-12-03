@@ -9,6 +9,7 @@ from gtm_studio.audit.sql_audit_log import SqlAuditLog
 from gtm_studio.db.repositories.aha import SqlAhaUploadRepository
 from gtm_studio.db.repositories.asset import SqlAssetRepository
 from gtm_studio.db.repositories.identity import SqlIdentityRepository
+from gtm_studio.db.repositories.job import SqlJobRepository
 from gtm_studio.db.repositories.llm import SqlLlmCallRepository
 from gtm_studio.db.repositories.solution import SqlContextRepository, SqlSolutionRepository
 
@@ -20,9 +21,9 @@ class SqlUnitOfWork:
     ...     uow.session.add(...)
 
     Repositories and the audit log are built over ``session`` and exposed as properties (``identity``,
-    ``audit``, ``llm_calls``, ``solutions``, ``context``, ``aha_uploads``, ``assets``), so an audit event
-    commits or rolls back with the change it records. Not reusable while entered, and not thread-safe: make
-    one per use case through a ``UnitOfWorkFactory``.
+    ``audit``, ``llm_calls``, ``solutions``, ``context``, ``aha_uploads``, ``assets``, ``jobs``), so an
+    audit event commits or rolls back with the change it records. Not reusable while entered, and not
+    thread-safe: make one per use case through a ``UnitOfWorkFactory``.
     """
 
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
@@ -62,6 +63,10 @@ class SqlUnitOfWork:
     @property
     def assets(self) -> SqlAssetRepository:
         return SqlAssetRepository(self.session)
+
+    @property
+    def jobs(self) -> SqlJobRepository:
+        return SqlJobRepository(self.session)
 
     def __enter__(self) -> Self:
         if self._session is not None:

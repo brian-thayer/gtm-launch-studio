@@ -328,6 +328,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Job */
+        get: operations["generation_get_job"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/solutions": {
         parameters: {
             query?: never;
@@ -361,6 +378,48 @@ export interface paths {
         };
         /** Get */
         get: operations["solutions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/solutions/{solution_id}/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Assets
+         * @description Each asset with a draft: its latest version's checks, whether the context changed since, and for the
+         *     tier recommendation the recommendation itself. Every draft is not reviewed.
+         */
+        get: operations["generation_list_assets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/solutions/{solution_id}/assets/{asset_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Asset
+         * @description The latest draft in full (Markdown, structured claims with their fact IDs, manifest, checks and missing
+         *     inputs) and a summary of each older version.
+         */
+        get: operations["generation_get_asset"];
         put?: never;
         post?: never;
         delete?: never;
@@ -410,6 +469,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/solutions/{solution_id}/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate
+         * @description Queue one drafting job per asset. Asking again for work already queued returns those jobs; `regenerate`
+         *     queues new ones. The worker runs them, and `GET .../jobs` shows their progress.
+         */
+        post: operations["generation_generate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/solutions/{solution_id}/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Jobs
+         * @description The newest job of each asset, newest first.
+         */
+        get: operations["generation_list_jobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/solutions/{solution_id}/notes": {
         parameters: {
             query?: never;
@@ -424,6 +524,27 @@ export interface paths {
          * @description Add pasted text. It becomes one source and one fact, `F:note.<n>`.
          */
         post: operations["solutions_add_note"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/solutions/{solution_id}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Plan
+         * @description The assets the solution's tier asks for, and which can be drafted now. With no tier set, only the asset
+         *     that recommends one. Optional and when-needed assets are listed but not planned.
+         */
+        get: operations["generation_get_plan"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -518,12 +639,49 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /** AssetDetailResponse */
+        AssetDetailResponse: {
+            asset: components["schemas"]["AssetSummaryResponse"];
+            /** Catalog Version Hash */
+            catalog_version_hash: string;
+            /** Checks */
+            checks: {
+                [key: string]: unknown;
+            };
+            /** Content */
+            content: {
+                [key: string]: unknown;
+            };
+            /** Manifest */
+            manifest: string[][];
+            /** Missing Inputs */
+            missing_inputs: string[];
+            /** Older Versions */
+            older_versions: components["schemas"]["VersionSummaryResponse"][];
+            /** Rendered Md */
+            rendered_md: string;
+            /** Snapshot Hash */
+            snapshot_hash: string;
+        };
         /** AssetRefOut */
         AssetRefOut: {
             /** Key */
             key: string;
             /** Name */
             name: string;
+        };
+        /** AssetSummaryResponse */
+        AssetSummaryResponse: {
+            /** Asset Key */
+            asset_key: string;
+            /** Audience */
+            audience: ("internal" | "external") | null;
+            latest: components["schemas"]["VersionSummaryResponse"];
+            /** Name */
+            name: string;
+            tier_recommendation: components["schemas"]["TierRecommendation"] | null;
+            /** Version Count */
+            version_count: number;
         };
         /** AssetTypeResponse */
         AssetTypeResponse: {
@@ -623,6 +781,15 @@ export interface components {
              */
             provider: "dev" | "oidc";
         };
+        /** AvailableLaterResponse */
+        AvailableLaterResponse: {
+            /** Asset Key */
+            asset_key: string;
+            /** Name */
+            name: string;
+            /** Why */
+            why: string;
+        };
         /** Body_aha_preview */
         Body_aha_preview: {
             /**
@@ -671,6 +838,34 @@ export interface components {
             /** Version Hash */
             version_hash: string;
         };
+        /** ChecksResponse */
+        ChecksResponse: {
+            /** Brand Hard */
+            brand_hard: number;
+            /** Brand Soft */
+            brand_soft: number;
+            /** Grounding Ok */
+            grounding_ok: boolean;
+            /** Tier Ok */
+            tier_ok: boolean | null;
+            /** Uncited Claims */
+            uncited_claims: number;
+            /** Unknown Ids */
+            unknown_ids: number;
+        };
+        /** Claim */
+        Claim: {
+            /**
+             * Fact Ids
+             * @description The IDs of the context facts this statement rests on, copied exactly as they appear in square brackets in the context. At least one. Cite only a fact that states what the claim says, not a related one.
+             */
+            fact_ids: string[];
+            /**
+             * Text
+             * @description One assertion, in a sentence or short paragraph of Markdown. Start it with '- ' to make it a list item. Begin an inference no fact states with 'Inference:'.
+             */
+            text: string;
+        };
         /**
          * ColumnResponse
          * @description How one column of the chosen row is read: ``recognised`` (an alias tagged it with a catalog context
@@ -693,6 +888,39 @@ export interface components {
             sample: string;
             /** Slug */
             slug: string;
+        };
+        /** ConditionSuggestion */
+        ConditionSuggestion: {
+            /**
+             * Condition
+             * @description The label of a when-needed condition, exactly as the framework gives it, that applies at the recommended tier.
+             */
+            condition: string;
+            /** @description Why the facts suggest it, without the words 'suggested' or 'confirm'. */
+            reason: components["schemas"]["Claim"];
+        };
+        /** CriterionAssessment */
+        CriterionAssessment: {
+            /**
+             * Criterion
+             * @description The tier criterion's label, as the tier framework names it.
+             */
+            criterion: string;
+            /**
+             * Evidence
+             * @description Two to four claims, one assertion each, that the assessment rests on.
+             */
+            evidence: components["schemas"]["Claim"][];
+            /**
+             * Fits Tier
+             * @description The key of the tier that this level fits.
+             */
+            fits_tier: string;
+            /**
+             * Level
+             * @description The level the facts point to for this criterion, then a colon and at most 8 words of reason. Do not copy the tier's description.
+             */
+            level: string;
         };
         /** DevLoginRequest */
         DevLoginRequest: {
@@ -757,6 +985,25 @@ export interface components {
             release_gate: boolean;
             /** Short */
             short: string;
+        };
+        /** GenerateRequest */
+        GenerateRequest: {
+            /**
+             * Asset Keys
+             * @description The assets to draft. Omit for every asset the tier plans.
+             */
+            asset_keys?: string[] | null;
+            /**
+             * Regenerate
+             * @description Queue new drafts even if these were already queued.
+             * @default false
+             */
+            regenerate: boolean;
+        };
+        /** GenerateResponse */
+        GenerateResponse: {
+            /** Jobs */
+            jobs: components["schemas"]["JobResponse"][];
         };
         /** GoldExample */
         GoldExample: {
@@ -880,6 +1127,43 @@ export interface components {
             /** Warnings */
             warnings: number;
         };
+        /** JobResponse */
+        JobResponse: {
+            /** Asset Key */
+            asset_key: string;
+            /** Asset Version Id */
+            asset_version_id: string | null;
+            /** Attempts */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By User Id */
+            created_by_user_id: string | null;
+            /** Error */
+            error: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Id */
+            id: string;
+            /** Snapshot Id */
+            snapshot_id: string;
+            /** Solution Id */
+            solution_id: string;
+            /** Started At */
+            started_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "succeeded" | "failed";
+            /** Tier Key */
+            tier_key: string | null;
+            /** Version */
+            version: number | null;
+        };
         /** MatrixGateOut */
         MatrixGateOut: {
             /** Key */
@@ -937,6 +1221,15 @@ export interface components {
             /** Roles */
             roles: string[];
         };
+        /** NeighbourTier */
+        NeighbourTier: {
+            /**
+             * Tier
+             * @description The key of a tier next to the recommended one.
+             */
+            tier: string;
+            why_not: components["schemas"]["Claim"];
+        };
         /** NoteCreate */
         NoteCreate: {
             /** Text */
@@ -949,6 +1242,40 @@ export interface components {
          * @enum {string}
          */
         Permission: "solution:read" | "context:write" | "import:run" | "asset:generate" | "asset:review" | "audit:read" | "catalog:read" | "catalog:admin" | "user:admin";
+        /** PlanItemResponse */
+        PlanItemResponse: {
+            /** Asset Key */
+            asset_key: string;
+            /** Audience */
+            audience: ("internal" | "external") | null;
+            /** Family */
+            family: string | null;
+            /** Foundation */
+            foundation: boolean;
+            /** Gate */
+            gate: string | null;
+            /** Name */
+            name: string;
+            /** Required Context */
+            required_context: string[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "plannable" | "not_defined" | "family_not_supported";
+        };
+        /**
+         * PlanResponse
+         * @description What the solution's tier asks for. With no tier, only the asset that recommends one.
+         */
+        PlanResponse: {
+            /** Available Later */
+            available_later: components["schemas"]["AvailableLaterResponse"][];
+            /** Items */
+            items: components["schemas"]["PlanItemResponse"][];
+            /** Tier Key */
+            tier_key: string | null;
+        };
         /** PreferredTerm */
         PreferredTerm: {
             /** Avoid */
@@ -1152,6 +1479,46 @@ export interface components {
             rank: number;
             timing: components["schemas"]["TimingOut"] | null;
         };
+        /**
+         * TierRecommendation
+         * @description The ``classification`` family: a tier recommendation a person confirms. It never sets the tier.
+         */
+        TierRecommendation: {
+            /**
+             * Conditions Suggested
+             * @description The when-needed conditions the facts suggest, only those that apply at the recommended tier. A person confirms each one.
+             */
+            conditions_suggested: components["schemas"]["ConditionSuggestion"][];
+            /**
+             * Confidence
+             * @enum {string}
+             */
+            confidence: "high" | "medium" | "low";
+            /** @description What new information would change the recommended tier, and why the confidence is what it is. */
+            confidence_reason: components["schemas"]["Claim"];
+            /**
+             * Criteria
+             * @description One assessment for each tier criterion.
+             */
+            criteria: components["schemas"]["CriterionAssessment"][];
+            /**
+             * Missing Inputs
+             * @description At most four questions for a person, each one whose answer could change the tier or a suggested condition.
+             */
+            missing_inputs: string[];
+            /**
+             * Neighbours
+             * @description Why not each tier next to the recommended one.
+             */
+            neighbours: components["schemas"]["NeighbourTier"][];
+            /**
+             * Recommended Tier
+             * @description The key of the recommended tier, exactly as the framework gives it.
+             */
+            recommended_tier: string;
+            /** @description One sentence under 35 words on why this tier. */
+            summary: components["schemas"]["Claim"];
+        };
         /** TierSet */
         TierSet: {
             /** Tier Key */
@@ -1198,6 +1565,27 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** VersionSummaryResponse */
+        VersionSummaryResponse: {
+            checks: components["schemas"]["ChecksResponse"];
+            /** Context Changed */
+            context_changed: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By User Id */
+            created_by_user_id: string | null;
+            /** Id */
+            id: string;
+            /** Missing Inputs */
+            missing_inputs: number;
+            /** Tier Key */
+            tier_key: string | null;
+            /** Version */
+            version: number;
         };
         /** Visual */
         Visual: {
@@ -1723,6 +2111,44 @@ export interface operations {
             };
         };
     };
+    generation_get_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobResponse"];
+                };
+            };
+            /** @description No such job. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     solutions_list_all: {
         parameters: {
             query?: never;
@@ -1797,6 +2223,83 @@ export interface operations {
                 };
             };
             /** @description No such solution. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generation_list_assets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                solution_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetSummaryResponse"][];
+                };
+            };
+            /** @description No such solution, or no catalog is loaded. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generation_get_asset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                solution_id: string;
+                asset_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetDetailResponse"];
+                };
+            };
+            /** @description No such solution, or no draft of that asset yet. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1908,6 +2411,91 @@ export interface operations {
             };
         };
     };
+    generation_generate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                solution_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerateResponse"];
+                };
+            };
+            /** @description No such solution, or no catalog is loaded. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The tier is not set, the solution has no context, or two requests met. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An asset in the request cannot be drafted. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    generation_list_jobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                solution_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobResponse"][];
+                };
+            };
+            /** @description No such solution, or no catalog is loaded. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     solutions_add_note: {
         parameters: {
             query?: never;
@@ -1934,6 +2522,51 @@ export interface operations {
             };
             /** @description No such solution. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generation_get_plan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                solution_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanResponse"];
+                };
+            };
+            /** @description No such solution, or no catalog is loaded. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The solution's tier is no longer in the loaded catalog: set it again. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

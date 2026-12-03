@@ -1,6 +1,6 @@
 # S32: Planner, job queue, worker and the generation API (S32 + S33, trimmed for the generate-first slice)
 
-Status: todo
+Status: done
 Milestone: MV (see ADR-0007, ADR-0004, ADR-0005)
 Depends on: S34
 Human in the loop: no
@@ -66,3 +66,23 @@ Manual check (with the mock provider): `powershell -File scripts/dev.ps1`, sign 
 - Any frontend (S27).
 
 ## Notes
+- **Size: not split.** About 2,700 lines against the 700 budget (about 1,400 of source, 1,300 of tests), plus about 1,700 generated client lines. The card's own split line was the planner and plan endpoint against the jobs, worker and generate endpoints. It was built whole because the API test drives the worker end to end, and every part is in the card's scope. `code-reviewer`: PASS WITH NITS, nothing blocking.
+- **Deviations and decisions**
+  - `jobs` has `created_at` and `updated_at` (`TimestampMixin`: every mutable table has both), and `Plan` carries `available_later` entries as key, name and why (no `kind`).
+  - `enqueue_generation` and its jobs: one request's jobs get strictly increasing `created_at` (`first_at + index` microseconds), because the Windows clock ties and the queue orders by `created_at`. Plan order (the foundation first) is therefore run order.
+  - "An existing job **or draft** with that key" is read as the job: the same request returns the job whatever its status, a failed one included (the retry is `regenerate=True`, key suffix `:r<n>`, n counting earlier regenerations). A draft made by `gtm solution generate` without a job is **not** reused, so the same snapshot, catalog and tier still get a new paid job. Say so if you want drafts to count.
+  - `asset_keys` None with no tier is a 409 (so is any request that is not only the tier decider). A solution with no facts is a 409, checked before any snapshot is built so a refusal writes nothing. An asset key in the request that is not in the plan gets a generic 422 (the key came from the client).
+  - The worker also refuses a job (a plain `failed` message, no model call) when its catalog `version_hash` or the solution's tier differs from what the job was queued with, or when the requester is gone, inactive or no longer holds `asset:generate`. It drafts as the requester, so the draft, the `llm_calls` row and the event carry a real user and the job ID.
+  - `claim_next` is one conditional `UPDATE ... RETURNING`. A test with two threads shows no job is claimed twice. **Mutation check:** the same test also passes without `BEGIN IMMEDIATE`, so the exactly-once guarantee comes from the single statement, and `BEGIN IMMEDIATE` (used when the unit of work holds no transaction yet) only takes the write lock up front.
+  - `env.py` now turns `PRAGMA foreign_keys` off for the whole SQLite migration and runs `foreign_key_check` after it (the S05 follow-up). `0009_jobs` rebuilds `llm_calls`, which `asset_versions` references. `test_migrations.py` upgrades a 0008 database that holds a draft; with the pragma left on that test fails on `DROP TABLE llm_calls`.
+  - `llm_calls.job_id` is now a foreign key to `jobs.id`, so `test_llm_service.py` creates a real job. The worker placeholder tests in `test_cli.py` were replaced.
+  - `gtm solution generate` still wires the writer inline, as the worker's `build_job_runner` does. They could share one builder.
+  - The manual check ran against a real `uvicorn` and a real `gtm worker` on a temp database with `MockLLM` (demo catalog, `tier_3`): 409 with no tier, plan with two `family_not_supported` items, 202 with 7 queued jobs, all `succeeded` through the worker process, drafts readable, same request returned the same jobs. `dev.ps1` needs no change: the worker window inherits `GTM_CATALOG_DIR`, and the API and worker share `backend/.env` and the same environment, so they share the database and provider.
+- **Follow-ups**
+  - `FOR UPDATE SKIP LOCKED` on Postgres is compiled from the same statement but **untested** (no Postgres here).
+  - `list_for_solution` filters on the JSON payload's `solution_id` (a scan). Add a `solution_id` column and index once the table is big.
+  - `PRAGMA foreign_key_check` in `env.py` runs after Alembic has committed, so a broken row raises with the database already at the new revision. Every existing row has `llm_calls.job_id` NULL, so 0009 is safe on current dev databases.
+  - `log.exception("job crashed")` writes a traceback. It is error level, and `jobs.error` carries only the class name. Consider logging only the class and the frames if a traceback ever holds draft text.
+  - No job audit event for a failed or recovered job (only `asset.draft_generated` on success). Add `job.failed` if the activity page should show it.
+  - The same checks that S34 left: no cache reads seen yet. Check that same-family assets drafted back to back by the worker read the cached prefix (S27 checkpoint 3 will show it in `llm_calls`).
+  - Next after the slice: S33b (leases, backoff, catalog reload in the worker), S32b (applied triggers, opted-in optional assets, catch-up, foundation gating).

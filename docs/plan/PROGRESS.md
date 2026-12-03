@@ -579,3 +579,24 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - `uv run ruff check .` clean; `uv run ruff format --check .` 190 files formatted; `uv run pyright` 0 errors; `uv run lint-imports` 5 contracts kept;
   - `uv run gtm catalog validate` 0 errors, 43 warnings, 28 TODO(confirm), version `7f02b5951ee5`;
   - Bedrock: four approved `gtm solution generate` runs, all exit 0 (an earlier attempt failed on an expired SSO token before reaching AWS).
+
+## S32 Planner, job queue, worker and the generation API (2026-12-03)
+- Built:
+  - `domain/planner.py`: `plan(catalog, tier_key | None)`. The tier's core assets with inheritance, foundation first, the rest in catalog order; each item is `plannable`, `not_defined` or `family_not_supported`. With no tier only the asset that decides the tier is planned. Optional and triggered assets are listed as `available_later`, never planned.
+  - `domain/jobs.py`, `db/models/job.py`, `db/repositories/job.py`, migration `0009_jobs` (the `jobs` table, and the foreign key from `llm_calls.job_id`). `claim_next` is one conditional `UPDATE ... RETURNING` (`BEGIN IMMEDIATE` on SQLite, `FOR UPDATE SKIP LOCKED` compiled for Postgres). `env.py` now runs SQLite migrations with foreign keys off and checks them after.
+  - `services/jobs.py` `JobService.enqueue_generation`: the one place generation starts (invariant 2). `asset:generate` is checked in the service; one job per plannable asset in plan order; idempotency key `gen:<solution>:<asset>:<snapshot hash>:<catalog hash>:<tier>`; `regenerate=True` appends `:r<n>`; `job.enqueued` per new job and one `generation.requested`, IDs and hashes only.
+  - `services/job_runner.py` and `worker/runner.py`: `run_worker` replaces the idle placeholder. It fails jobs a dead worker left running, claims one job at a time, drafts as the requesting user and records a plain message on a failure without stopping the loop. A job queued under another catalog or tier, or by someone no longer allowed, is refused before any model call. `gtm worker [--once]`.
+  - `services/drafts.py` and `api/routes/generation.py`: `GET plan`, `POST generate` (202), `GET jobs`, `GET /jobs/{id}`, `GET assets`, `GET assets/{key}` (latest draft in full, claims with fact IDs, manifest, checks, older versions). `context_changed` is a hint and starts nothing. OpenAPI and `schema.d.ts` regenerated.
+- Deviations: not split (about 2,700 lines against 700, about 1,300 of them tests; see the card Notes). A draft made without a job is not reused by the idempotency check (only jobs are). A refused "no context" request writes nothing. The worker's extra refusals (catalog, tier, requester) are beyond the card.
+- Review: `code-reviewer` PASS WITH NITS, nothing blocking. Fixed: a refused no-context request no longer writes a snapshot; the conflict message no longer claims a duplicate for every integrity error; `summarize_checks` tolerates a version with no checks; `GET plan` documents its 409. Left as follow-ups: the size, drafts without a job, tracebacks in the crash log, the FK check running after commit.
+- Follow-ups:
+  - `FOR UPDATE SKIP LOCKED` is untested on Postgres; `list_for_solution` scans the JSON payload (add a `solution_id` column);
+  - no `job.failed` audit event (the job row holds the error);
+  - `gtm solution generate` and the worker wire the writer separately: share one builder;
+  - S33b (leases, backoff, catalog reload in the worker) and S32b (applied triggers, opted-in optional assets, catch-up, foundation gating).
+- Verification (from `backend/` unless noted):
+  - `uv run pytest` 1215 passed, 1 deselected (1138 before, plus 77 new: planner 28, jobs 20, worker 9, generation API 16, and the migration, CLI and domain tests);
+  - `uv run ruff check .` clean; `uv run ruff format --check .` 205 files formatted; `uv run pyright` 0 errors; `uv run lint-imports` 5 contracts kept;
+  - `uv run gtm openapi | diff - ../frontend/openapi.json` in sync; frontend `npm run typecheck`, `npm run format:check` clean and `npm run test` 95 passed;
+  - manual: a real `uvicorn` and a real `gtm worker` on a temp database with `MockLLM` (demo catalog, `tier_3`): 409 with no tier, 202 with 7 queued jobs, all `succeeded`, same request returned the same jobs;
+  - no Bedrock call: every test and the manual run used `MockLLM`.

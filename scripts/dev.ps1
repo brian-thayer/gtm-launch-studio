@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Start or stop the whole dev stack: the API (8000), the worker placeholder and the frontend (5173).
+  Start or stop the whole dev stack: the API (8000), the job worker and the frontend (5173).
 
 .DESCRIPTION
   Default: warns and exits if the ports are busy, runs `uv run gtm db upgrade` once that command exists

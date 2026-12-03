@@ -1,7 +1,7 @@
 """``llm_calls``: one row per call to a model, with token counts and never any text (ADR-0007).
 
 Append-only by convention: nothing updates or deletes a row, so like ``audit_events`` it has ``created_at``
-and no ``updated_at``. ``job_id`` has no foreign key until the jobs table exists (S32).
+and no ``updated_at``. ``job_id`` is the job that made the call (a foreign key since S32).
 """
 
 from datetime import datetime
@@ -19,7 +19,7 @@ class LlmCall(IdMixin, Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     # NULL when no signed-in person made the call (a background job without a user).
     user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), default=None)
-    job_id: Mapped[str | None] = mapped_column(String(36), default=None)
+    job_id: Mapped[str | None] = mapped_column(ForeignKey("jobs.id"), default=None)
     purpose: Mapped[str] = mapped_column(String(100))  # an asset type key, 'smoke' or 'tier'
     route: Mapped[str] = mapped_column(String(50))  # a route name from config/models.yaml
     model: Mapped[str] = mapped_column(String(200))  # the model the provider says answered

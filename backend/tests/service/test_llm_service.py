@@ -7,7 +7,9 @@ from sqlalchemy.orm import Session
 
 from gtm_studio.adapters.llm.mock import MockLLM
 from gtm_studio.db.models.llm import LlmCall
+from gtm_studio.domain.clock import utcnow
 from gtm_studio.domain.identity import Actor
+from gtm_studio.domain.jobs import GENERATE_ASSET, NewJob
 from gtm_studio.domain.llm import (
     GenerationRequest,
     LLMError,
@@ -77,12 +79,14 @@ def test_a_successful_call_writes_one_row_with_the_token_counts(
     request = _request()
     service = LlmService(MockLLM([Answer(text=ANSWER_TEXT)]), uow_factory)
     actor = _pmm(uow_factory)
+    with uow_factory() as uow:  # llm_calls.job_id is a foreign key to jobs (S32)
+        job = uow.jobs.add(NewJob(GENERATE_ASSET, {}, "llm-test-job", actor.id), at=utcnow())
 
-    result = service.generate(actor, request, job_id="job-1", catalog_version="abc123def456")
+    result = service.generate(actor, request, job_id=job.id, catalog_version="abc123def456")
 
     assert isinstance(result.parsed, Answer) and result.parsed.text == ANSWER_TEXT
     [row] = _rows(migrated_engine)
-    assert (row.user_id, row.job_id, row.catalog_version) == (PMM_ID, "job-1", "abc123def456")
+    assert (row.user_id, row.job_id, row.catalog_version) == (PMM_ID, job.id, "abc123def456")
     assert (row.purpose, row.route, row.model, row.status) == ("positioning_brief", "writer", "mock", "ok")
     assert (row.input_tokens, row.output_tokens) == (result.usage.input_tokens, result.usage.output_tokens)
     assert (row.cache_read_tokens, row.cache_write_tokens) == (0, 0)

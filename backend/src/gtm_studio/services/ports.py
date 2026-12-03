@@ -15,6 +15,7 @@ from gtm_studio.domain.audit import AuditEventView, AuditFilters
 from gtm_studio.domain.catalog import Catalog, Issue
 from gtm_studio.domain.documents import BlobRef, ExtractedDocument
 from gtm_studio.domain.identity import Actor, RoleRecord, RoleSource, UserRecord
+from gtm_studio.domain.jobs import JobView, NewJob
 from gtm_studio.domain.llm import GenerationRequest, LlmCallRecord, LLMResult
 from gtm_studio.domain.pagination import Page
 from gtm_studio.domain.solution import (
@@ -294,6 +295,44 @@ class AssetRepository(Protocol):
         ...
 
 
+class JobRepository(Protocol):
+    """The job queue (S32, ADR-0004). Flushes and never commits; the unit of work does."""
+
+    def add(self, new: NewJob, *, at: datetime) -> JobView:
+        """Queue a job. A duplicate idempotency key, or SQLite's write lock held past its timeout, is a
+        ``ConflictError`` (retry)."""
+        ...
+
+    def get(self, job_id: str) -> JobView | None: ...
+
+    def find_by_key(self, key: str) -> JobView | None: ...
+
+    def count_regenerations(self, base_key: str) -> int:
+        """How many jobs carry a regenerate suffix of ``base_key`` (``<base_key>:r<n>``)."""
+        ...
+
+    def list_for_solution(self, solution_id: str) -> list[JobView]:
+        """Every job of the solution, newest first."""
+        ...
+
+    def claim_next(self, *, at: datetime) -> JobView | None:
+        """Atomically move the oldest queued job to ``running`` and return it; None when there is none or
+        another worker won it. Must be the first statement of its unit of work."""
+        ...
+
+    def mark_succeeded(self, job_id: str, progress: dict[str, Any], *, at: datetime) -> None:
+        """Finish a running job. A job that is no longer running is left as it is."""
+        ...
+
+    def mark_failed(self, job_id: str, error: str, *, at: datetime) -> None:
+        """Fail a running job with a plain message (never prompt or draft text)."""
+        ...
+
+    def fail_stale_running(self, error: str, *, at: datetime) -> int:
+        """Fail every job still ``running``: its worker is gone. Returns how many."""
+        ...
+
+
 class UnitOfWork(Protocol):
     """One transaction. Entering it opens the work, leaving it cleanly commits, and leaving it with an
     exception rolls back. Repository ports are attached to it as attributes."""
@@ -318,6 +357,9 @@ class UnitOfWork(Protocol):
 
     @property
     def assets(self) -> AssetRepository: ...
+
+    @property
+    def jobs(self) -> JobRepository: ...
 
     def __enter__(self) -> Self: ...
 

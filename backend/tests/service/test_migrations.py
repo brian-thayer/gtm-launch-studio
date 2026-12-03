@@ -15,6 +15,10 @@ from gtm_studio.db import migrate
 from gtm_studio.db.base import Base, UTCDateTime
 from gtm_studio.db.engine import make_engine
 from gtm_studio.db.models.app_meta import INSTALL_ID_KEY, AppMeta
+from gtm_studio.db.models.asset import Asset, AssetVersion
+from gtm_studio.db.models.identity import User
+from gtm_studio.db.models.llm import LlmCall
+from gtm_studio.db.models.solution import ContextSnapshot, Solution
 from gtm_studio.settings import Settings
 
 SRC = Path(__file__).resolve().parents[2] / "src"
@@ -43,10 +47,16 @@ def test_a_fresh_database_is_not_migrated_and_asking_does_not_create_it(
 
 
 def test_upgrade_creates_app_meta_with_an_install_id(settings: Settings, migrated_engine: Engine) -> None:
-    assert migrate.current(settings) == "0008_assets" == migrate.head(settings)
-    assert {"app_meta", "alembic_version", "llm_calls", "aha_uploads", "assets", "asset_versions"} <= _tables(
-        migrated_engine
-    )
+    assert migrate.current(settings) == "0009_jobs" == migrate.head(settings)
+    assert {
+        "app_meta",
+        "alembic_version",
+        "llm_calls",
+        "aha_uploads",
+        "assets",
+        "asset_versions",
+        "jobs",
+    } <= _tables(migrated_engine)
     with Session(migrated_engine) as session:
         install_id = session.scalars(select(AppMeta.value).where(AppMeta.key == INSTALL_ID_KEY)).one()
     assert uuid.UUID(install_id).version == 4
@@ -95,6 +105,70 @@ def test_a_database_at_0003_upgrades_to_0004_and_stays_append_only(settings: Set
             assert connection.execute(text("SELECT action FROM audit_events")).scalars().all() == [
                 "thing.changed"
             ]
+    finally:
+        engine.dispose()
+
+
+def test_a_database_at_0008_with_drafts_upgrades_to_0009_and_keeps_every_row(settings: Settings) -> None:
+    """The jobs foreign key rebuilds ``llm_calls``, which ``asset_versions`` references. With foreign keys on,
+    SQLite refuses to drop it (the S05 follow-up), so ``env.py`` turns them off for the migration and checks
+    afterwards."""
+    migrate.upgrade(settings, "0008_assets")
+    engine = make_engine(settings)
+    try:
+        with Session(engine) as session:
+            user = User(email="a@example.test", display_name="A", auth_provider="dev")
+            session.add(user)
+            session.flush()
+            solution = Solution(name="S", created_by_user_id=user.id)
+            session.add(solution)
+            session.flush()
+            snapshot = ContextSnapshot(solution_id=solution.id, content_hash="h" * 64)
+            call = LlmCall(
+                purpose="p",
+                route="writer",
+                model="m",
+                status="ok",
+                input_tokens=1,
+                output_tokens=1,
+                cache_read_tokens=0,
+                cache_write_tokens=0,
+                latency_ms=1,
+                prompt_hash="p" * 64,
+            )
+            asset = Asset(solution_id=solution.id, asset_type_key="brief")
+            session.add_all([snapshot, call, asset])
+            session.flush()
+            session.add(
+                AssetVersion(
+                    asset_id=asset.id,
+                    version=1,
+                    snapshot_id=snapshot.id,
+                    snapshot_hash=snapshot.content_hash,
+                    catalog_version_hash="c" * 12,
+                    content={},
+                    rendered_md="# x",
+                    manifest=[],
+                    checks={},
+                    missing_inputs=[],
+                    llm_call_id=call.id,
+                )
+            )
+            session.commit()
+            call_id = call.id
+
+        migrate.upgrade(settings)
+
+        assert migrate.current(settings) == migrate.head(settings)
+        with engine.connect() as connection:
+            assert connection.execute(text("SELECT id FROM llm_calls")).scalars().all() == [call_id]
+            assert connection.execute(text("SELECT llm_call_id FROM asset_versions")).scalars().all() == [
+                call_id
+            ]
+            assert connection.execute(text("PRAGMA foreign_key_check")).fetchall() == []
+        targets = {fk["referred_table"] for fk in inspect(engine).get_foreign_keys("llm_calls")}
+        assert targets == {"users", "jobs"}
+        assert {ix["name"] for ix in inspect(engine).get_indexes("llm_calls")} == {"ix_llm_calls_created_at"}
     finally:
         engine.dispose()
 

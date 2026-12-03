@@ -15,6 +15,8 @@ from gtm_studio.services.activity import ActivityService
 from gtm_studio.services.aha import AhaImportService
 from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.context import ContextService
+from gtm_studio.services.drafts import DraftService
+from gtm_studio.services.jobs import JobService
 from gtm_studio.services.llm import LlmService
 from gtm_studio.services.ports import LLMClient, UnitOfWorkFactory
 from gtm_studio.services.solutions import SolutionService
@@ -94,6 +96,28 @@ def get_aha_import_service(
 
 
 AhaImportServiceDep = Annotated[AhaImportService, Depends(get_aha_import_service)]
+
+
+def get_job_service(
+    uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)],
+    catalog: CatalogServiceDep,
+) -> JobService:
+    """Plans and queues drafts. It only builds snapshots, so its ``ContextService`` needs no blob store: the
+    API never calls a model (the worker does)."""
+    return JobService(uow_factory, catalog, ContextService(uow_factory))
+
+
+JobServiceDep = Annotated[JobService, Depends(get_job_service)]
+
+
+def get_draft_service(
+    uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)],
+    catalog: CatalogServiceDep,
+) -> DraftService:
+    return DraftService(uow_factory, catalog)
+
+
+DraftServiceDep = Annotated[DraftService, Depends(get_draft_service)]
 
 
 def get_llm_service(

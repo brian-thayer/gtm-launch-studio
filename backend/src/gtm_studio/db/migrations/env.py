@@ -20,6 +20,13 @@ def run_migrations_online() -> None:
     engine = make_engine(settings)
     try:
         with engine.connect() as connection:
+            sqlite = connection.dialect.name == "sqlite"
+            if sqlite:
+                # A batch ALTER copies the table and drops the old one, which fails (or cascades) while other
+                # tables reference it and foreign keys are on. The pragma does nothing inside a transaction,
+                # so end the one the statement began: Alembic must start and commit its own.
+                connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
+                connection.commit()
             context.configure(
                 connection=connection,
                 target_metadata=Base.metadata,
@@ -29,6 +36,10 @@ def run_migrations_online() -> None:
             )
             with context.begin_transaction():
                 context.run_migrations()
+            if sqlite:
+                broken = connection.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
+                if broken:
+                    raise RuntimeError(f"the migration left {len(broken)} row(s) with a broken foreign key")
     finally:
         engine.dispose()
 

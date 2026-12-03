@@ -55,7 +55,7 @@ Order: run the code steps first (S10a → S10 → S10b → S15 → S15b), becaus
 | S17 | Aha! CSV/XLSX import for any column set: pass-through facts, alias tags, preview API | done | S16, S21 | approve `uv add openpyxl`; **2 to 3 real exports as fixtures** |
 | S31 | Layered, cache-stable prompt assembly (brand layer, untrusted-data fence, tier depth) | done | S16, S17, S21 | |
 | S34 | Writer, `generic_doc` and `classification` schemas, grounding and brand checks, stored drafts, `gtm solution generate` (**checkpoint 2**) | done | S28, S29, S30, S31 | **the user approves a real run and judges the drafts** |
-| S32 | Planner, job queue, worker and the generation API (S32 + S33, polling) | todo | S34 | |
+| S32 | Planner, job queue, worker and the generation API (S32 + S33, polling) | done | S34 | |
 | S27 | Solution workspace UI: context in, import preview, tier, plan, generate, draft viewer (S27 + S38, **checkpoint 3**) | todo | S32, S17, S21 | **the user approves a real run and judges the T3, T2 and T1 sets** |
 
 **After MV (the original steps resume, in this order):** S14 gold examples (into the empty slot S31 leaves) and `/review-milestone M2` → opt-in triggers and optional assets (unlocks `onboarding_guide`) → S35 judges → S22 extraction with S24 gaps and S23 corrections (and an optional LLM column-meaning pass for the Aha! importer) → S36 approvals, RBAC and the co-approver decision (then tier-setting moves to the tier decider's approver roles) → S37 freshness → S17b and S19 (several rows into one solution, saved mapping profiles, stage and gate questions), S18, S20 → M6 rendering and video → M7. Catalog work (`/add-asset-type` for the 17 undefined types) can run in parallel at any time; the planner lists an undefined type as "not defined yet".

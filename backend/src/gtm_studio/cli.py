@@ -38,7 +38,7 @@ from gtm_studio.services.identity import IdentityService, SeedError
 from gtm_studio.services.llm import LlmService
 from gtm_studio.services.ports import UnitOfWorkFactory
 from gtm_studio.settings import Settings
-from gtm_studio.worker.runner import run_idle
+from gtm_studio.worker.runner import run_worker
 
 app = typer.Typer(name="gtm", help="GTM Launch Studio.", no_args_is_help=True, add_completion=False)
 db_app = typer.Typer(help="Database migrations.", no_args_is_help=True)
@@ -297,13 +297,25 @@ def catalog_validate(
 
 @app.command()
 def worker(
-    once: Annotated[bool, typer.Option("--once", help="Log once and exit.")] = False,
+    once: Annotated[bool, typer.Option("--once", help="Run at most one queued job, then exit.")] = False,
 ) -> None:
-    """Run the job worker (a placeholder until S33)."""
+    """Run the job worker: claim queued drafting jobs one at a time and run them.
+
+    Loads the catalog once at start-up (use the API's GTM_CATALOG_DIR) and fails jobs a dead worker left
+    running. A Bedrock run needs GTM_LLM_PROVIDER=bedrock and GTM_ALLOW_BEDROCK=1.
+    """
+    settings = Settings()
+    _require_migrated(settings)
     try:
-        run_idle(once=once)
+        run_worker(settings, once=once)
     except KeyboardInterrupt:
         typer.echo("worker stopped", err=True)  # stdout is for command output
+    except CatalogStartupError as exc:
+        raise _fail(f"{exc}\nrun `gtm catalog validate`") from exc
+    except LLMError as exc:
+        raise _fail(exc.message) from exc
+    except DomainError as exc:
+        raise _fail(exc.detail) from exc
 
 
 # ------------------------------------------------------------------ solution

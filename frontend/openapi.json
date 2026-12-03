@@ -147,6 +147,72 @@
         "title": "ActivityPage",
         "type": "object"
       },
+      "AssetDetailResponse": {
+        "properties": {
+          "asset": {
+            "$ref": "#/components/schemas/AssetSummaryResponse"
+          },
+          "catalog_version_hash": {
+            "title": "Catalog Version Hash",
+            "type": "string"
+          },
+          "checks": {
+            "additionalProperties": true,
+            "title": "Checks",
+            "type": "object"
+          },
+          "content": {
+            "additionalProperties": true,
+            "title": "Content",
+            "type": "object"
+          },
+          "manifest": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Manifest",
+            "type": "array"
+          },
+          "missing_inputs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Inputs",
+            "type": "array"
+          },
+          "older_versions": {
+            "items": {
+              "$ref": "#/components/schemas/VersionSummaryResponse"
+            },
+            "title": "Older Versions",
+            "type": "array"
+          },
+          "rendered_md": {
+            "title": "Rendered Md",
+            "type": "string"
+          },
+          "snapshot_hash": {
+            "title": "Snapshot Hash",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset",
+          "rendered_md",
+          "content",
+          "manifest",
+          "checks",
+          "missing_inputs",
+          "snapshot_hash",
+          "catalog_version_hash",
+          "older_versions"
+        ],
+        "title": "AssetDetailResponse",
+        "type": "object"
+      },
       "AssetRefOut": {
         "properties": {
           "key": {
@@ -163,6 +229,60 @@
           "name"
         ],
         "title": "AssetRefOut",
+        "type": "object"
+      },
+      "AssetSummaryResponse": {
+        "properties": {
+          "asset_key": {
+            "title": "Asset Key",
+            "type": "string"
+          },
+          "audience": {
+            "anyOf": [
+              {
+                "enum": [
+                  "internal",
+                  "external"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audience"
+          },
+          "latest": {
+            "$ref": "#/components/schemas/VersionSummaryResponse"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "tier_recommendation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TierRecommendation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version_count": {
+            "title": "Version Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "asset_key",
+          "name",
+          "audience",
+          "latest",
+          "version_count",
+          "tier_recommendation"
+        ],
+        "title": "AssetSummaryResponse",
         "type": "object"
       },
       "AssetTypeResponse": {
@@ -411,6 +531,29 @@
         "title": "AuthOptions",
         "type": "object"
       },
+      "AvailableLaterResponse": {
+        "properties": {
+          "asset_key": {
+            "title": "Asset Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "why": {
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_key",
+          "name",
+          "why"
+        ],
+        "title": "AvailableLaterResponse",
+        "type": "object"
+      },
       "Body_aha_preview": {
         "properties": {
           "file": {
@@ -536,6 +679,76 @@
         "title": "CatalogResponse",
         "type": "object"
       },
+      "ChecksResponse": {
+        "properties": {
+          "brand_hard": {
+            "title": "Brand Hard",
+            "type": "integer"
+          },
+          "brand_soft": {
+            "title": "Brand Soft",
+            "type": "integer"
+          },
+          "grounding_ok": {
+            "title": "Grounding Ok",
+            "type": "boolean"
+          },
+          "tier_ok": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tier Ok"
+          },
+          "uncited_claims": {
+            "title": "Uncited Claims",
+            "type": "integer"
+          },
+          "unknown_ids": {
+            "title": "Unknown Ids",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "grounding_ok",
+          "unknown_ids",
+          "uncited_claims",
+          "brand_hard",
+          "brand_soft",
+          "tier_ok"
+        ],
+        "title": "ChecksResponse",
+        "type": "object"
+      },
+      "Claim": {
+        "additionalProperties": false,
+        "properties": {
+          "fact_ids": {
+            "description": "The IDs of the context facts this statement rests on, copied exactly as they appear in square brackets in the context. At least one. Cite only a fact that states what the claim says, not a related one.",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Fact Ids",
+            "type": "array"
+          },
+          "text": {
+            "description": "One assertion, in a sentence or short paragraph of Markdown. Start it with '- ' to make it a list item. Begin an inference no fact states with 'Inference:'.",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "fact_ids"
+        ],
+        "title": "Claim",
+        "type": "object"
+      },
       "ColumnResponse": {
         "description": "How one column of the chosen row is read: ``recognised`` (an alias tagged it with a catalog context\nkey), ``passed_through`` (imported under its own header) or ``ignored`` (a discussion column, left out\nunless asked for).",
         "properties": {
@@ -585,6 +798,62 @@
           "sample"
         ],
         "title": "ColumnResponse",
+        "type": "object"
+      },
+      "ConditionSuggestion": {
+        "additionalProperties": false,
+        "properties": {
+          "condition": {
+            "description": "The label of a when-needed condition, exactly as the framework gives it, that applies at the recommended tier.",
+            "title": "Condition",
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/Claim",
+            "description": "Why the facts suggest it, without the words 'suggested' or 'confirm'."
+          }
+        },
+        "required": [
+          "condition",
+          "reason"
+        ],
+        "title": "ConditionSuggestion",
+        "type": "object"
+      },
+      "CriterionAssessment": {
+        "additionalProperties": false,
+        "properties": {
+          "criterion": {
+            "description": "The tier criterion's label, as the tier framework names it.",
+            "title": "Criterion",
+            "type": "string"
+          },
+          "evidence": {
+            "description": "Two to four claims, one assertion each, that the assessment rests on.",
+            "items": {
+              "$ref": "#/components/schemas/Claim"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "fits_tier": {
+            "description": "The key of the tier that this level fits.",
+            "title": "Fits Tier",
+            "type": "string"
+          },
+          "level": {
+            "description": "The level the facts point to for this criterion, then a colon and at most 8 words of reason. Do not copy the tier's description.",
+            "title": "Level",
+            "type": "string"
+          }
+        },
+        "required": [
+          "criterion",
+          "level",
+          "fits_tier",
+          "evidence"
+        ],
+        "title": "CriterionAssessment",
         "type": "object"
       },
       "DevLoginRequest": {
@@ -751,6 +1020,52 @@
           "approver_roles"
         ],
         "title": "Gate",
+        "type": "object"
+      },
+      "GenerateRequest": {
+        "properties": {
+          "asset_keys": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The assets to draft. Omit for every asset the tier plans.",
+            "title": "Asset Keys"
+          },
+          "regenerate": {
+            "default": false,
+            "description": "Queue new drafts even if these were already queued.",
+            "title": "Regenerate",
+            "type": "boolean"
+          }
+        },
+        "title": "GenerateRequest",
+        "type": "object"
+      },
+      "GenerateResponse": {
+        "properties": {
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/JobResponse"
+            },
+            "title": "Jobs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "jobs"
+        ],
+        "title": "GenerateResponse",
         "type": "object"
       },
       "GoldExample": {
@@ -1077,6 +1392,142 @@
         "title": "IssuesOut",
         "type": "object"
       },
+      "JobResponse": {
+        "properties": {
+          "asset_key": {
+            "title": "Asset Key",
+            "type": "string"
+          },
+          "asset_version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Version Id"
+          },
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By User Id"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "snapshot_id": {
+            "title": "Snapshot Id",
+            "type": "string"
+          },
+          "solution_id": {
+            "title": "Solution Id",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tier_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tier Key"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "id",
+          "solution_id",
+          "asset_key",
+          "status",
+          "attempts",
+          "error",
+          "snapshot_id",
+          "tier_key",
+          "asset_version_id",
+          "version",
+          "created_by_user_id",
+          "created_at",
+          "started_at",
+          "finished_at"
+        ],
+        "title": "JobResponse",
+        "type": "object"
+      },
       "MatrixGateOut": {
         "properties": {
           "key": {
@@ -1257,6 +1708,25 @@
         "title": "Me",
         "type": "object"
       },
+      "NeighbourTier": {
+        "additionalProperties": false,
+        "properties": {
+          "tier": {
+            "description": "The key of a tier next to the recommended one.",
+            "title": "Tier",
+            "type": "string"
+          },
+          "why_not": {
+            "$ref": "#/components/schemas/Claim"
+          }
+        },
+        "required": [
+          "tier",
+          "why_not"
+        ],
+        "title": "NeighbourTier",
+        "type": "object"
+      },
       "NoteCreate": {
         "properties": {
           "text": {
@@ -1298,6 +1768,124 @@
         ],
         "title": "Permission",
         "type": "string"
+      },
+      "PlanItemResponse": {
+        "properties": {
+          "asset_key": {
+            "title": "Asset Key",
+            "type": "string"
+          },
+          "audience": {
+            "anyOf": [
+              {
+                "enum": [
+                  "internal",
+                  "external"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audience"
+          },
+          "family": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family"
+          },
+          "foundation": {
+            "title": "Foundation",
+            "type": "boolean"
+          },
+          "gate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gate"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "required_context": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Context",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "plannable",
+              "not_defined",
+              "family_not_supported"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_key",
+          "name",
+          "audience",
+          "family",
+          "gate",
+          "foundation",
+          "required_context",
+          "status"
+        ],
+        "title": "PlanItemResponse",
+        "type": "object"
+      },
+      "PlanResponse": {
+        "description": "What the solution's tier asks for. With no tier, only the asset that recommends one.",
+        "properties": {
+          "available_later": {
+            "items": {
+              "$ref": "#/components/schemas/AvailableLaterResponse"
+            },
+            "title": "Available Later",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlanItemResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "tier_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tier Key"
+          }
+        },
+        "required": [
+          "tier_key",
+          "items",
+          "available_later"
+        ],
+        "title": "PlanResponse",
+        "type": "object"
       },
       "PreferredTerm": {
         "additionalProperties": false,
@@ -1874,6 +2462,78 @@
         "title": "TierOut",
         "type": "object"
       },
+      "TierRecommendation": {
+        "additionalProperties": false,
+        "description": "The ``classification`` family: a tier recommendation a person confirms. It never sets the tier.",
+        "properties": {
+          "conditions_suggested": {
+            "description": "The when-needed conditions the facts suggest, only those that apply at the recommended tier. A person confirms each one.",
+            "items": {
+              "$ref": "#/components/schemas/ConditionSuggestion"
+            },
+            "title": "Conditions Suggested",
+            "type": "array"
+          },
+          "confidence": {
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Confidence",
+            "type": "string"
+          },
+          "confidence_reason": {
+            "$ref": "#/components/schemas/Claim",
+            "description": "What new information would change the recommended tier, and why the confidence is what it is."
+          },
+          "criteria": {
+            "description": "One assessment for each tier criterion.",
+            "items": {
+              "$ref": "#/components/schemas/CriterionAssessment"
+            },
+            "title": "Criteria",
+            "type": "array"
+          },
+          "missing_inputs": {
+            "description": "At most four questions for a person, each one whose answer could change the tier or a suggested condition.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Inputs",
+            "type": "array"
+          },
+          "neighbours": {
+            "description": "Why not each tier next to the recommended one.",
+            "items": {
+              "$ref": "#/components/schemas/NeighbourTier"
+            },
+            "title": "Neighbours",
+            "type": "array"
+          },
+          "recommended_tier": {
+            "description": "The key of the recommended tier, exactly as the framework gives it.",
+            "title": "Recommended Tier",
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/Claim",
+            "description": "One sentence under 35 words on why this tier."
+          }
+        },
+        "required": [
+          "recommended_tier",
+          "summary",
+          "confidence",
+          "confidence_reason",
+          "criteria",
+          "neighbours",
+          "missing_inputs",
+          "conditions_suggested"
+        ],
+        "title": "TierRecommendation",
+        "type": "object"
+      },
       "TierSet": {
         "properties": {
           "tier_key": {
@@ -2027,6 +2687,68 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VersionSummaryResponse": {
+        "properties": {
+          "checks": {
+            "$ref": "#/components/schemas/ChecksResponse"
+          },
+          "context_changed": {
+            "title": "Context Changed",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By User Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "missing_inputs": {
+            "title": "Missing Inputs",
+            "type": "integer"
+          },
+          "tier_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tier Key"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "created_at",
+          "tier_key",
+          "created_by_user_id",
+          "context_changed",
+          "checks",
+          "missing_inputs"
+        ],
+        "title": "VersionSummaryResponse",
         "type": "object"
       },
       "Visual": {
@@ -2790,6 +3512,52 @@
         ]
       }
     },
+    "/api/jobs/{job_id}": {
+      "get": {
+        "operationId": "generation_get_job",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such job."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Job",
+        "tags": [
+          "generation"
+        ]
+      }
+    },
     "/api/solutions": {
       "get": {
         "description": "Every solution, newest first.",
@@ -2899,6 +3667,115 @@
         "summary": "Get",
         "tags": [
           "solutions"
+        ]
+      }
+    },
+    "/api/solutions/{solution_id}/assets": {
+      "get": {
+        "description": "Each asset with a draft: its latest version's checks, whether the context changed since, and for the\ntier recommendation the recommendation itself. Every draft is not reviewed.",
+        "operationId": "generation_list_assets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "solution_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Solution Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AssetSummaryResponse"
+                  },
+                  "title": "Response Generation List Assets",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such solution, or no catalog is loaded."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Assets",
+        "tags": [
+          "generation"
+        ]
+      }
+    },
+    "/api/solutions/{solution_id}/assets/{asset_key}": {
+      "get": {
+        "description": "The latest draft in full (Markdown, structured claims with their fact IDs, manifest, checks and missing\ninputs) and a summary of each older version.",
+        "operationId": "generation_get_asset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "solution_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Solution Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "asset_key",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "Asset Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such solution, or no draft of that asset yet."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Asset",
+        "tags": [
+          "generation"
         ]
       }
     },
@@ -3016,6 +3893,110 @@
         ]
       }
     },
+    "/api/solutions/{solution_id}/generate": {
+      "post": {
+        "description": "Queue one drafting job per asset. Asking again for work already queued returns those jobs; `regenerate`\nqueues new ones. The worker runs them, and `GET .../jobs` shows their progress.",
+        "operationId": "generation_generate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "solution_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Solution Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerateResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such solution, or no catalog is loaded."
+          },
+          "409": {
+            "description": "The tier is not set, the solution has no context, or two requests met."
+          },
+          "422": {
+            "description": "An asset in the request cannot be drafted."
+          }
+        },
+        "summary": "Generate",
+        "tags": [
+          "generation"
+        ]
+      }
+    },
+    "/api/solutions/{solution_id}/jobs": {
+      "get": {
+        "description": "The newest job of each asset, newest first.",
+        "operationId": "generation_list_jobs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "solution_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Solution Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/JobResponse"
+                  },
+                  "title": "Response Generation List Jobs",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such solution, or no catalog is loaded."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Jobs",
+        "tags": [
+          "generation"
+        ]
+      }
+    },
     "/api/solutions/{solution_id}/notes": {
       "post": {
         "description": "Add pasted text. It becomes one source and one fact, `F:note.<n>`.",
@@ -3070,6 +4051,56 @@
         "summary": "Add Note",
         "tags": [
           "solutions"
+        ]
+      }
+    },
+    "/api/solutions/{solution_id}/plan": {
+      "get": {
+        "description": "The assets the solution's tier asks for, and which can be drafted now. With no tier set, only the asset\nthat recommends one. Optional and when-needed assets are listed but not planned.",
+        "operationId": "generation_get_plan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "solution_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Solution Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such solution, or no catalog is loaded."
+          },
+          "409": {
+            "description": "The solution's tier is no longer in the loaded catalog: set it again."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Plan",
+        "tags": [
+          "generation"
         ]
       }
     },
