@@ -52,8 +52,11 @@ describe("SolutionsPage", () => {
     await openSolutions(adminMe, empty);
 
     expect(await screen.findByRole("heading", { name: "No solutions yet" })).toBeInTheDocument();
-    expect(screen.getByText("Create a solution to start.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Create a solution or import one from an Aha! export to start."),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Create solution" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Import from Aha!" })).toBeEnabled();
   });
 
   it("creates a solution from the dialog and opens it", async () => {
@@ -112,7 +115,9 @@ describe("SolutionsPage", () => {
     await openSolutions(viewerMe);
 
     expect(await screen.findByRole("button", { name: "Create solution" })).toBeDisabled();
-    expect(screen.getByText(/You can read solutions but not create them/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/You can read solutions but not create or import them/),
+    ).toBeInTheDocument();
     // Everything stays readable.
     expect(screen.getByRole("link", { name: "Widget launch" })).toBeInTheDocument();
   });

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, unwrap } from "@/api/client";
 import type { DocumentUpload } from "@/api/types";
+import { fileBodySerializer } from "@/lib/upload";
 
 // Everything about one solution sits under `["solutions", id, ...]`, and the list is `["solutions"]`, so one
 // invalidation by prefix refreshes whatever is on screen.
@@ -81,11 +82,7 @@ export function useAddDocument(id: string) {
           params: { path: { solution_id: id } },
           // The generated body type calls the binary field a string: the serializer sends the real file.
           body: { file: file as unknown as string },
-          bodySerializer: (body) => {
-            const form = new FormData();
-            form.append("file", body.file as unknown as Blob);
-            return form;
-          },
+          bodySerializer: fileBodySerializer,
         }),
       ),
     onSuccess: refresh,

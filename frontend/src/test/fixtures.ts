@@ -4,6 +4,9 @@
  */
 import type {
   ActivityEvent,
+  AhaColumn,
+  AhaImportResult,
+  AhaPreview,
   AssetSummary,
   AssetTypeResponse,
   AuthOptions,
@@ -444,3 +447,81 @@ export const recommendationDraft = draftSummary("classify", "Classify", {
     missing_inputs: [],
   },
 });
+
+const ahaColumns = (sample: string): AhaColumn[] => [
+  {
+    header: "Name",
+    slug: "name",
+    role: "recognised",
+    context_key: "summary",
+    has_value: true,
+    sample,
+  },
+  {
+    header: "Description",
+    slug: "description",
+    role: "passed_through",
+    context_key: null,
+    has_value: true,
+    sample: "Proactive outreach",
+  },
+  {
+    header: "Comments",
+    slug: "comments",
+    role: "ignored",
+    context_key: null,
+    has_value: true,
+    sample: "Looks good to me",
+  },
+  {
+    header: "Owner",
+    slug: "owner",
+    role: "passed_through",
+    context_key: null,
+    has_value: false,
+    sample: "",
+  },
+];
+
+/** An export with two sheets: `Features` (two rows, the first names the tier) and `Epics` (one row). */
+export function ahaPreview(sheet = "Features", row = 0): AhaPreview {
+  const label = sheet === "Epics" ? "Big epic" : ["Widget", "Gadget"][row]!;
+  return {
+    blob_key: "blob-1",
+    sheets: [
+      {
+        name: "Features",
+        row_count: 2,
+        columns: ["Name", "Description", "Comments", "Owner"],
+        rows: [
+          { index: 0, label: "Widget" },
+          { index: 1, label: "Gadget" },
+        ],
+      },
+      {
+        name: "Epics",
+        row_count: 1,
+        columns: ["Name", "Description", "Comments", "Owner"],
+        rows: [{ index: 0, label: "Big epic" }],
+      },
+    ],
+    selected: {
+      sheet,
+      row,
+      label,
+      tier_hint: sheet === "Features" && row === 0 ? "tier_big" : null,
+      columns: ahaColumns(label),
+    },
+  };
+}
+
+/** What importing the first row says: two facts added, one changed, one the same. */
+export const ahaImported: AhaImportResult = {
+  solution_id: solutionFixture.id,
+  created_solution: false,
+  added: ["F:aha.name", "F:aha.description"],
+  changed: ["F:aha.comments"],
+  unchanged: ["F:aha.owner"],
+  tier_hint: "tier_big",
+  source: { id: "src-aha", kind: "aha_file", label: "Widget", seq: 3 },
+};

@@ -8,6 +8,11 @@ type Schemas = components["schemas"];
 
 export type ActivityEvent = Schemas["ActivityEvent"];
 export type ActivityPage = Schemas["ActivityPage"];
+export type AhaColumn = Schemas["ColumnResponse"];
+export type AhaImportRequest = Schemas["ImportRequest"];
+export type AhaImportResult = Schemas["ImportResponse"];
+export type AhaPreview = Schemas["PreviewResponse"];
+export type AhaSheet = Schemas["SheetResponse"];
 export type AssetRef = Schemas["AssetRefOut"];
 export type AssetSummary = Schemas["AssetSummaryResponse"];
 export type AssetTypeResponse = Schemas["AssetTypeResponse"];

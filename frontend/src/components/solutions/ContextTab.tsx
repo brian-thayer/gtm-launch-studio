@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { FileText, Trash2 } from "lucide-react";
 import type { Fact, Source } from "@/api/types";
+import { AhaImportButton, AhaImportDialog } from "@/components/AhaImportDialog";
 import { BrandIcon, EmptyState } from "@/components/brand";
 import {
   ErrorAlert,
@@ -249,9 +250,20 @@ export function ContextTab({ solutionId }: { solutionId: string }) {
   return (
     <div className="space-y-8">
       {!canWrite && <PermissionNote id="context-permission">{NO_WRITE_PERMISSION}</PermissionNote>}
-      <div className="grid gap-8 md:grid-cols-2">
+      <div className="grid gap-8 md:grid-cols-2 xl:grid-cols-3">
         <AddNoteForm solutionId={solutionId} disabled={!canWrite} />
         <UploadDocumentForm solutionId={solutionId} disabled={!canWrite} />
+        <section aria-labelledby="import-aha-heading" className="space-y-3">
+          <h3 id="import-aha-heading" className="text-base font-medium">
+            Import from Aha!
+          </h3>
+          <p className="text-sm text-muted-foreground">
+            Read one row of an Aha! export. Each value becomes a fact the drafts can cite.
+          </p>
+          <AhaImportDialog solutionId={solutionId}>
+            <AhaImportButton describedBy="context-permission" />
+          </AhaImportDialog>
+        </section>
       </div>
 
       <section aria-labelledby="facts-heading" className="space-y-4">

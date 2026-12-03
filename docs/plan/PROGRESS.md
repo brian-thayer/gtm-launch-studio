@@ -652,3 +652,27 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - backend: no change. `uv run pytest -q` 1251 passed, 1 deselected (last run during this step).
   - manual: API, worker (`MockLLM`) and Vite on a throwaway database and the real catalog, in headless Edge: create a solution, add a note, upload a document, set T3, Generate drafts, "3/3 drafts ready" with 3 drafts listed. As the viewer, every control was disabled with an explanation.
   - no Bedrock call was made.
+
+## S27c Aha! import preview dialog (2026-12-03)
+- Built:
+  - `components/AhaImportDialog.tsx`: three steps in one dialog. Select a file (drag and drop or the picker, "Uploading file..."), then review the row: sheet tabs, a row picker (label and row number), a column table with a role chip (text and icon: Recognised, Passed through, Ignored), the 200-character sample, the catalog key a recognised column was tagged with and an "Include column" switch per column (ignored columns start off), the "File says ..." tier chip, and the target (Create solution, or Add to existing solution with "Select a solution"). Then the summary: "Imported row 'X': 12 added, 2 changed, 3 unchanged", or "Nothing new in this row", and an "Open solution" link.
+  - `hooks/useAha.ts` (`useAhaPreview`, `useAhaImport`; the import refreshes the solutions' queries and the activity feed). `lib/upload.ts` holds the multipart serializer that `useAddDocument` and the preview share. `ui/switch.tsx` written by hand from the installed `radix-ui`.
+  - Entry points: "Import from Aha!" in the Solutions header and empty state, and on the Context tab. It is disabled, with a reason, without `import:run` and `context:write`.
+  - Test support: `ahaPreview` and `ahaImported` fixtures and `ahaHandlers` in `src/test/`; `frontend/CLAUDE.md` updated.
+  - Importing sets no tier and starts nothing: a test checks that the only requests sent are the preview and the import.
+- Deviations:
+  - About 2x the card's size budget (the card said about 450 lines). The overrun is the card's own scope, not extras; agreed with the user mid-step.
+  - The dialog is split into a root that wraps the page (`AhaImportDialog`) and a trigger (`AhaImportButton`). A self-contained component put it inside the empty state, and importing the first solution unmounted it before the summary showed. Found only by running against the real backend; a regression test covers it.
+  - The tier chip shows the catalog's label ("File says T1: Strategic launch"); `include_ignored` and `exclude` are header text, the backend's contract.
+  - No e2e spec committed (see follow-ups).
+- Review: `code-reviewer` PASS WITH NITS, nothing blocking. Fixed the sheet-with-no-rows message, a stale import error after switching row, and the `frontend/CLAUDE.md` gaps.
+- Follow-ups:
+  - add the import to S38's end-to-end spec (a throwaway spec passed alone in 6.8 s), together with a fix for `npm run e2e` at the default worker count: with 7 workers the shared API saturates and specs reach 20 to 30 s of their 30 s limit. All 11 pass with `--workers=3`. Pin `workers` or raise `timeout` in `playwright.config.ts`;
+  - `ActivityPage.test.tsx` failed once under parallel load (default 1 s first-render wait); give it a 5 s wait like the solution tests;
+  - the row picker lists at most 200 rows (`PICKER_ROWS`), so a later row of a bigger file is out of reach (a row-number input or paging, with S17b and S19);
+  - step 2 has no "Select another file".
+- Verification:
+  - frontend: `npm run lint`, `typecheck` and `format:check` clean. `npm run test` 183 passed (160 before; 23 new), 18 files.
+  - `npm run e2e`: the 11 existing specs pass on Edge (47 s with `--workers=3`; the first run of the step, at 7 workers, also passed 11, and later runs at 7 workers timed out one or two specs near their 30 s limit with and without the new spec).
+  - manual: headless Edge against the API, demo catalog and `fixtures/demo/aha/aha_export_v1.xlsx`: row 1 became a new solution (no tier, no drafts), then row 2 was added to it with changed and unchanged counts. A preview of row 1 on the real catalog gave `tier_hint: t1`, 4 recognised and 18 passed-through columns.
+  - backend: no change, not run. No Bedrock call was made.

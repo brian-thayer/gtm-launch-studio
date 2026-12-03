@@ -15,6 +15,8 @@ import type {
   Solution,
 } from "@/api/types";
 import {
+  ahaImported,
+  ahaPreview,
   briefAssetType,
   catalogBrand,
   catalogMatrix,
@@ -208,6 +210,29 @@ export function solutionHandlers(world: SolutionWorld, calls: Call[] = []): Http
       await record(request);
       world.facts = world.facts.filter((fact) => fact.source.id !== params.sourceId);
       return new HttpResponse(null, { status: 204 });
+    }),
+  ];
+}
+
+/**
+ * The two Aha! endpoints. A preview answers from `ahaPreview(sheet, row)` and records the sheet and row it was
+ * asked for (`null` when absent); an import records its body and answers `ahaImported`. A test that needs another
+ * answer puts its own handler first with `server.use`.
+ */
+export function ahaHandlers(calls: Call[] = []): HttpHandler[] {
+  return [
+    http.post("*/api/aha/preview", ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      const sheet = params.get("sheet");
+      const row = params.get("row");
+      calls.push({ method: "POST", path: "/api/aha/preview", body: { sheet, row } });
+      return HttpResponse.json(
+        ahaPreview(sheet ?? undefined, row === null ? undefined : Number(row)),
+      );
+    }),
+    http.post("*/api/aha/import", async ({ request }) => {
+      calls.push({ method: "POST", path: "/api/aha/import", body: await request.json() });
+      return HttpResponse.json(ahaImported);
     }),
   ];
 }
