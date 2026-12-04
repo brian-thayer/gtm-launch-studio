@@ -40,6 +40,7 @@ Order: run the code steps first (S10a → S10 → S10b → S15 → S15b), becaus
 | S12 | Ingest brand guidelines (`/ingest-brand-guidelines`) | done | S10b | **review terminology and legal, logo decision** |
 | S13 | Define asset types (`/add-asset-type`) | done | S11 | **MVP set, review** |
 | S14 | Gold examples (`/add-gold-example`) | blocked (waiting on the user's colleagues' examples; nothing in code needs it, see MV) | S13 | **examples, redaction sign-off** |
+| S13d | Competitive research: LLM-proposed facts, human-accepted, with sources (added 2026-12-04) | deferred (after MV) | S13c, S29 | **approve each Bedrock run; accept or reject facts** |
 | — | **/review-milestone M2** (Opus) | blocked (runs when S14 lands, or after MV checkpoint 3, whichever the user chooses) | S10a–S15b | |
 
 ## MV: Generate-first slice (re-sequenced 2026-11-30; step cards written; ADR-0007)
@@ -59,9 +60,20 @@ Order: run the code steps first (S10a → S10 → S10b → S15 → S15b), becaus
 | S27a | Brand theme from the catalog (palette, fonts, logo, pictograms), app shell, UX copy pass (ADR-0008) | done | S15b | approve `npm install @fontsource/*` and committing 13 pictograms (agreed 2026-12-03) |
 | S27 | Solution workspace UI: solutions list, context, tier, plan, Generate with progress | done | S27a, S32, S16, S21 | |
 | S27c | Aha! import preview dialog | done | S27, S17 | |
-| S38 | Draft viewer (citations, checks, regenerate, copy, download), end-to-end spec (**checkpoint 3**) | in progress (code done; checkpoint 3 waits for the user) | S27, S27c | **the user approves a real run and judges the T3, T2 and T1 sets** |
+| S38 | Draft viewer (citations, checks, regenerate, copy, download), end-to-end spec. Checkpoint 3 moved to S43 on 2026-12-04 | done (2026-12-03) | S27, S27c | |
+| S13b | Primary format per asset type, PPTX on three types, new `battlecard` and `pitch_deck` types (added 2026-12-04) | todo | S38 | **review the primary-format table and the two new types** |
+| S13e | Define five more T1 core types: `sales_play`, `product_page`, `se_demo`, `internal_briefing_training`, `cs_impact` (added 2026-12-04) | todo | S13b | **per-type answers and review** |
+| S13c | Shared competitor profile as context for the battlecard (added 2026-12-04). **Gather the user's competitor material now, in parallel** | todo | S13b, S16 | **competitors, existing facts, where the profile lives** |
+| S32b | Applied triggers and opted-in optional assets, trimmed (added 2026-12-04) | todo | S32, S13b | |
+| S34b | Writer schemas for the `battlecard` and `deck` families | todo | S34, S13b | **review the structures; approve a real run** |
+| S39 | HTML, MD and JSON renderers with the brand theme and a family registry; download menu in the viewer (promoted from M6) | todo | S34, S38 | **review a rendered sample; approve one small real Bedrock run (early smoke check)** |
+| S39b | Charts, diagrams and icons as structured visuals rendered to on-brand SVG | todo | S39, S34b | **review samples; icon list** |
+| S40 | DOCX, PPTX and PDF renderers, embedding the S39b visuals (promoted from M6) | todo | S39, S39b, S34b | approve `uv add python-pptx`; **review a DOCX and a PPTX** |
+| S43 | Asset pack download (zip by audience, with manifest) and **checkpoint 3** (moved here from S38 on 2026-12-04): a real run on T3, T2 and T1 solutions, reviewed by the user in the final formats (promoted from M7) | todo | S40, S32b, S13e | **the user approves the run and reviews the pack** |
 
-**After MV (the original steps resume, in this order):** S14 gold examples (into the empty slot S31 leaves) and `/review-milestone M2` → opt-in triggers and optional assets (unlocks `onboarding_guide`) → S35 judges → S22 extraction with S24 gaps and S23 corrections (and an optional LLM column-meaning pass for the Aha! importer) → S36 approvals, RBAC and the co-approver decision (then tier-setting moves to the tier decider's approver roles) → S37 freshness → S17b and S19 (several rows into one solution, saved mapping profiles, stage and gate questions), S18, S20 → M6 rendering and video → M7. Catalog work (`/add-asset-type` for the 17 undefined types) can run in parallel at any time; the planner lists an undefined type as "not defined yet".
+**MV order, re-sequenced 2026-12-04 (goal: an array of GTM assets, in several formats, by tier, as early as possible):** S38 (done) → S13b → S13e → S13c (the user's competitor material, gathered in parallel from the start) → S32b → S34b → S39 → S39b → S40 → S43 and checkpoint 3 (the first review of real AI copy, once it can be read in the final formats). Deferred past the MV: change monitoring (S37), video (S42 and `internal_launch_video`), gold examples (S14), evals and metrics (S44, S45), releases (S41), competitive research (S13d). Judges (S35) and the approval workflow (S36, S38b) come right after checkpoint 3; until then every pack is labelled "Draft, not approved". `customer_email` (needs the `email_set` family) stays out of the MV.
+
+**After MV (the original steps resume, in this order):** S14 gold examples (into the empty slot S31 leaves) and `/review-milestone M2` → opt-in triggers and optional assets (unlocks `onboarding_guide`) → S35 judges → S22 extraction with S24 gaps and S23 corrections (and an optional LLM column-meaning pass for the Aha! importer) → S36 approvals, RBAC and the co-approver decision (then tier-setting moves to the tier decider's approver roles) → S37 freshness → S17b and S19 (several rows into one solution, saved mapping profiles, stage and gate questions), S18, S20 → S13d competitive research → S41 releases and S42 video (the rest of M6) → M7. Catalog work (`/add-asset-type` for the 17 undefined types) can run in parallel at any time; the planner lists an undefined type as "not defined yet".
 
 ## M3: Progressive product context (outline; the MV steps were carded on 2026-11-30; the rest are written at the M2 review)
 Status of each step: **MV** = built in the generate-first slice, trimmed (see its card); **deferred** = waits behind MV.
@@ -98,16 +110,13 @@ Status of each step: **MV** = built in the generate-first slice, trimmed (see it
 | S35 | Deferred. Judges: deterministic + rubric LLM panel + auto-revision | `agents/judges.py`, `config/prompts/judge.md.j2` |
 | S36 | Deferred. Review state machine, RBAC approvals, edit capture | `workflow/gates.py` |
 | S37 | Deferred. Freshness: snapshot diff → stale → regenerate-with-diff (MV shows only a non-triggering "context changed" hint) | `workflow/gates.py` (stale), `orchestrator.refresh_stale` |
-| S38 | **MV (trimmed, own card again since ADR-0008).** Draft viewer with citations and checks, plus the slice's e2e spec and checkpoint 3. Judge flags, redline and approve deferred to S38b | `app/pages/4_Review_Queue.py` (ideas only) |
+| S38 | **MV (trimmed, own card again since ADR-0008).** Draft viewer with citations and checks, plus the slice's e2e spec. Checkpoint 3 moved to S43. Judge flags, redline and approve deferred to S38b | `app/pages/4_Review_Queue.py` (ideas only) |
 
-## M6: Rendering, launch, video (outline)
+## M6: Launch and video (outline; S39, S39b, S40 and S43 moved into the MV on 2026-12-04)
 | Step | Title | Ports |
 |---|---|---|
-| S39 | HTML/MD/JSON renderers with a family registry, brand theme, pack index | `render/html.py`, `render/md.py`, `render/publish.py`, `render/templates/` |
-| S40 | DOCX, PPTX (corporate templates), PDF via headless Edge | `render/docx_render.py`, `render/slides.py` |
 | S41 | Releases, next-launch pick, release pack | `workflow/launch.py`, `tests/test_launch.py` |
 | S42 | Launch videos: scene schema, budget, SAPI + ffmpeg, SRT, preview (Windows worker) | `render/video.py`, `render/video_budget.py`, `tts/`, `config/video.yaml` |
-| S43 | Asset Library: downloads, provenance, history | `app/pages/5_Asset_Library.py` (ideas only) |
 
 ## M7: Demo story, measurement, hardening readiness (outline)
 | Step | Title |
@@ -133,11 +142,11 @@ Status of each step: **MV** = built in the generate-first slice, trimmed (see it
 - Editing the catalog in the UI (files plus review stay the source of truth until then).
 - **Asset types S13 left out** (run `/add-asset-type <key>`; each is already named in `tiers.yaml`, and until it has a folder the validator warns). Every T1 asset below should set `depends_on: [customer_value_positioning]`, the foundation brief.
   - define asset type `sales_play`: T1 core, G1. One play that combines talk track, objections and selling guidance (proposal slide 4).
-  - define asset type `battlecard`: T1 core and the T2 `customer_conversations_change` trigger, G1, family `battlecard`. The same type as T2's "Battlecard / FAQ". **Confirm the gate with the user (S11 question 9):** G1 was assumed by analogy with `support_impact_kb`, never asked.
+  - ~~define asset type `battlecard`~~ and `pitch_deck`: now S13b. Both internal, PPTX primary, PMM approves, G1; `battlecard` is T1 core plus the T2 `customer_conversations_change` trigger, `pitch_deck` is T1 core only; neither depends on `customer_value_positioning`.
   - define asset type `se_demo`: T1 core, G1.
   - define asset type `internal_briefing_training`: T1 core, G1. One key for "Internal briefing + training"; split it if the two differ in audience or job.
   - define asset type `cs_impact`: T1 core, G1.
-  - define asset type `pitch_deck_datasheet`: T1 core, G1. A deck and a datasheet are two output families (`deck`, `generic_doc`): decide whether to split when defining.
+  - define asset type `datasheet`: T1, external, family `generic_doc`, PDF primary. Split from the old `pitch_deck_datasheet` key (the deck is `pitch_deck`, S13b).
   - define asset type `product_page`: T1 core, G1.
   - define asset type `customer_email`: T1 core, G1, family `email_set`. Stays separate from `customer_notice`.
   - define asset type `team_heads_up`: T3 optional, G1.

@@ -1,9 +1,9 @@
-# S38: Draft viewer, end-to-end flow and checkpoint 3 (trimmed for the generate-first slice)
+# S38: Draft viewer and end-to-end flow (trimmed for the generate-first slice; checkpoint 3 moved to S43)
 
-Status: in progress (code, tests and e2e done 2026-12-03; checkpoint 3 waits for the user's Bedrock run)
+Status: done (code, tests and e2e 2026-12-03). Checkpoint 3 moved to S43 on 2026-12-04, so the first review of real AI copy happens once it can be read in the final formats.
 Milestone: MV (see ADR-0007, ADR-0008)
 Depends on: S27, S27c
-Human in the loop: yes (**checkpoint 3:** the user approves a real Bedrock run on a real solution and judges the T3, T2 and T1 sets)
+Human in the loop: no (checkpoint 3 moved to S43)
 Size budget: about 550 lines of frontend source and tests, one session
 
 ## Goal
@@ -39,7 +39,7 @@ The viewer is where the user judges the drafts. Its banner and the absence of an
 - [ ] `npm run test` covers the cases above and passes; `lint`, `typecheck` and `format:check` pass.
 - [ ] `npm run e2e` passes on `MockLLM`, including the existing specs.
 - [ ] Nothing in the UI uses the words "approved" or "approve" for a draft, and no button changes a draft's status.
-- [ ] **Checkpoint 3 (user-approved Bedrock run):** with `GTM_LLM_PROVIDER=bedrock GTM_ALLOW_BEDROCK=1` in the dev runner, build one real solution from an Aha! row and a document, and generate the T3, T2 and T1 sets. Record in `## Notes`:
+- [x] ~~**Checkpoint 3 (user-approved Bedrock run):**~~ **Moved to S43 (2026-12-04), where it keeps this recording list.** with `GTM_LLM_PROVIDER=bedrock GTM_ALLOW_BEDROCK=1` in the dev runner, build one real solution from an Aha! row and a document, and generate the T3, T2 and T1 sets. Record in `## Notes`:
   - the token totals per run;
   - the drafts the user judged good and bad;
   - the checks' hit rates;

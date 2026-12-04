@@ -712,3 +712,7 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - backend: no code change. `uv run pytest -q` 1,251 passed.
   - No Bedrock call was made.
 
+## Re-plan: checkpoint 3 moved from S38 to S43 (2026-12-04)
+- The user decided that reviewing AI-generated copy only makes sense once it can be read in the final formats (HTML, DOCX, PPTX, PDF).
+- S38 is closed as done (code, tests and e2e of 2026-12-03). Checkpoint 3 and its recording list (token totals for T3, T2 and T1, good and bad drafts, check hit rates, cache reads) now live in S43's card, with the real run covering the full packs.
+- The earlier "checkpoint 4" in S43 is renamed checkpoint 3, so there is only one. S13b no longer waits on it.
