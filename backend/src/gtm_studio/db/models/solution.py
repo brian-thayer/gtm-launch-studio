@@ -33,11 +33,12 @@ class ContextSource(IdMixin, Base):
 
     solution_id: Mapped[str] = mapped_column(ForeignKey("solutions.id"))
     seq: Mapped[int] = mapped_column(Integer)
-    kind: Mapped[str] = mapped_column(String(20))  # note | document | aha_file
+    kind: Mapped[str] = mapped_column(String(20))  # note | document | aha_file | profile
     label: Mapped[str] = mapped_column(String(200))
     blob_key: Mapped[str | None] = mapped_column(String(255), default=None)  # the stored file (S21)
     meta: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=None)
-    created_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    # NULL is the system: the competitor profile source made while a background job builds a snapshot.
+    created_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), default=None)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     removed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
     removed_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), default=None)

@@ -18,7 +18,7 @@ from gtm_studio.db.models.app_meta import INSTALL_ID_KEY, AppMeta
 from gtm_studio.db.models.asset import Asset, AssetVersion
 from gtm_studio.db.models.identity import User
 from gtm_studio.db.models.llm import LlmCall
-from gtm_studio.db.models.solution import ContextSnapshot, Solution
+from gtm_studio.db.models.solution import ContextSnapshot, ContextSource, Fact, FactVersion, Solution
 from gtm_studio.settings import Settings
 
 SRC = Path(__file__).resolve().parents[2] / "src"
@@ -47,7 +47,7 @@ def test_a_fresh_database_is_not_migrated_and_asking_does_not_create_it(
 
 
 def test_upgrade_creates_app_meta_with_an_install_id(settings: Settings, migrated_engine: Engine) -> None:
-    assert migrate.current(settings) == "0009_jobs" == migrate.head(settings)
+    assert migrate.current(settings) == "0010_profile_source" == migrate.head(settings)
     assert {
         "app_meta",
         "alembic_version",
@@ -169,6 +169,59 @@ def test_a_database_at_0008_with_drafts_upgrades_to_0009_and_keeps_every_row(set
         targets = {fk["referred_table"] for fk in inspect(engine).get_foreign_keys("llm_calls")}
         assert targets == {"users", "jobs"}
         assert {ix["name"] for ix in inspect(engine).get_indexes("llm_calls")} == {"ix_llm_calls_created_at"}
+    finally:
+        engine.dispose()
+
+
+def test_a_database_at_0009_with_facts_upgrades_to_0010_and_stores_a_system_source(
+    settings: Settings,
+) -> None:
+    """``created_by_user_id`` becomes nullable (the system made a competitor profile source).
+    ``fact_versions`` references ``context_sources``, so the rebuild needs foreign keys off (``env.py``):
+    no row may be lost."""
+    migrate.upgrade(settings, "0009_jobs")
+    engine = make_engine(settings)
+    try:
+        with Session(engine) as session:
+            user = User(email="a@example.test", display_name="A", auth_provider="dev")
+            session.add(user)
+            session.flush()
+            solution = Solution(name="S", created_by_user_id=user.id)
+            session.add(solution)
+            session.flush()
+            source = ContextSource(
+                solution_id=solution.id, seq=1, kind="note", label="N", created_by_user_id=user.id
+            )
+            fact = Fact(solution_id=solution.id, keypath="note.1")
+            session.add_all([source, fact])
+            session.flush()
+            session.add(
+                FactVersion(
+                    fact_id=fact.id, version=1, source_id=source.id, label="N", value="v", value_hash="h"
+                )
+            )
+            session.commit()
+            source_id, solution_id = source.id, solution.id
+
+        migrate.upgrade(settings)
+
+        assert migrate.current(settings) == migrate.head(settings)
+        columns = {c["name"]: c for c in inspect(engine).get_columns("context_sources")}
+        assert columns["created_by_user_id"]["nullable"] is True
+        with engine.connect() as connection:
+            assert connection.execute(text("SELECT id FROM context_sources")).scalars().all() == [source_id]
+            assert connection.execute(text("SELECT source_id FROM fact_versions")).scalars().all() == [
+                source_id
+            ]
+            assert connection.execute(text("PRAGMA foreign_key_check")).fetchall() == []
+        with Session(engine) as session:
+            session.add(
+                ContextSource(solution_id=solution_id, seq=2, kind="profile", label="Competitor profile")
+            )
+            session.commit()
+            assert session.scalars(
+                select(ContextSource.created_by_user_id).where(ContextSource.seq == 2)
+            ).all() == [None]
     finally:
         engine.dispose()
 

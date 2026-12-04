@@ -66,6 +66,18 @@ def plan(
     return Plan(tier_key, tuple(items), _available_later(catalog, tier_key, set(keys)))
 
 
+def profile_applies(catalog: Catalog, tier_key: str | None) -> bool:
+    """Does the tier's plan need the shared competitor profile (S13c)? Yes when the profile has competitors
+    and a defined asset in the plan lists, in its ``required_context``, a context key that one of the
+    profile's fields files its facts under. Data decides, not an asset's name. An asset the family can't
+    draft yet still counts: the tier asks for it. No tier, or one the catalog lacks, needs nothing."""
+    profile = catalog.competitors
+    if tier_key is None or not profile.competitors or not any(t.key == tier_key for t in catalog.tiers.tiers):
+        return False
+    keys = profile.context_keys()
+    return any(keys.intersection(item.required_context) for item in plan(catalog, tier_key).items)
+
+
 def _item(catalog: Catalog, key: str, supported: Collection[str]) -> PlanItem:
     asset = catalog.asset_types.get(key)
     if asset is None:

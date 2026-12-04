@@ -59,7 +59,7 @@ class SolutionResponse(BaseModel):
 
 class SourceResponse(BaseModel):
     id: str
-    kind: Literal["note", "document", "aha_file"]
+    kind: Literal["note", "document", "aha_file", "profile"]
     label: str
     seq: int
 

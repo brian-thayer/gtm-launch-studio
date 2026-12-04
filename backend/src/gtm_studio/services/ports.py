@@ -229,14 +229,14 @@ class ContextRepository(Protocol):
         solution_id: str,
         kind: ContextSourceKind,
         label: str,
-        created_by_user_id: str,
+        created_by_user_id: str | None,
         *,
         at: datetime,
         blob_key: str | None = None,
         meta: dict[str, Any] | None = None,
     ) -> ContextSource:
         """Add a source. Its ``seq`` is one more than the highest the solution has ever used, removed
-        sources included, so a number is never reused."""
+        sources included, so a number is never reused. ``None`` for the creator is the system."""
         ...
 
     def get_source(self, solution_id: str, source_id: str) -> ContextSource | None:
@@ -248,7 +248,13 @@ class ContextRepository(Protocol):
         if there are several); None otherwise. How a file added twice is recognised."""
         ...
 
-    def mark_source_removed(self, source_id: str, removed_by_user_id: str, *, at: datetime) -> None: ...
+    def find_live_source_by_kind(self, solution_id: str, kind: ContextSourceKind) -> ContextSource | None:
+        """The solution's newest source of this kind that has not been removed; None when there is none."""
+        ...
+
+    def mark_source_removed(
+        self, source_id: str, removed_by_user_id: str | None, *, at: datetime
+    ) -> None: ...
 
     def add_fact_version(
         self,

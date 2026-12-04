@@ -1,0 +1,28 @@
+# DEMO ONLY: synthetic, not a real company's GTM framework
+fields:
+  - { key: summary, label: Summary, context_key: aha.competitors }
+  - { key: strengths, label: Strengths, context_key: aha.competitors }
+  - { key: weaknesses, label: Weaknesses, context_key: aha.competitors }
+  - { key: where_we_win, label: Where we win, context_key: aha.competitors }
+
+competitors:
+  - key: northwind_comms
+    name: Northwind Comms
+    source: Invented for the demo
+    date: 2026-01-15
+    values:
+      summary: A made-up communications vendor, used only to show how competitor facts reach a draft.
+      strengths:
+        - Broad catalogue of channels
+        - Large partner network
+      weaknesses:
+        - Setup takes weeks
+      where_we_win: Faster setup, with one workspace for every channel.
+  - key: contoso_voice
+    name: Contoso Voice
+    source: Invented for the demo
+    date: 2026-01-15
+    values:
+      summary: A second made-up vendor that focuses on voice.
+      weaknesses:
+        - No messaging channels

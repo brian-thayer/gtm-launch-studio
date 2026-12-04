@@ -1509,7 +1509,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "note" | "document" | "aha_file";
+            kind: "note" | "document" | "aha_file" | "profile";
             /** Label */
             label: string;
             /** Seq */

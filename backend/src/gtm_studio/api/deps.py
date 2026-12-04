@@ -64,14 +64,16 @@ SolutionServiceDep = Annotated[SolutionService, Depends(get_solution_service)]
 def get_context_service(
     uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)],
     settings: Annotated[Settings, Depends(get_settings)],
+    catalog: CatalogServiceDep,
 ) -> ContextService:
     """Built per request. Making the blob store and the extractor does no IO and imports no document
-    library (those load on the first upload)."""
+    library (those load on the first upload). The catalog brings the shared competitor profile."""
     return ContextService(
         uow_factory,
         blobs=build_blob_store(settings),
         extractor=build_document_extractor(settings),
         limits=document_limits(settings),
+        catalog=catalog,
     )
 
 
@@ -104,7 +106,7 @@ def get_job_service(
 ) -> JobService:
     """Plans and queues drafts. It only builds snapshots, so its ``ContextService`` needs no blob store: the
     API never calls a model (the worker does)."""
-    return JobService(uow_factory, catalog, ContextService(uow_factory))
+    return JobService(uow_factory, catalog, ContextService(uow_factory, catalog=catalog))
 
 
 JobServiceDep = Annotated[JobService, Depends(get_job_service)]
@@ -114,7 +116,7 @@ def get_draft_service(
     uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)],
     catalog: CatalogServiceDep,
 ) -> DraftService:
-    return DraftService(uow_factory, catalog)
+    return DraftService(uow_factory, catalog, ContextService(uow_factory, catalog=catalog))
 
 
 DraftServiceDep = Annotated[DraftService, Depends(get_draft_service)]

@@ -92,7 +92,7 @@ class JobService:
         solution = self._solution(solution_id)
         catalog_hash = self._catalog.current.version_hash
         targets = self._select(self._plan(solution), asset_keys)
-        if not self._context.current_facts(solution_id):  # before building: a refusal writes nothing
+        if not self._context.has_context(solution_id):  # before building: a refusal writes nothing
             raise ConflictError(
                 "the solution has no context yet: add a note, a document or an Aha! row first"
             )

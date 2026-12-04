@@ -1,0 +1,36 @@
+# The shared competitor profile (S13c, ADR-0009): the competitors and what is known about them, kept once for every
+# solution. A solution whose plan needs competitor facts (an asset type whose `required_context` lists a context key
+# below) gets each value as a fact with the stable ID `F:competitor.<competitor key>.<field key>`, so a draft can
+# cite it. Editing this file changes the catalog version hash and shows as changed context on every solution that uses
+# it. Reload the catalog (admin) and run `gtm catalog validate` after a change.
+#
+# TODO(confirm): no competitors yet. The user supplies them (S13c, human in the loop): each one needs a source and a
+#   date, and at least one value. Never put anything here that is not in the user's own material.
+# TODO(confirm): which context key each field feeds is inferred (S13c). The user agreed the field list on 2026-12-04;
+#   the mapping to solution.competitors / differentiators / objections is not theirs.
+#
+# fields: what the profile says about each competitor. `key` is a keypath segment ([a-z0-9_]), `label` is what a reader
+#   sees, `context_key` is the catalog context key (it must list `profile` among its sources).
+fields:
+  - { key: summary, label: Summary, context_key: solution.competitors }
+  - { key: strengths, label: Strengths, context_key: solution.competitors }
+  - { key: weaknesses, label: Weaknesses, context_key: solution.competitors }
+  - { key: objections, label: Typical objections and answers, context_key: solution.objections }
+  - { key: where_we_win, label: Where we win, context_key: solution.differentiators }
+  - { key: where_we_lose, label: Where we lose, context_key: solution.differentiators }
+  - { key: proof_points, label: Proof points, context_key: solution.differentiators }
+
+# competitors: one entry each. `key` is a keypath segment and never changes once drafts cite it. `source` says where the
+#   values came from and `date` when they were checked (both are required, and both travel with every fact). A value is
+#   a text or a list of texts; a list becomes bullet lines inside one fact. Write an objection and its answer as one
+#   item, "Objection: ... Answer: ...". Leave a field out when there is nothing to say. Example, as a comment:
+#
+#   - key: example_co
+#     name: Example Co
+#     source: Analyst report, Q3 review
+#     date: 2026-11-02
+#     values:
+#       summary: One or two sentences on who they are and how they position.
+#       strengths: ["First strength", "Second strength"]
+#       objections: ["Objection: ... Answer: ..."]
+competitors: []

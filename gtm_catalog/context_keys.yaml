@@ -76,12 +76,12 @@ context_keys:
 
   # ------------------------------------------------------------------------------------------- S13b
   # The competitor facts the battlecard draws on (user decision, 2026-12-04: the battlecard needs competitor facts
-  # in the context). S13c adds a shared competitor profile as a further source and S13d lets research propose
-  # facts; until then they arrive from documents, notes and Q&A. The sources name no field for any of them, so the
-  # names, types and descriptions are inferred (S13b), not the user's.
+  # in the context). S13c added the shared competitor profile (competitors.yaml) as a further source, `profile`.
+  # S13d lets research propose facts; until then they arrive from documents, notes and Q&A. The sources name no
+  # field for any of them, so the names, types and descriptions are inferred (S13b), not the user's.
   # TODO(confirm): are these the three facts a battlecard needs, and is one list per fact the right shape?
 
   # source: lifecycle document, T1 and T2 rows ("battlecard"); the role table's Sales Enablement row (objection handling).
-  - { key: solution.competitors, label: "Competitors", description: "The competitors or alternatives a customer weighs this solution against, one item per competitor, with the source of each statement about it.", type: list, sources: [document, note, qa] }
-  - { key: solution.differentiators, label: "Differentiators", description: "What sets this solution apart from those competitors or alternatives, one item per difference, each tied to a capability and to the competitor it is set against.", type: list, sources: [document, note, qa] }
-  - { key: solution.objections, label: "Common objections", description: "What customers or sellers push back with when this solution comes up, one item per objection, with any answer already agreed.", type: list, sources: [document, note, qa] }
+  - { key: solution.competitors, label: "Competitors", description: "The competitors or alternatives a customer weighs this solution against, one item per competitor, with the source of each statement about it.", type: list, sources: [document, note, qa, profile] }
+  - { key: solution.differentiators, label: "Differentiators", description: "What sets this solution apart from those competitors or alternatives, one item per difference, each tied to a capability and to the competitor it is set against.", type: list, sources: [document, note, qa, profile] }
+  - { key: solution.objections, label: "Common objections", description: "What customers or sellers push back with when this solution comes up, one item per objection, with any answer already agreed.", type: list, sources: [document, note, qa, profile] }

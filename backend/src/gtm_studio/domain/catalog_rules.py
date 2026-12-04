@@ -45,6 +45,7 @@ def validate(
     _check_tiers(catalog, out)
     _check_asset_types(catalog, families, formats, out)
     _check_dependencies(catalog, out)
+    _check_competitors(catalog, out)
     _check_brand(catalog, out)
     if not catalog.lifecycle.approved_gate_values:
         out.error("lifecycle.yaml: approved_gate_values", "empty: no gate value would count as approved")
@@ -267,6 +268,64 @@ def _cycles(graph: Mapping[str, list[str]]) -> list[list[str]]:
         if node not in state:
             visit(node)
     return [list(cycle) for cycle in found]
+
+
+# -------------------------------------------------------------- competitors
+_COMPETITORS = "competitors.yaml"
+PROFILE_KEY = re.compile(r"[a-z0-9_]{1,60}")  # a keypath segment: ``competitor.<key>.<field>``
+PROFILE_FIELD_KEY = re.compile(r"[a-z0-9_]{1,40}")
+PROFILE_NAME_MAX = 100  # the fact label is "<name>: <field label>", and a label holds 300 characters
+PROFILE_LABEL_MAX = 100
+PROFILE_SOURCE_MAX = 300
+
+
+def _check_competitors(catalog: Catalog, out: _Issues) -> None:
+    """The shared competitor profile (S13c): every entry says where and when it was checked, every value is
+    non-empty, and each field files its facts under a context key that lists ``profile`` as a source."""
+    profile = catalog.competitors
+    field_keys = {field.key for field in profile.fields}
+    for key in _duplicates(field.key for field in profile.fields):
+        out.error(f"{_COMPETITORS}: fields", f"duplicate field key {key!r}")
+    for field in profile.fields:
+        where = f"{_COMPETITORS}: fields[{field.key}]"
+        if not PROFILE_FIELD_KEY.fullmatch(field.key):
+            out.error(where, f"field key {field.key!r} must match [a-z0-9_]{{1,40}}")
+        if not field.label.strip() or len(field.label) > PROFILE_LABEL_MAX:
+            out.error(f"{where}.label", f"the label must have 1 to {PROFILE_LABEL_MAX} characters")
+        context_key = catalog.context_keys.get(field.context_key)
+        if context_key is None:
+            out.error(f"{where}.context_key", f"unknown context key {field.context_key!r}")
+        elif "profile" not in context_key.sources:
+            out.error(
+                f"{where}.context_key",
+                f"context key {field.context_key!r} does not list 'profile' among its sources",
+            )
+    if profile.competitors and not profile.fields:
+        out.error(f"{_COMPETITORS}: fields", "competitors are listed but no fields are defined")
+    for key in _duplicates(competitor.key for competitor in profile.competitors):
+        out.error(f"{_COMPETITORS}: competitors", f"duplicate competitor key {key!r}")
+    for competitor in profile.competitors:
+        where = f"{_COMPETITORS}: competitors[{competitor.key}]"
+        if not PROFILE_KEY.fullmatch(competitor.key):
+            out.error(where, f"competitor key {competitor.key!r} must match [a-z0-9_]{{1,60}}")
+        if not competitor.name.strip() or len(competitor.name) > PROFILE_NAME_MAX:
+            out.error(f"{where}.name", f"the name must have 1 to {PROFILE_NAME_MAX} characters")
+        if not competitor.source.strip():
+            out.error(f"{where}.source", "an entry needs a source: where its values were taken from")
+        elif len(competitor.source) > PROFILE_SOURCE_MAX:
+            out.error(f"{where}.source", f"the source is longer than {PROFILE_SOURCE_MAX} characters")
+        for name in sorted(set(competitor.values) - field_keys):
+            out.error(f"{where}.values", f"unknown field {name!r}: define it under fields")
+        if not any(_has_text(value) for value in competitor.values.values()):
+            out.error(f"{where}.values", "the entry has no values")
+        for name, value in sorted(competitor.values.items()):
+            items = [value] if isinstance(value, str) else value
+            if not items or not all(item.strip() for item in items):
+                out.error(f"{where}.values.{name}", "empty: leave the field out or give it text")
+
+
+def _has_text(value: str | list[str]) -> bool:
+    return any(item.strip() for item in ([value] if isinstance(value, str) else value))
 
 
 # -------------------------------------------------------------------- brand

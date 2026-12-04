@@ -3,6 +3,12 @@
 
 Every state change is audited in the unit of work that makes it. The audit ``details`` hold IDs, sequence
 numbers and hashes, never a note's or document's text, title or file name.
+
+**The shared competitor profile** (S13c, ADR-0009) is part of a solution's context only when its plan needs
+it (``profile_applies``). ``current_facts`` and ``current_snapshot_hash`` then count its facts as if they were
+stored, without writing anything, so a change to the profile shows as changed context at once. Building a
+snapshot stores them (``_sync_profile``) in a ``profile`` source, because a snapshot freezes stored fact
+versions. Both views give the same ``snapshot_hash``.
 """
 
 from collections.abc import Callable
@@ -10,28 +16,38 @@ from datetime import datetime
 
 from gtm_studio.domain.audit import AuditAction
 from gtm_studio.domain.clock import utcnow
+from gtm_studio.domain.competitors import ProfileFact
 from gtm_studio.domain.documents import DocumentAdded, DocumentLimits, display_file_name, file_suffix
 from gtm_studio.domain.errors import InvalidInputError, NotFoundError, PayloadTooLargeError
 from gtm_studio.domain.identity import Actor
+from gtm_studio.domain.planner import profile_applies
 from gtm_studio.domain.solution import (
     LABEL_MAX_CHARS,
     NOTE_MAX_CHARS,
+    PROFILE_SOURCE_ID,
+    PROFILE_SOURCE_KIND,
+    PROFILE_SOURCE_LABEL,
     ContextSource,
     FactView,
     SnapshotView,
+    Solution,
     SourceRef,
     fact_display_id,
     snapshot_hash,
 )
+from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.ports import BlobStore, DocumentExtractor, UnitOfWork, UnitOfWorkFactory
 from gtm_studio.services.solutions import SOLUTION_ENTITY
 
 DEFAULT_NOTE_LABEL = "Note"
+PROFILE_SOURCE = SourceRef(id=PROFILE_SOURCE_ID, kind=PROFILE_SOURCE_KIND, label=PROFILE_SOURCE_LABEL, seq=0)
+_PROFILE_NOT_REMOVABLE = "the competitor profile comes from the catalog: edit competitors.yaml to change it"
 
 
 class ContextService:
     """``blobs`` and ``extractor`` are needed only by ``add_document``; the services that read facts (a job
-    building a snapshot) don't pass them."""
+    building a snapshot) don't pass them. ``catalog`` is how the shared competitor profile reaches a solution;
+    without it (or with no catalog loaded) a solution has only the context its people supplied."""
 
     def __init__(
         self,
@@ -41,9 +57,11 @@ class ContextService:
         blobs: BlobStore | None = None,
         extractor: DocumentExtractor | None = None,
         limits: DocumentLimits | None = None,
+        catalog: CatalogService | None = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._clock = clock
+        self._catalog = catalog
         self._blobs = blobs
         self._extractor = extractor
         self._limits = limits or DocumentLimits()
@@ -162,9 +180,13 @@ class ContextService:
         removed does nothing (and audits nothing). ``NotFoundError`` when the solution has no such source."""
         with self._uow_factory() as uow:
             _require_solution(uow, solution_id)
+            if source_id == PROFILE_SOURCE_ID:
+                raise InvalidInputError(_PROFILE_NOT_REMOVABLE)
             source = uow.context.get_source(solution_id, source_id)
             if source is None:
                 raise NotFoundError("no such source")
+            if source.kind == PROFILE_SOURCE_KIND:
+                raise InvalidInputError(_PROFILE_NOT_REMOVABLE)
             if source.is_removed:
                 return
             uow.context.mark_source_removed(source_id, actor.id, at=self._clock())
@@ -177,18 +199,35 @@ class ContextService:
             )
 
     def current_facts(self, solution_id: str) -> list[FactView]:
-        """Every fact at its current version, by source then keypath. ``NotFoundError`` for an unknown
-        solution."""
+        """Every fact at its current version, by source then keypath: what the people added, then the shared
+        competitor profile's facts when the solution's plan needs them. A read never writes, so those are
+        shown as the profile has them now, under the source ``PROFILE_SOURCE``. (A snapshot orders by source
+        ``seq``, so a note added after the profile was first stored follows it there. The hash does not care.)
+        ``NotFoundError`` for an unknown solution."""
+        with self._uow_factory() as uow:
+            solution = _require_solution(uow, solution_id)
+            wanted, _ = self._profile_facts(solution)
+            return _overlay(uow.context.current_facts(solution_id), wanted)
+
+    def has_context(self, solution_id: str) -> bool:
+        """True when a person has supplied at least one live fact. The shared profile alone doesn't count."""
         with self._uow_factory() as uow:
             _require_solution(uow, solution_id)
-            return uow.context.current_facts(solution_id)
+            return any(f.source.kind != PROFILE_SOURCE_KIND for f in uow.context.current_facts(solution_id))
 
     def build_snapshot(self, actor: Actor | None, solution_id: str) -> SnapshotView:
-        """Freeze the current facts. Idempotent by content: when a snapshot with the same hash exists it is
+        """Freeze the current facts, with the shared competitor profile's when the plan needs it (stored
+        first, see ``_sync_profile``). Idempotent by content: when a snapshot with the same hash exists it is
         returned and nothing is written. ``actor`` is None for a background job."""
         with self._uow_factory() as uow:
-            _require_solution(uow, solution_id)
-            facts = uow.context.current_facts(solution_id)
+            solution = _require_solution(uow, solution_id)
+            wanted, catalog_hash = self._profile_facts(solution)
+            if wanted:
+                self._sync_profile(uow, actor, solution_id, wanted, catalog_hash)
+            stored = uow.context.current_facts(solution_id)
+            # After the sync the stored profile facts are exactly ``wanted``. With none wanted, any that an
+            # earlier tier left behind are not part of this solution's context.
+            facts = stored if wanted else [f for f in stored if f.source.kind != PROFILE_SOURCE_KIND]
             digest = snapshot_hash(facts)
             existing = uow.context.find_snapshot(solution_id, digest)
             if existing is not None:
@@ -209,14 +248,99 @@ class ContextService:
 
     def current_snapshot_hash(self, solution_id: str) -> str:
         """The hash a snapshot built now would have. Writes nothing."""
-        with self._uow_factory() as uow:
-            _require_solution(uow, solution_id)
-            return snapshot_hash(uow.context.current_facts(solution_id))
+        return snapshot_hash(self.current_facts(solution_id))
+
+    def _profile_facts(self, solution: Solution) -> tuple[list[ProfileFact], str | None]:
+        """``(the profile's facts this solution needs, the catalog's version hash)``: none when the plan
+        doesn't need the profile, or when there is no catalog."""
+        if self._catalog is None:
+            return [], None
+        try:
+            catalog = self._catalog.current
+        except NotFoundError:
+            return [], None
+        if not profile_applies(catalog, solution.tier_key):
+            return [], None
+        return catalog.competitors.facts(), catalog.version_hash
+
+    def _sync_profile(
+        self,
+        uow: UnitOfWork,
+        actor: Actor | None,
+        solution_id: str,
+        wanted: list[ProfileFact],
+        catalog_hash: str | None,
+    ) -> None:
+        """Make the solution's stored profile facts equal ``wanted``. Nothing changes, and nothing is audited,
+        when they already are. Otherwise the old ``profile`` source is removed and a new one holds every fact:
+        a competitor or field the profile dropped leaves with the old source, which a fact can't do by
+        itself. The facts keep their keypaths, so earlier citations still point at them."""
+        stored = {
+            fact.keypath: fact.value_hash
+            for fact in uow.context.current_facts(solution_id)
+            if fact.source.kind == PROFILE_SOURCE_KIND
+        }
+        old = uow.context.find_live_source_by_kind(solution_id, PROFILE_SOURCE_KIND)
+        if old is not None and stored == {fact.keypath: fact.value_hash for fact in wanted}:
+            return
+        now = self._clock()
+        by = actor.id if actor else None
+        if old is not None:
+            uow.context.mark_source_removed(old.id, by, at=now)
+        source = uow.context.add_source(
+            solution_id, PROFILE_SOURCE_KIND, PROFILE_SOURCE_LABEL, by, at=now, meta={"facts": len(wanted)}
+        )
+        for fact in wanted:
+            uow.context.add_fact_version(
+                solution_id,
+                fact.keypath,
+                source_id=source.id,
+                label=fact.label,
+                value=fact.value,
+                context_key=fact.context_key,
+            )
+        uow.audit.record(
+            actor,
+            AuditAction.CONTEXT_PROFILE_SYNCED,
+            SOLUTION_ENTITY,
+            solution_id,
+            details={
+                "source_id": source.id,
+                "seq": source.seq,
+                "replaced_source_id": old.id if old else None,
+                "fact_count": len(wanted),
+                "catalog_version_hash": catalog_hash,
+            },
+        )
 
 
-def _require_solution(uow: UnitOfWork, solution_id: str) -> None:
-    if uow.solutions.get(solution_id) is None:
+def _overlay(stored: list[FactView], wanted: list[ProfileFact]) -> list[FactView]:
+    """What the people added, then the profile's facts as it has them now, by keypath (the order a stored
+    source's facts come back in, so the list does not reorder once a snapshot stores them). Profile facts
+    already stored in the solution are left out: ``wanted`` replaces them (it may have dropped some, or none
+    may be needed)."""
+    own = [fact for fact in stored if fact.source.kind != PROFILE_SOURCE_KIND]
+    return own + [
+        FactView(
+            keypath=fact.keypath,
+            label=fact.label,
+            value=fact.value,
+            value_hash=fact.value_hash,
+            version=0,  # not stored: a snapshot stores it
+            version_id="",
+            context_key=fact.context_key,
+            confirmed=True,
+            source=PROFILE_SOURCE,
+        )
+        for fact in sorted(wanted, key=lambda fact: fact.keypath)
+    ]
+
+
+def _require_solution(uow: UnitOfWork, solution_id: str) -> Solution:
+    solution = uow.solutions.get(solution_id)
+    if solution is None:
         raise NotFoundError("no such solution")
+    return solution
 
 
 def _size_text(size: int) -> str:

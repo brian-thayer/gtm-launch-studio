@@ -17,7 +17,12 @@ from typing import Any, Literal
 
 from gtm_studio.domain.audit import canonical_hash
 
-ContextSourceKind = Literal["note", "document", "aha_file"]
+ContextSourceKind = Literal["note", "document", "aha_file", "profile"]
+
+# The shared competitor profile (S13c): the one source kind a person doesn't supply. The catalog does.
+PROFILE_SOURCE_KIND: ContextSourceKind = "profile"
+PROFILE_SOURCE_LABEL = "Competitor profile"
+PROFILE_SOURCE_ID = "profile"  # the id of the not-yet-stored source in a solution's facts (never a UUID)
 
 NAME_MAX_CHARS = 200
 DESCRIPTION_MAX_CHARS = 5_000
@@ -81,7 +86,7 @@ class ContextSource:
     label: str
     blob_key: str | None
     meta: dict[str, Any] | None
-    created_by_user_id: str
+    created_by_user_id: str | None  # None: the system (a profile source made for a background job)
     created_at: datetime
     removed_at: datetime | None
     removed_by_user_id: str | None

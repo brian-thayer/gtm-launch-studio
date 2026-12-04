@@ -11,13 +11,14 @@ by the spec's gate.
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
+from gtm_studio.domain.competitors import CompetitorProfile
 from gtm_studio.domain.errors import NotFoundError
 
 ContextKeyType = Literal["text", "date", "boolean", "number", "list"]
 ContextSourceKind = Literal[
-    "aha", "document", "note", "qa", "aha_api", "kb"
+    "aha", "document", "note", "qa", "aha_api", "kb", "profile"
 ]  # input kinds (code), not taxonomy
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 
@@ -215,6 +216,8 @@ class Catalog(_Model):
     context_keys: dict[str, ContextKey]
     brand: Brand
     asset_types: dict[str, AssetType]
+    # The shared competitor profile (S13c): empty when the catalog has no ``competitors.yaml``.
+    competitors: CompetitorProfile = Field(default_factory=CompetitorProfile)
     version_hash: str  # set by the loader from the files' content; the model never computes it
 
     def gate(self, key: str) -> Gate:

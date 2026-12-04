@@ -39,11 +39,13 @@ const KIND_LABEL: Record<Source["kind"], string> = {
   note: "Note",
   document: "Document",
   aha_file: "Aha! file",
+  profile: "Catalog",
 };
 const KIND_WORD: Record<Source["kind"], string> = {
   note: "note",
   document: "document",
   aha_file: "Aha! file",
+  profile: "competitor profile",
 };
 const kindWord = (kind: Source["kind"]) => KIND_WORD[kind];
 
@@ -288,21 +290,28 @@ export function ContextTab({ solutionId }: { solutionId: string }) {
               <div className="flex items-center gap-2">
                 <h3 className="text-base font-medium">{source.label}</h3>
                 <Badge variant="outline">{KIND_LABEL[source.kind]}</Badge>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="ml-auto"
-                  disabled={!canWrite}
-                  aria-label={`Remove ${kindWord(source.kind)} ${source.label}`}
-                  aria-describedby={canWrite ? undefined : "context-permission"}
-                  onClick={(event) => {
-                    opener.current = event.currentTarget;
-                    setRemoved(null);
-                    setRemoving(source);
-                  }}
-                >
-                  <Trash2 aria-hidden />
-                </Button>
+                {source.kind === "profile" ? (
+                  // Shared by every solution and kept in the catalog: nobody removes it from one solution.
+                  <span className="ml-auto text-sm text-muted-foreground">
+                    Shared by all solutions. Edit it in the catalog.
+                  </span>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="ml-auto"
+                    disabled={!canWrite}
+                    aria-label={`Remove ${kindWord(source.kind)} ${source.label}`}
+                    aria-describedby={canWrite ? undefined : "context-permission"}
+                    onClick={(event) => {
+                      opener.current = event.currentTarget;
+                      setRemoved(null);
+                      setRemoving(source);
+                    }}
+                  >
+                    <Trash2 aria-hidden />
+                  </Button>
+                )}
               </div>
               <Table aria-label={`Facts from ${source.label}`}>
                 <TableHeader>

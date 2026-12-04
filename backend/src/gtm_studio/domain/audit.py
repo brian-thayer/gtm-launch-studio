@@ -53,6 +53,10 @@ class AuditAction(StrEnum):
     # details: source_id, seq, sha256, size, chunks. Never the file's name or text. Not written when the
     # same bytes were already added to the solution.
     CONTEXT_DOCUMENT_ADDED = "context.document_added"
+    # The shared competitor profile was copied into a solution as a new source (entity "solution"). Written
+    # when the profile's facts differ from the ones the solution holds. details: source_id, seq,
+    # replaced_source_id, fact_count, catalog_version_hash. Never a competitor's text.
+    CONTEXT_PROFILE_SYNCED = "context.profile_synced"
     # A person uploaded an Aha! export for a preview (entity "aha_upload", entity_id the upload's ID).
     # details: blob_key, size. Never the file's name or a cell's text. Written the first time that person
     # uploads those bytes: previewing the same file again (another row, another sheet) changes nothing.

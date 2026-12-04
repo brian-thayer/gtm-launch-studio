@@ -14,8 +14,8 @@ from pydantic import ValidationError
 from gtm_studio.domain.asset import AssetVersionView, ChecksSummary, summarize_checks
 from gtm_studio.domain.drafting import TierRecommendation
 from gtm_studio.domain.errors import NotFoundError
-from gtm_studio.domain.solution import snapshot_hash
 from gtm_studio.services.catalog import CatalogService
+from gtm_studio.services.context import ContextService
 from gtm_studio.services.ports import UnitOfWorkFactory
 
 
@@ -49,9 +49,12 @@ class AssetDetail:
 
 
 class DraftService:
-    def __init__(self, uow_factory: UnitOfWorkFactory, catalog: CatalogService) -> None:
+    def __init__(
+        self, uow_factory: UnitOfWorkFactory, catalog: CatalogService, context: ContextService
+    ) -> None:
         self._uow_factory = uow_factory
         self._catalog = catalog
+        self._context = context
 
     def list_assets(self, solution_id: str) -> list[AssetSummary]:
         """Each asset that has a draft, by asset type key. ``NotFoundError`` for an unknown solution."""
@@ -78,9 +81,10 @@ class DraftService:
         with self._uow_factory() as uow:
             if uow.solutions.get(solution_id) is None:
                 raise NotFoundError("no such solution")
-            return uow.assets.list_versions(solution_id), snapshot_hash(
-                uow.context.current_facts(solution_id)
-            )
+            versions = uow.assets.list_versions(solution_id)
+        # With the shared competitor profile in it, when the solution's plan needs it: editing the profile
+        # is changed context.
+        return versions, self._context.current_snapshot_hash(solution_id)
 
     def _summary(self, group: list[AssetVersionView], current_hash: str) -> AssetSummary:
         latest = group[-1]

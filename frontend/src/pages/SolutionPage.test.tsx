@@ -83,6 +83,36 @@ describe("Context tab", () => {
     expect(screen.getByText("Tier: Big")).toBeInTheDocument();
   });
 
+  it("shows the shared competitor profile as one group that nobody removes here", async () => {
+    const profile = {
+      id: "profile",
+      kind: "profile",
+      label: "Competitor profile",
+      seq: 0,
+    } as const;
+    const world = solutionWorld();
+    world.facts.push({
+      id: "F:competitor.acme.summary",
+      keypath: "competitor.acme.summary",
+      label: "Acme: Summary",
+      value: "Acme sells widgets.\n\nSource: Analyst report (2026-11-02)",
+      version: 0,
+      context_key: "facts.audience",
+      source: profile,
+    });
+    await openSolution({ world });
+
+    const table = await screen.findByRole("table", { name: "Facts from Competitor profile" });
+    expect(within(table).getByText("F:competitor.acme.summary")).toHaveClass("font-mono");
+    expect(
+      screen.getByText("Shared by all solutions. Edit it in the catalog."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove document overview.md" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Remove competitor profile/ }),
+    ).not.toBeInTheDocument();
+  });
+
   it("adds a note and clears the form", async () => {
     const { user, calls } = await openSolution();
 

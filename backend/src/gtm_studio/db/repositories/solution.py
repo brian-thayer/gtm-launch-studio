@@ -80,7 +80,7 @@ class SqlContextRepository:
         solution_id: str,
         kind: ContextSourceKind,
         label: str,
-        created_by_user_id: str,
+        created_by_user_id: str | None,
         *,
         at: datetime,
         blob_key: str | None = None,
@@ -123,7 +123,18 @@ class SqlContextRepository:
         )
         return _source(row) if row is not None else None
 
-    def mark_source_removed(self, source_id: str, removed_by_user_id: str, *, at: datetime) -> None:
+    def find_live_source_by_kind(self, solution_id: str, kind: ContextSourceKind) -> ContextSource | None:
+        row = self._session.scalar(
+            select(SourceRow)
+            .where(
+                SourceRow.solution_id == solution_id, SourceRow.kind == kind, SourceRow.removed_at.is_(None)
+            )
+            .order_by(SourceRow.seq.desc())
+            .limit(1)
+        )
+        return _source(row) if row is not None else None
+
+    def mark_source_removed(self, source_id: str, removed_by_user_id: str | None, *, at: datetime) -> None:
         row = self._session.get_one(SourceRow, source_id)
         row.removed_at = at
         row.removed_by_user_id = removed_by_user_id

@@ -24,10 +24,12 @@ from gtm_studio.domain.catalog import (
     Tiers,
     Visual,
 )
+from gtm_studio.domain.competitors import CompetitorProfile
 
 _LIFECYCLE = "lifecycle.yaml"
 _TIERS = "tiers.yaml"
 _CONTEXT_KEYS = "context_keys.yaml"
+_COMPETITORS = "competitors.yaml"  # optional: a catalog without it has an empty profile
 _BRAND = Path("brand")
 _ASSET_TYPES = Path("asset_types")
 
@@ -78,7 +80,7 @@ def _example_files(asset_dir: Path) -> list[Path]:
 def loaded_files(root: Path) -> list[Path]:
     """The files ``load_catalog`` reads, as far as they exist, sorted by relative POSIX path (the order
     the version hash uses, whatever the platform's own path ordering)."""
-    candidates = [root / _LIFECYCLE, root / _TIERS, root / _CONTEXT_KEYS]
+    candidates = [root / _LIFECYCLE, root / _TIERS, root / _CONTEXT_KEYS, root / _COMPETITORS]
     candidates += [
         root / _BRAND / name
         for name in ("voice.md", "claims.md", "legal.md", "terminology.yaml", "visual.yaml")
@@ -143,6 +145,13 @@ def _load_context_keys(path: Path) -> dict[str, ContextKey]:
     return keys
 
 
+def _load_competitors(path: Path) -> CompetitorProfile:
+    """The shared competitor profile. A missing file is an empty profile; a file with only comments too."""
+    if not path.is_file():
+        return CompetitorProfile()
+    return _validated(CompetitorProfile, _read_yaml(path) or {}, path)
+
+
 def _load_brand(folder: Path) -> Brand:
     return Brand(
         voice_md=_read_text(folder / "voice.md"),
@@ -192,6 +201,7 @@ def load_catalog(root: Path) -> Catalog:
     lifecycle = _load_yaml_model(Lifecycle, root / _LIFECYCLE)
     tiers = _load_yaml_model(Tiers, root / _TIERS)
     context_keys = _load_context_keys(root / _CONTEXT_KEYS)
+    competitors = _load_competitors(root / _COMPETITORS)
     brand = _load_brand(root / _BRAND)
     asset_types = {folder.name: _load_asset_type(folder) for folder in _asset_type_dirs(root)}
     return Catalog(
@@ -200,5 +210,6 @@ def load_catalog(root: Path) -> Catalog:
         context_keys=context_keys,
         brand=brand,
         asset_types=asset_types,
+        competitors=competitors,
         version_hash=catalog_version_hash(root),
     )

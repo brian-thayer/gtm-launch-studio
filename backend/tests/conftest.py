@@ -266,6 +266,45 @@ def catalog_min_copy(tmp_path: Path) -> Path:
     return Path(shutil.copytree(CATALOG_MIN, tmp_path / "catalog"))
 
 
+PROFILE_FILE = """fields:
+  - { key: summary, label: Summary, context_key: facts.audience }
+  - { key: strengths, label: Strengths, context_key: facts.audience }
+competitors:
+  - key: acme
+    name: Acme
+    source: Analyst report
+    date: 2026-11-02
+    values:
+      summary: Acme sells widgets.
+      strengths: [Fast, Cheap]
+  - key: beta
+    name: Beta
+    source: Customer interview
+    date: 2026-10-01
+    values:
+      summary: Beta sells gadgets.
+"""
+
+
+@pytest.fixture
+def profile_catalog_dir(catalog_min_copy: Path) -> Path:
+    """A writable copy of ``catalog_min`` with a shared competitor profile (S13c): Acme and Beta, feeding
+    ``facts.audience`` (which now accepts ``profile`` as a source). ``deep_dive``, core at ``tier_big`` only,
+    needs ``facts.audience``, so ``tier_big`` plans the profile and ``tier_small`` does not."""
+    keys = catalog_min_copy / "context_keys.yaml"
+    keys.write_text(
+        keys.read_text(encoding="utf-8").replace("sources: [note, qa]", "sources: [note, qa, profile]")
+    )
+    spec = catalog_min_copy / "asset_types" / "deep_dive" / "spec.yaml"
+    spec.write_text(
+        spec.read_text(encoding="utf-8").replace(
+            "required_context: [facts.summary]", "required_context: [facts.summary, facts.audience]"
+        )
+    )
+    (catalog_min_copy / "competitors.yaml").write_text(PROFILE_FILE, encoding="utf-8")
+    return catalog_min_copy
+
+
 @pytest.fixture
 def catalog_min(catalog_min_dir: Path) -> Catalog:
     """``catalog_min`` loaded."""

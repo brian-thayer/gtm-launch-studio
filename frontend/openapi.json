@@ -2378,7 +2378,8 @@
             "enum": [
               "note",
               "document",
-              "aha_file"
+              "aha_file",
+              "profile"
             ],
             "title": "Kind",
             "type": "string"

@@ -31,6 +31,7 @@ def test_the_action_names_are_dotted_and_stable() -> None:
         "context.source_removed",
         "context.snapshot_built",
         "context.document_added",
+        "context.profile_synced",
         "import.aha_uploaded",
         "import.aha_row_imported",
         "asset.draft_generated",

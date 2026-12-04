@@ -1,6 +1,7 @@
 """The ``gtm`` command line."""
 
 import sys
+from contextlib import suppress
 from functools import partial
 from pathlib import Path
 from typing import Annotated
@@ -353,7 +354,12 @@ def solution_show(solution_id: Annotated[str, typer.Argument(help="The solution'
             solution = uow.solutions.get(solution_id)
         if solution is None:
             raise _fail("no such solution")
-        context = ContextService(uow_factory)
+        # The catalog brings the shared competitor profile, so the facts and the hash match what `generate`
+        # would freeze. A broken or missing catalog only leaves the profile out.
+        catalog = CatalogService(FileCatalogSource(settings.catalog_dir), uow_factory)
+        with suppress(CatalogStartupError):
+            catalog.load_initial()
+        context = ContextService(uow_factory, catalog=catalog)
         facts = context.current_facts(solution_id)
         digest = context.current_snapshot_hash(solution_id)
         versions = AssetService(uow_factory).list_versions(solution_id)
@@ -457,7 +463,7 @@ def solution_generate(
                 route_max_tokens={name: route.max_tokens for name, route in routes.routes.items()},
             ),
         )
-        snapshot = ContextService(uow_factory).build_snapshot(None, solution_id)
+        snapshot = ContextService(uow_factory, catalog=catalog).build_snapshot(None, solution_id)
         result = service.generate_asset(None, solution_id, asset, snapshot.snapshot.id)
     except CatalogStartupError as exc:
         raise _fail(f"{exc}\nrun `gtm catalog validate`") from exc
