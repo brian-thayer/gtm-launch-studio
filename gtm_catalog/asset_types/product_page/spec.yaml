@@ -1,0 +1,25 @@
+# source: proposal slide 3, T1 external list ("Pitch deck / datasheet + relevant product page") and the lifecycle document's tier table
+#   ("pitch deck / datasheet plus relevant product page"). S13b split the deck from the datasheet; this is the product page.
+#   User decisions, 2026-12-04 (S13e): EXTERNAL (customers and prospects read it), family generic_doc, gate G1
+#   (solution_asset_plan), core at T1 only, HTML as the primary format, PMM approves, and a 500-word maximum.
+#   It depends on the positioning brief, which is core at T1 only, so this asset must stay T1-only too.
+key: product_page
+name: "Product page"
+gate: solution_asset_plan
+audience: external
+family: generic_doc
+depends_on: [customer_value_positioning]
+# Primary format and the other formats: the user's answer, 2026-12-04 (S13e). The DOCX is a copy deck for reviewers outside the tool.
+formats: [html, docx, md, json]
+primary_format: html
+# TODO(confirm): required context is inferred. A product page needs what the solution is, why customers care, what it lets them do,
+#   who it is for and where it stands (Alpha, Beta, early access or generally available).
+required_context: [solution.description, solution.customer_value, solution.capabilities, solution.target_audience, solution.availability_status]
+# source: role table, "Product Marketing (PMM)": positioning, value narrative, audience framing and external content choices;
+#   "Required when: all positioning-led external assets".
+# User decision, 2026-12-04 (S13e): PMM is the accountable approver.
+approver_roles: [pmm]
+effort: medium
+# User decision, 2026-12-04 (S13e): at most 500 words. The sources give no length; the figure was proposed in the question and
+#   accepted. The prompt repeats it, because prompt assembly does not read `length` yet (S13e's Notes).
+length: {max_words: 500}

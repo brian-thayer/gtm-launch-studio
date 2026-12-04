@@ -1,0 +1,32 @@
+# source: proposal slide 3, T1 internal list ("Internal briefing + training") and slide 2's internal questions ("Who benefits? How do I explain
+#   or demonstrate it? What changed?"); the lifecycle document's tier table ("internal briefing and training") and its role table
+#   ("Product Enablement": "release/launch training"). User decisions, 2026-12-04 (S13e): ONE asset type, not two (S11 left the key
+#   unsplit and the proposal says to keep assets separate only when audience or job differs; both parts have the same audience, the
+#   same owner and one session), INTERNAL (customer-facing teams), family generic_doc, gate G1 (solution_asset_plan), core at T1
+#   only, PPTX as the primary format, Product Enablement approves, and at most 1,500 words and 10 slides. It depends on the
+#   positioning brief, which is core at T1 only, so this asset must stay T1-only too.
+key: internal_briefing_training
+name: "Internal briefing and training"
+gate: solution_asset_plan
+audience: internal
+family: generic_doc
+depends_on: [customer_value_positioning]
+# Primary format and the other formats: the user's answer, 2026-12-04 (S13e). The DOCX is a facilitator handout.
+formats: [pptx, docx, html, md, json]
+primary_format: pptx
+# TODO(confirm): required context is inferred. A briefing and training session needs what the solution is, what changes, why customers
+#   care, what it lets them do and who benefits. solution.demo_flow is left out on purpose: it is optional, and the prompt uses it for
+#   "How to show it" when the snapshot has it.
+required_context: [solution.description, solution.what_changes, solution.customer_value, solution.capabilities, solution.target_audience]
+# source: role table, "Product Enablement": product training, release and launch training, product knowledge; "Required when: field-facing
+#   claims, demos, release/launch training".
+# User decision, 2026-12-04 (S13e): Product Enablement is the accountable approver. Sales Enablement owns sales training and the table asks
+#   for both reviews on mixed assets, which the catalog can't express (S11's co-approver follow-up).
+approver_roles: [product_enablement]
+effort: medium
+# User decision, 2026-12-04 (S13e): at most 1,500 words and, as a PPTX, at most 10 slides. The sources give no length; the figures were
+#   proposed in the question (words) or set by the user (slides). The prompt repeats them, because prompt assembly does not read `length`
+#   yet (S13e's Notes).
+# TODO(confirm): the prompt writes the deck as at most 10 sections, on the assumption that the PPTX renderer (S40) makes one slide per
+#   section of a generic_doc draft. Check that when S40 builds the generic_doc-to-PPTX mapping.
+length: {max_words: 1500, max_slides: 10}

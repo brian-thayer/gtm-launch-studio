@@ -61,8 +61,8 @@ Order: run the code steps first (S10a → S10 → S10b → S15 → S15b), becaus
 | S27 | Solution workspace UI: solutions list, context, tier, plan, Generate with progress | done | S27a, S32, S16, S21 | |
 | S27c | Aha! import preview dialog | done | S27, S17 | |
 | S38 | Draft viewer (citations, checks, regenerate, copy, download), end-to-end spec. Checkpoint 3 moved to S43 on 2026-12-04 | done (2026-12-03) | S27, S27c | |
-| S13b | Primary format per asset type, PPTX on three types, new `battlecard` and `pitch_deck` types (added 2026-12-04) | done (2026-12-04; the user's sign-off on the specs is open) | S38 | **review the primary-format table and the two new types** |
-| S13e | Define five more T1 core types: `sales_play`, `product_page`, `se_demo`, `internal_briefing_training`, `cs_impact` (added 2026-12-04) | todo | S13b | **per-type answers and review** |
+| S13b | Primary format per asset type, PPTX on three types, new `battlecard` and `pitch_deck` types (added 2026-12-04) | done | S38 | **review the primary-format table and the two new types** |
+| S13e | Define five more T1 core types: `sales_play`, `product_page`, `se_demo`, `internal_briefing_training`, `cs_impact` (added 2026-12-04) | done (2026-12-04) | S13b | **per-type answers and review** |
 | S13c | Shared competitor profile as context for the battlecard (added 2026-12-04). **Gather the user's competitor material now, in parallel** | todo | S13b, S16 | **competitors, existing facts, where the profile lives** |
 | S32b | Applied triggers and opted-in optional assets, trimmed (added 2026-12-04) | todo | S32, S13b | |
 | S34b | Writer schemas for the `battlecard` and `deck` families | todo | S34, S13b | **review the structures; approve a real run** |
@@ -141,13 +141,8 @@ Status of each step: **MV** = built in the generate-first slice, trimmed (see it
 - Run the OIDC flow against a real IdP (Entra ID or Okta) before hosting (S09 follow-up; the flow is only tested against `FakeIdp`).
 - Editing the catalog in the UI (files plus review stay the source of truth until then).
 - **Asset types S13 left out** (run `/add-asset-type <key>`; each is already named in `tiers.yaml`, and until it has a folder the validator warns). Every T1 asset below should set `depends_on: [customer_value_positioning]`, the foundation brief.
-  - define asset type `sales_play`: T1 core, G1. One play that combines talk track, objections and selling guidance (proposal slide 4).
   - ~~define asset types `battlecard` and `pitch_deck`~~: defined in S13b (both internal, PPTX primary, PMM approves, G1; `battlecard` is T1 core plus the T2 `customer_conversations_change` trigger, `pitch_deck` is T1 core only; neither depends on `customer_value_positioning`). Their structures and approver wait for the user's review.
-  - define asset type `se_demo`: T1 core, G1.
-  - define asset type `internal_briefing_training`: T1 core, G1. One key for "Internal briefing + training"; split it if the two differ in audience or job.
-  - define asset type `cs_impact`: T1 core, G1.
   - define asset type `datasheet`: T1, external, family `generic_doc`, PDF primary. Split from the old combined deck-and-datasheet key (the deck is `pitch_deck`, S13b).
-  - define asset type `product_page`: T1 core, G1.
   - define asset type `customer_email`: T1 core, G1, family `email_set`. Stays separate from `customer_notice`.
   - define asset type `team_heads_up`: T3 optional, G1.
   - define asset type `technical_guide`: `technical_surface_affected` trigger, G4. The source says "technical / API guide or clear security / compliance information": decide whether that is one type.

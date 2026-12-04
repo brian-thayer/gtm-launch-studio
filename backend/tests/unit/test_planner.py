@@ -95,10 +95,10 @@ def test_with_no_tier_only_the_asset_that_decides_the_tier_is_planned(catalog: C
 def test_an_asset_with_no_folder_is_listed_not_fatal() -> None:
     items = {item.asset_key: item for item in plan(REAL, "t1").items}
 
-    missing = items["sales_play"]
+    missing = items["customer_email"]  # the one T1 core key with no folder yet (S13e defined the other five)
     assert (missing.status, missing.name, missing.family, missing.audience) == (
         "not_defined",
-        "sales_play",
+        "customer_email",
         None,
         None,
     )

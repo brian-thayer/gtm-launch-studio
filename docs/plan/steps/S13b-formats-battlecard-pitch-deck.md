@@ -1,6 +1,6 @@
 # S13b: Primary formats, PPTX, battlecard and pitch deck
 
-Status: done (2026-12-04; the user's sign-off on the two specs is still open)
+Status: done (2026-12-04; the user signed off on the specs the same day, recorded in PROGRESS under S13e)
 Milestone: MV (added 2026-12-04)
 Depends on: S13, S38
 Human in the loop: **yes**. The user reviews the two new specs, prompts and rubrics, and the primary-format table.

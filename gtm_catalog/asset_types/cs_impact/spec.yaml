@@ -1,0 +1,29 @@
+# source: proposal slide 3, T1 internal list ("CS impact") and slide 2's internal questions ("What changed? What should I do when a
+#   customer asks?"); the lifecycle document's tier table ("CS impact") and its role table ("Support / Customer Success / Professional
+#   Services": "supportability, customer impact, known issues, troubleshooting, adoption/service guidance"; "CS impact" is listed among
+#   the assets, and "each asset has one accountable owner among these functions"). User decisions, 2026-12-04 (S13e): INTERNAL
+#   (Customer Success), family generic_doc, gate G1 (solution_asset_plan), core at T1 only, DOCX as the primary format, Customer
+#   Success approves, and an 800-word maximum. It depends on the positioning brief, which is core at T1 only, so this asset must
+#   stay T1-only too.
+key: cs_impact
+name: "CS impact"
+gate: solution_asset_plan
+audience: internal
+family: generic_doc
+depends_on: [customer_value_positioning]
+# Primary format and the other formats: the user's answer, 2026-12-04 (S13e).
+formats: [docx, html, md, json]
+primary_format: docx
+# TODO(confirm): required context is inferred. A CS impact note needs what changes for customers, who is affected, what customers have to
+#   do and what the change means for support. solution.prerequisites and solution.availability_status are left out on purpose: they are
+#   optional, and the prompt uses them when the snapshot has them.
+required_context: [solution.what_changes, solution.target_audience, solution.customer_actions, solution.support_impact]
+# source: role table, "Support / Customer Success / Professional Services": CS impact; one accountable owner among the three.
+# User decision, 2026-12-04 (S13e): Customer Success is the accountable approver (not Support or Professional Services).
+# TODO(confirm): S13 made support_impact_kb external, so the internal half of "support impact" (how Support handles the change, escalation)
+#   still has no asset. This one is the Customer Success side only. Is a separate internal support brief needed?
+approver_roles: [cs]
+effort: medium
+# User decision, 2026-12-04 (S13e): at most 800 words. The sources give no length; the figure was proposed in the question and
+#   accepted. The prompt repeats it, because prompt assembly does not read `length` yet (S13e's Notes).
+length: {max_words: 800}

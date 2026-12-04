@@ -5,8 +5,9 @@
 #
 # Asset keys are the sources' own names in snake_case, plus two the user added in S13 (tier_classification and
 # internal_launch_video) and `pitch_deck`, which S13b split out of the sources' "pitch deck / datasheet". S13 defined
-# nine asset types (the foundation, T3 and T2 core, support_impact_kb and onboarding_guide) and S13b added battlecard
-# and pitch_deck; `gtm catalog validate` warns about each key that has no folder yet. The gate each asset
+# nine asset types (the foundation, T3 and T2 core, support_impact_kb and onboarding_guide), S13b added battlecard
+# and pitch_deck, and S13e added sales_play, product_page, se_demo, internal_briefing_training and cs_impact;
+# `gtm catalog validate` warns about each key that has no folder yet. The gate each asset
 # belongs to lives in its spec.yaml, not here. The user's gate answers (2026-11-30): core assets, the optional
 # team heads-up and the support impact / KB at G1 (solution_asset_plan); every triggered asset at G4
 # (early_access_readiness). S11's Notes list each key with its gate.
@@ -53,6 +54,9 @@ tiers:
     # Decided in S13b (user, 2026-12-04): the deck and the datasheet are split. `pitch_deck` replaces the combined
     #   key (seller-facing, family deck, PPTX primary, defined in S13b). The datasheet is a separate future type
     #   (ROADMAP backlog).
+    # Decided in S13e (user, 2026-12-04): internal_briefing_training stays ONE key. The briefing and the training have
+    #   the same audience, the same owner and one session, so it is one asset with a briefing part and a training part.
+    #   S13e also defined sales_play, product_page, se_demo and cs_impact; customer_email is the one T1 core key left.
     core:
       - customer_value_positioning
       - sales_play

@@ -1,0 +1,28 @@
+# source: proposal slide 3, T1 internal list ("Sales play / talk track + battlecard") and slide 4 ("combine talk track, objections,
+#   and selling guidance into one usable play"); the lifecycle document's tier table ("sales play / talk track plus battlecard") and
+#   its rule to prefer one usable asset when audience and job are the same. The proposal's one line is two assets: this is the
+#   play, and `battlecard` (S13b) is the card. User decisions, 2026-12-04 (S13e): INTERNAL (sellers), family generic_doc, gate G1
+#   (solution_asset_plan), core at T1 only, DOCX as the primary format, Sales Enablement approves, and a 1,200-word maximum.
+#   It depends on the positioning brief, which is core at T1 only, so this asset must stay T1-only too.
+key: sales_play
+name: "Sales play"
+gate: solution_asset_plan
+audience: internal
+family: generic_doc
+depends_on: [customer_value_positioning]
+# Primary format and the other formats: the user's answer, 2026-12-04 (S13e).
+formats: [docx, html, md, json]
+primary_format: docx
+# TODO(confirm): required context is inferred. A play needs what the solution is, why customers care, who the buyer and user are
+#   and what it does. solution.objections is left out on purpose, as for the battlecard: it is optional, and the prompt uses it
+#   when the snapshot has it.
+required_context: [solution.description, solution.customer_value, solution.target_audience, solution.capabilities]
+# source: role table, "Sales Enablement": selling practice, plays, talk tracks, objection handling, sales activation.
+# User decision, 2026-12-04 (S13e): Sales Enablement is the accountable approver.
+# TODO(confirm): the role table says plays need "co-review with Product Enablement when product facts are included". The catalog
+#   can't express a co-review (S11's co-approver follow-up). Is Sales Enablement alone right until it can?
+approver_roles: [sales_enablement]
+effort: medium
+# User decision, 2026-12-04 (S13e): at most 1,200 words. The sources give no length; the figure was proposed in the question and
+#   accepted. The prompt repeats it, because prompt assembly does not read `length` yet (S13e's Notes).
+length: {max_words: 1200}

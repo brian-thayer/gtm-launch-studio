@@ -717,7 +717,7 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
 - S38 is closed as done (code, tests and e2e of 2026-12-03). Checkpoint 3 and its recording list (token totals for T3, T2 and T1, good and bad drafts, check hit rates, cache reads) now live in S43's card, with the real run covering the full packs.
 - The earlier "checkpoint 4" in S43 is renamed checkpoint 3, so there is only one. S13b no longer waits on it.
 
-## S13b Primary formats, PPTX, battlecard and pitch deck (2026-12-04; the user's sign-off on the specs is open)
+## S13b Primary formats, PPTX, battlecard and pitch deck (2026-12-04; the user signed off on the specs the same day, see S13e)
 - Built:
   - `AssetTypeSpec.primary_format` (required). `validate()` takes `formats=` (`KNOWN_FORMATS` in `catalog/families.py`) and refuses an unknown format, a format listed twice, and a primary format that is not in the spec's `formats`.
   - The user's format table applied to the nine real specs, including PPTX on `support_impact_kb`, `onboarding_guide` and `customer_value_positioning`. The five `catalog_min` specs and the eleven demo specs got a `primary_format` too.
@@ -736,4 +736,21 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - `uv run gtm catalog validate`: 0 errors, 46 warnings (undefined types, no gold examples, TODO markers), 36 `TODO(confirm)`, version 31850ae781cb. `uv run gtm catalog show` lists `battlecard` and `pitch_deck` in T1.
   - frontend: `npm run lint`, `typecheck` and `format:check` clean; `npm run test` 196 passed in 19 files. The first full run had one failure I did not capture; two re-runs passed and `CatalogPage.test.tsx` passed 4 of 4 alone, so it is treated as a flake, not attributed.
   - `npm run e2e` was not run (no UI flow changed). No Bedrock call was made.
+
+## S13e Define five more T1 core asset types (2026-12-04)
+- Built:
+  - `gtm_catalog/asset_types/{sales_play,product_page,se_demo,internal_briefing_training,cs_impact}/`, each with `spec.yaml`, `prompt.md` and `rubric.md`. All are family `generic_doc`, gate G1, core at T1 only, with `depends_on: [customer_value_positioning]`.
+  - Approvers and formats (the user's answers): `sales_play` Sales Enablement, DOCX; `product_page` (the one external type) PMM, HTML plus a DOCX copy deck; `se_demo` Product Enablement, DOCX, a demo script from `solution.demo_flow`; `internal_briefing_training` Product Enablement, PPTX; `cs_impact` Customer Success, DOCX.
+  - Limits (`length`): 1,200, 500, 1,000, 1,500 and 800 words, and at most 10 slides for `internal_briefing_training`. `internal_briefing_training` stays one type, not split; the decision is a comment in `tiers.yaml`.
+  - Two real-catalog tests: no asset depends on one that a tier it can appear in doesn't plan (the validator doesn't check this), and the five types are defined, T1-only and depend on the positioning brief. The planner test that used `sales_play` as its undefined example now uses `customer_email`.
+  - The five backlog lines removed from the ROADMAP; no new context keys.
+- Deviations: the card says "data only, plus tests"; I also edited `tiers.yaml` comments and `backend/CLAUDE.md` (the list of what `test_real_catalog.py` covers). The user's uncommitted ROADMAP edit (S13b "done") was carried into this commit at their choice.
+- Sign-off: **the user signed off on all five types (spec, prompt and rubric) on 2026-12-04.** The user also confirmed the S13b sign-off (battlecard, pitch_deck and the primary-format table), so S13b's card and heading no longer say it is open.
+- Open for the user (`TODO(confirm)`, 13 new markers, listed in the card's Notes): Sales Enablement alone approving `sales_play` (the role table wants a Product Enablement co-review), whether "SE demo" is a script, whether Support needs a separate internal brief, the one-slide-per-section assumption behind the 10-slide limit, and the inferred structures and required context.
+- Follow-ups: `spec.length` is read by no code (the prompts repeat each limit until prompt assembly prints it); S40 must honour `max_slides`; ask whether the 10-slide target also fits `pitch_deck` and `battlecard`; `customer_email` is the one T1 core type left undefined (family `email_set`, outside the MV).
+- Review: `code-reviewer` PASS WITH NITS, nothing blocking. Applied: the `cs_impact` TODO moved above `approver_roles`, the card Notes and statuses, the S13b sign-off record.
+- Verification (from `backend/`):
+  - `uv run gtm catalog validate`: 0 errors, 56 warnings (undefined non-MV types, no gold examples, TODO markers), 49 `TODO(confirm)` (36 before), version 8106c892df3d. `uv run gtm catalog show` lists all five in T1 at G1; `customer_email` is the only undefined T1 core key.
+  - `uv run pytest -q`: 1,267 passed, 1 Bedrock test deselected. `ruff check`, `ruff format --check`, `pyright` (0 errors) and `lint-imports` (5 contracts kept) clean.
+  - No frontend or API change, so the frontend checks and `npm run e2e` were not run. No Bedrock call was made.
 

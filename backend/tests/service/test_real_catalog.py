@@ -78,6 +78,33 @@ def test_every_asset_has_a_primary_format_that_it_offers_and_the_backend_knows(r
         assert len(spec.formats) == len(set(spec.formats)), key
 
 
+def test_no_asset_depends_on_one_that_its_tier_does_not_plan(real: Catalog) -> None:
+    """S13e: every T1-only asset depends on the positioning brief, which is core at T1 only. So an asset
+    that can appear at a smaller tier (core, optional or triggered there) must not depend on a larger
+    tier's asset, or its draft would wait for something that tier never plans."""
+    for tier in real.tiers_by_rank():
+        core = set(real.core_assets(tier.key))
+        can_appear = core | set(tier.optional)
+        for trigger in real.tiers.triggers:
+            if trigger.tiers is None or tier.key in trigger.tiers:
+                can_appear |= set(trigger.assets)
+        for key in sorted(can_appear & real.asset_types.keys()):
+            missing = set(real.asset_types[key].spec.depends_on) - core
+            assert not missing, (
+                f"{key} at {tier.key} depends on {sorted(missing)}, which {tier.key} does not plan"
+            )
+
+
+def test_the_t1_field_assets_are_defined_and_depend_on_the_positioning_brief(real: Catalog) -> None:
+    """S13e: the five T1 core types the sources name besides the battlecard, deck, KB and email."""
+    five = ["sales_play", "product_page", "se_demo", "internal_briefing_training", "cs_impact"]
+    assert set(five) <= real.asset_types.keys()
+    assert set(five) <= set(real.core_assets("t1"))
+    assert set(five).isdisjoint(real.core_assets("t2"))
+    for key in five:
+        assert real.asset_types[key].spec.depends_on == ["customer_value_positioning"], key
+
+
 def test_the_asset_types_that_ask_for_competitor_facts_name_keys_the_catalog_has(real: Catalog) -> None:
     """S13b: the battlecard draws on competitor facts, so its required context must be keys with a label and
     a description, as lists (one item per competitor, difference or objection)."""

@@ -1,0 +1,29 @@
+# source: proposal slide 3, T1 internal list ("SE demo") and slide 2's internal question "How do I explain or demonstrate it?"; the lifecycle
+#   document's tier table ("SE demo") and its "Product behavior / scope / technical change" row ("demo flow changes"). The sources give
+#   no more than the name, so this type is a demo SCRIPT built from the solution's demo flow. User decisions, 2026-12-04 (S13e):
+#   INTERNAL (solutions engineers), family generic_doc, gate G1 (solution_asset_plan), core at T1 only, DOCX as the primary format,
+#   Product Enablement approves, and a 1,000-word maximum. It depends on the positioning brief, which is core at T1 only, so this
+#   asset must stay T1-only too.
+key: se_demo
+name: "SE demo"
+gate: solution_asset_plan
+audience: internal
+family: generic_doc
+depends_on: [customer_value_positioning]
+# Primary format and the other formats: the user's answer, 2026-12-04 (S13e).
+formats: [docx, html, md, json]
+primary_format: docx
+# TODO(confirm): required context is inferred. A demo script needs the path through the product (solution.demo_flow, added in S13), what
+#   each step shows and why the customer should care. solution.prerequisites is left out on purpose: it is optional, and the prompt uses
+#   it for "Before you start" when the snapshot has it. Is a demo script what "SE demo" means to you, and not a demo environment or
+#   a recorded demo?
+required_context: [solution.demo_flow, solution.capabilities, solution.customer_value]
+# source: role table, "Product Enablement": product training, demo accuracy and product knowledge; "Required when: field-facing claims,
+#   demos, release/launch training".
+# User decision, 2026-12-04 (S13e): Product Enablement is the accountable approver. Sales Enablement owns selling practice and the table
+#   asks for both reviews on mixed assets, which the catalog can't express (S11's co-approver follow-up).
+approver_roles: [product_enablement]
+effort: medium
+# User decision, 2026-12-04 (S13e): at most 1,000 words. The sources give no length; the figure was proposed in the question and
+#   accepted. The prompt repeats it, because prompt assembly does not read `length` yet (S13e's Notes).
+length: {max_words: 1000}
