@@ -32,6 +32,11 @@ const BRAND_RULE: Record<string, string> = {
   product_name: "Product name spelling",
 };
 
+const STRUCTURE_RULE: Record<string, string> = {
+  slide_without_message: "Slide title is a label, not a message",
+  comparison_without_competitor_fact: "Comparison cites no competitor fact",
+};
+
 const COPIED_MS = 4000;
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -75,9 +80,10 @@ function Finding({ finding, severity }: { finding: BrandFinding; severity: strin
 }
 
 function ChecksSection({ id, checks }: { id: string; checks: AssetDetail["checks"] }) {
-  const { grounding, brand } = readChecks(checks);
+  const { grounding, brand, structure } = readChecks(checks);
   const problems = grounding.unknownIds.length + grounding.uncitedClaims.length;
   const brandCount = brand.hard.length + brand.soft.length;
+  const structureCount = structure?.findings.length ?? 0;
   return (
     <Section id={id} title="Checks">
       <div className="flex flex-wrap gap-2">
@@ -95,6 +101,11 @@ function ChecksSection({ id, checks }: { id: string; checks: AssetDetail["checks
               ? "Brand: OK"
               : "Brand: not checked"}
         </CheckBadge>
+        {structure && (
+          <CheckBadge ok={structure.ok}>
+            {structure.ok ? "Structure: OK" : `Structure: ${plural(structureCount, "problem")}`}
+          </CheckBadge>
+        )}
       </div>
       {problems > 0 && (
         <ul aria-label="Grounding problems" className="list-disc space-y-1 pl-5 text-sm">
@@ -118,6 +129,15 @@ function ChecksSection({ id, checks }: { id: string; checks: AssetDetail["checks
           ))}
           {brand.soft.map((finding, index) => (
             <Finding key={`soft-${index}`} finding={finding} severity="soft" />
+          ))}
+        </ul>
+      )}
+      {structureCount > 0 && (
+        <ul aria-label="Structure problems" className="list-disc space-y-1 pl-5 text-sm">
+          {structure?.findings.map((item, index) => (
+            <li key={`structure-${index}`}>
+              {STRUCTURE_RULE[item.rule] ?? "Structure problem"}: <q>{item.claim}</q>
+            </li>
           ))}
         </ul>
       )}

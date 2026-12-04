@@ -65,7 +65,7 @@ Order: run the code steps first (S10a → S10 → S10b → S15 → S15b), becaus
 | S13e | Define five more T1 core types: `sales_play`, `product_page`, `se_demo`, `internal_briefing_training`, `cs_impact` (added 2026-12-04) | done (2026-12-04) | S13b | **per-type answers and review** |
 | S13c | Shared competitor profile as context for the battlecard (added 2026-12-04). **Gather the user's competitor material now, in parallel** | done (2026-12-04; the machinery and an empty `gtm_catalog/competitors.yaml`. **The user's competitors are still to add**, before S34b and checkpoint 3) | S13b, S16 | **competitors, existing facts, where the profile lives** |
 | S32b | Applied triggers and opted-in optional assets, trimmed (added 2026-12-04) | done (2026-12-04; a trigger fact is set only by an Aha! alias so far, see the card's Notes) | S32, S13b | |
-| S34b | Writer schemas for the `battlecard` and `deck` families | todo | S34, S13b | **review the structures; approve a real run** |
+| S34b | Writer schemas for the `battlecard` and `deck` families | done (2026-12-04; two real drafts made; the user's review of the structures is open) | S34, S13b | **review the structures; approve a real run** |
 | S39 | HTML, MD and JSON renderers with the brand theme and a family registry; download menu in the viewer (promoted from M6) | todo | S34, S38 | **review a rendered sample; approve one small real Bedrock run (early smoke check)** |
 | S39b | Charts, diagrams and icons as structured visuals rendered to on-brand SVG | todo | S39, S34b | **review samples; icon list** |
 | S40 | DOCX, PPTX and PDF renderers, embedding the S39b visuals (promoted from M6) | todo | S39, S39b, S34b | approve `uv add python-pptx`; **review a DOCX and a PPTX** |

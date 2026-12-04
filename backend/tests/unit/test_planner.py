@@ -61,11 +61,11 @@ def test_the_foundation_of_each_real_tier_is_listed_first() -> None:
 
 def test_the_battlecard_is_core_at_t1_and_offered_at_t2_and_the_pitch_deck_is_t1_only() -> None:
     """S13b. Neither depends on the positioning asset (core at T1 only), and both are internal. With no
-    trigger fact the T2 battlecard is "available later" (S32b plans it when the fact is true). Their family
-    has no writer schema yet (S34b), so at T1 they are listed, not drafted."""
+    trigger fact the T2 battlecard is "available later" (S32b plans it when the fact is true). S34b gave
+    their families a writer schema, so at T1 they are drafted."""
     t1 = {item.asset_key: item for item in plan(REAL, "t1").items}
     assert {"battlecard", "pitch_deck"} <= t1.keys()
-    assert {t1[key].status for key in ("battlecard", "pitch_deck")} == {"family_not_supported"}
+    assert {t1[key].status for key in ("battlecard", "pitch_deck")} == {"plannable"}
     assert {t1[key].audience for key in ("battlecard", "pitch_deck")} == {"internal"}
     assert not REAL.asset_types["battlecard"].spec.depends_on
     assert not REAL.asset_types["pitch_deck"].spec.depends_on

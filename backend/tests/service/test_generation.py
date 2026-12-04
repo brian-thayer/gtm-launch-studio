@@ -20,7 +20,9 @@ from gtm_studio.db.models.llm import LlmCall
 from gtm_studio.domain.audit import AuditAction, AuditFilters
 from gtm_studio.domain.drafting import (
     FAMILIES,
+    BattlecardDraft,
     Claim,
+    Comparison,
     ConditionSuggestion,
     CriterionAssessment,
     GenericDraft,
@@ -401,3 +403,60 @@ def test_a_suggested_condition_the_catalog_lacks_or_that_misses_the_tier_is_a_so
     assert check["ok"] is False
     assert check["conditions_not_at_tier"] == [scoped.label]
     assert check["unknown_conditions"] == ["Not a condition"]  # labels match whatever their case
+
+
+# ------------------------------------------------------------- S34b families
+def _battlecard_tier() -> str:
+    return next(t.key for t in REAL.tiers_by_rank() if "battlecard" in REAL.core_assets(t.key))
+
+
+def test_a_battlecard_comparison_must_cite_a_competitor_fact_from_the_profile(
+    make_solution: Callable[..., Solution],
+    build: Callable[[MockLLM], GenerationService],
+    uow_factory: UnitOfWorkFactory,
+    catalog: CatalogService,
+) -> None:
+    """The battlecard's snapshot holds the shared competitor profile (S13c): a comparison that cites one of
+    its facts passes the structure check, one that cites only a note is flagged, and both are stored."""
+    solution = make_solution(_battlecard_tier())
+    snapshot = ContextService(uow_factory, catalog=catalog).build_snapshot(None, solution.id)
+    profile_id = next(f.id for f in snapshot.facts if f.keypath.startswith("competitor."))
+    note = Claim(text="Agents pause recordings.", fact_ids=["F:note.1"])
+    draft = BattlecardDraft(
+        title="Recording pause",
+        overview=[note],
+        competitors=[],
+        where_we_win=[
+            Comparison(text="Sourced.", competitor="A rival", fact_ids=["F:note.1", profile_id]),
+            Comparison(text="Unsourced.", competitor="A rival", fact_ids=["F:note.1"]),
+        ],
+        where_we_lose=[],
+        objections=[],
+        proof_points=[],
+        talk_track=[],
+        missing_inputs=[],
+    )
+    version = (
+        build(MockLLM([draft])).generate_asset(None, solution.id, "battlecard", snapshot.snapshot.id).version
+    )
+    structure = version.checks["structure"]
+    assert structure["ok"] is False
+    assert [(f["rule"], f["path"]) for f in structure["findings"]] == [
+        ("comparison_without_competitor_fact", "where_we_win[1]")
+    ]
+    assert version.checks["grounding"]["ok"] is True
+    assert profile_id in [fact_id for fact_id, _ in version.manifest]
+    assert "## Where we differ" in version.rendered_md
+    (details,) = _events(uow_factory, solution.id)
+    assert details["structure_findings"] == 1
+
+
+def test_a_generic_draft_has_no_structure_check(
+    make_solution: Callable[..., Solution],
+    context: ContextService,
+    build: Callable[[MockLLM], GenerationService],
+) -> None:
+    solution = make_solution(REAL.tiers_by_rank()[-1].key)
+    snapshot_id = context.build_snapshot(None, solution.id).snapshot.id
+    version = build(MockLLM()).generate_asset(None, solution.id, A_GENERIC, snapshot_id).version
+    assert "structure" not in version.checks

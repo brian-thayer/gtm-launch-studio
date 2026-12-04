@@ -3,8 +3,28 @@ brand lint over the catalog's terminology."""
 
 from gtm_studio.catalog.loader import load_catalog
 from gtm_studio.domain.catalog import PreferredTerm, ProductName, Terminology
-from gtm_studio.domain.checks import check_grounding, lint_brand, lint_draft, normalise_fact_id
-from gtm_studio.domain.drafting import Claim, GenericDraft, Section
+from gtm_studio.domain.checks import (
+    check_grounding,
+    check_structure,
+    lint_brand,
+    lint_draft,
+    normalise_fact_id,
+)
+from gtm_studio.domain.drafting import (
+    BattlecardDraft,
+    Chart,
+    ChartPoint,
+    ChartSeries,
+    Claim,
+    Comparison,
+    DeckDraft,
+    Diagram,
+    DiagramEdge,
+    DiagramNode,
+    GenericDraft,
+    Section,
+    Slide,
+)
 from gtm_studio.settings import REPO_ROOT
 
 TERMS = Terminology(
@@ -127,3 +147,87 @@ def test_the_real_catalog_terminology_lints_a_sample_paragraph() -> None:
         wrong = named[0].never[0]
         assert any(f.rule == "product_name" for f in lint_brand(f"Try {wrong}.", terms, "internal").soft)
     assert lint_brand("Supervisors can now review calls.", terms, "external").soft == []
+
+
+# ----------------------------------------------------------------- structure (S34b)
+def _slide(title: str, **extra: object) -> Slide:
+    fields: dict[str, object] = {
+        "title": Claim(text=title, fact_ids=["F:note.1"]),
+        "layout": "message",
+        "body": [],
+        "chart": None,
+        "diagram": None,
+        "speaker_notes": [],
+    }
+    return Slide.model_validate({**fields, **extra})
+
+
+def _card(*comparisons: Comparison) -> BattlecardDraft:
+    return BattlecardDraft(
+        title="T",
+        overview=[],
+        competitors=[],
+        where_we_win=list(comparisons),
+        where_we_lose=[],
+        objections=[],
+        proof_points=[],
+        talk_track=[],
+        missing_inputs=[],
+    )
+
+
+def test_a_slide_whose_title_is_a_label_has_no_message() -> None:
+    deck = DeckDraft(
+        title="T",
+        slides=[
+            _slide("Overview"),
+            _slide("Agents pause recordings now."),
+            _slide("  "),
+            _slide("Product name", layout="title"),  # a title slide may hold just the name
+        ],
+        missing_inputs=[],
+    )
+    result = check_structure(deck, [])
+    assert not result.ok
+    assert [(f.rule, f.path) for f in result.findings] == [
+        ("slide_without_message", "slides[0].title"),
+        ("slide_without_message", "slides[2].title"),
+    ]
+
+
+def test_a_comparison_needs_a_competitor_fact() -> None:
+    sourced = Comparison(text="Faster set-up.", competitor="Acme", fact_ids=["F:note.1", "competitor.acme.x"])
+    unsourced = Comparison(text="Simply better.", competitor="Acme", fact_ids=["F:note.1"])
+    result = check_structure(_card(sourced, unsourced), ["F:competitor.acme.x"])
+    assert [(f.rule, f.path, f.claim) for f in result.findings] == [
+        ("comparison_without_competitor_fact", "where_we_win[1]", "Simply better.")
+    ]
+    assert check_structure(_card(sourced), ["competitor.acme.x"]).ok  # IDs compared with or without F:
+
+
+def test_a_generic_draft_has_no_structure_findings() -> None:
+    assert check_structure(_draft(Claim(text="a", fact_ids=["F:note.1"])), []).ok
+
+
+def test_grounding_covers_chart_values_and_diagram_parts() -> None:
+    chart = Chart(
+        kind="line",
+        title="Calls",
+        unit="",
+        series=[ChartSeries(name="S", points=[ChartPoint(label="May", value=3, fact_ids=["F:note.9"])])],
+    )
+    diagram = Diagram(
+        kind="flow",
+        title="D",
+        nodes=[DiagramNode(id="a", label="Start", fact_ids=["F:note.1"])],
+        edges=[DiagramEdge(source="a", target="a", label="loop", fact_ids=[" "])],
+    )
+    deck = DeckDraft(
+        title="T", slides=[_slide("A real message here.", chart=chart, diagram=diagram)], missing_inputs=[]
+    )
+    result = check_grounding(deck, ["F:note.1"])
+    assert [(u.fact_id, u.path, u.claim) for u in result.unknown_ids] == [
+        ("F:note.9", "slides[0].chart.series[0].points[0]", "May 3.0")
+    ]
+    assert [u.path for u in result.uncited_claims] == ["slides[0].diagram.edges[0]"]
+    assert result.cited == ["F:note.1"]

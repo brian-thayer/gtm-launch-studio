@@ -786,3 +786,41 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
 - Verification:
   - backend (from `backend/`): `uv run pytest` 1,376 passed, 1 Bedrock test deselected; `ruff check`, `ruff format --check`, `pyright` (0 errors) and `lint-imports` (5 contracts kept) clean; `uv run gtm openapi | diff - ../frontend/openapi.json` in sync.
   - frontend: `npm run test` 200 passed in 19 files; `lint`, `typecheck` and `format:check` clean. `npm run e2e` was not run (the e2e spec does not touch the plan's optional assets). No Bedrock call was made.
+
+## S34b Writer schemas for the battlecard and deck families (2026-12-04)
+- Built:
+  - `domain/drafting.py`: `BattlecardDraft` and `DeckDraft` join `FAMILIES`, so `battlecard` and `pitch_deck` are plannable and get drafted.
+    - A comparison is a `Comparison(text, competitor, fact_ids)`.
+    - A slide has a message title, a `layout` from a closed set, a body, speaker notes, and nullable structured `chart` and `diagram` slots (S39b draws them). Every chart value and every diagram node and edge carries `fact_ids`.
+  - `iter_cited`: grounding now walks every part that has `fact_ids`, not only `Claim`s.
+  - `check_structure` flags two things: a slide title that is a label (under three words, title slide exempt), and a comparison that cites no competitor fact.
+    - Competitor facts are `competitor.` keypaths and facts under a profile-fed context key (catalog data).
+    - The result is stored as `checks["structure"]`, audited as a count and printed by `gtm solution generate`.
+  - `render_markdown` covers both families, and the draft viewer shows a "Structure" badge and list (no API change).
+- Deviations:
+  - The battlecard fields follow the S13b prompt as well as the card.
+  - Slides have no "visual note"; the chart and diagram slots replace it.
+  - The comparison rule covers the battlecard only.
+  - The viewer change was outside the card's file list.
+  - Details are in the card's Notes.
+- Real Bedrock runs, approved by the user in this session: 2 calls, Sonnet 5.5, on a migrated copy of the S34 checkpoint database.
+  - `pitch_deck`: input 2,205, output 5,168, cache write 28,436 tokens.
+  - `battlecard`: input 2,522, output 3,794, cache write 27,760 tokens.
+  - Neither call got a cache read. Both passed grounding, brand and structure (16 and 18 facts cited).
+  - The battlecard used the demo PRD's invented competitors instead of the profile, so its comparison sections are empty and asked as gaps.
+  - The run exposed a rendering fault: a claim's leading `- ` showed inside a line. It is fixed, with a test.
+- Open for the user:
+  - Review the two structures and the drafts (`storage/s34b-pitch_deck.md`, `storage/s34b-battlecard.md`).
+  - The prompt's "visual note".
+  - The three-word message rule.
+- Follow-ups:
+  - The output schema stops prompt-cache sharing across families.
+  - S39b reconciles the chart and diagram kinds, and checks edge references and that layout matches the slots.
+  - The competitor-fact set may be too loose: it includes `solution.differentiators` and `solution.objections`.
+- Review: `code-reviewer` PASS WITH NITS, nothing blocking.
+  - Applied: the backend and frontend CLAUDE.md updates and the title-slide exemption.
+  - Left: the rest, in the card's Notes.
+- Verification:
+  - backend (from `backend/`): `uv run pytest -q` 1,396 passed, 1 Bedrock test deselected. `ruff check`, `ruff format --check`, `pyright` (0 errors) and `lint-imports` (5 contracts kept) clean.
+  - `uv run gtm solution generate <id> --asset pitch_deck --print` on MockLLM: exit 0, grounding and structure OK.
+  - frontend: `npm run test` 202 passed in 19 files; `lint`, `typecheck` and `format:check` clean; `npm run e2e` 12 passed.

@@ -2,9 +2,11 @@
 
 The schema is sent to the model as its structured output format, so every field description is an
 instruction it reads. Every statement about the solution is a ``Claim`` with at least one fact ID
-(invariant 5); the grounding check (``domain/checks.py``) then proves each ID exists in the snapshot. Only
-``generic_doc`` and ``classification`` are drafted yet; the other families in ``catalog/families.py`` are
-"not supported yet".
+(invariant 5), and so is every other part that carries ``fact_ids`` (a comparison, a chart value, a diagram
+node or edge); the grounding check (``domain/checks.py``) then proves each ID exists in the snapshot.
+``generic_doc`` and ``classification`` came with S34, ``battlecard`` and ``deck`` with S34b; the other
+families in ``catalog/families.py`` are "not supported yet". A deck's ``layout`` hint is the only
+presentational field: charts and diagrams are structured data that S39b draws, and S40 renders the PPTX.
 
 The descriptions hold no example fact ID: ``MockLLM`` and the grounding check find citations by
 ``FACT_ID_PATTERN``, so an example would read as a real citation.
@@ -116,23 +118,204 @@ class TierRecommendation(_Schema):
     )
 
 
-Draft = GenericDraft | TierRecommendation
+# ------------------------------------------------------------- battlecard (S34b)
+_MISSING = (
+    "What the card cannot say yet: comparisons or claims the facts do not support, and facts that are "
+    "missing, each phrased as a question for a person. Start the question with 'Needs review (team):' when "
+    "a team must approve. Empty when nothing is missing."
+)
 
-FAMILIES: dict[str, type[GenericDraft] | type[TierRecommendation]] = {
+
+class Comparison(_Schema):
+    """A point set against one competitor or alternative. The structure check requires that at least one
+    of its facts is about a competitor."""
+
+    text: str = Field(
+        description="One difference, stated as an outcome for the customer and tied to a capability."
+    )
+    competitor: str = Field(
+        description=(
+            "The name of the competitor or alternative this point is set against, as the facts name it."
+        )
+    )
+    fact_ids: list[str] = Field(
+        min_length=1,
+        description=_CITE + " At least one of them must be a fact about that competitor.",
+    )
+
+
+class CompetitorBlock(_Schema):
+    name: str = Field(description="The competitor or alternative, as the facts name it.")
+    compared_on: Claim = Field(description="What the customer is likely comparing with this competitor.")
+    profile: list[Claim] = Field(
+        description=(
+            "What the facts say about this competitor, one statement each. Nothing the facts do not state."
+        )
+    )
+
+
+class Objection(_Schema):
+    objection: str = Field(description="The objection, in the customer's words.")
+    answer: list[Claim] = Field(
+        description="A short answer from the facts, the answer first. Empty when the facts give no answer."
+    )
+    check_with: str = Field(
+        description="When the answer is empty, the role to check with. Otherwise an empty string."
+    )
+
+
+class TalkTrackQuestion(_Schema):
+    question: str = Field(description="A question a seller asks the customer.")
+    tests: Claim = Field(description="The difference the question brings out, as the facts support it.")
+
+
+class BattlecardDraft(_Schema):
+    """The ``battlecard`` family: an internal card a seller uses in a competitive conversation."""
+
+    title: str = Field(description="The capability or change, named as the terminology list names it.")
+    overview: list[Claim] = Field(
+        description="At a glance: what the solution is, who it is for and the one reason it wins."
+    )
+    competitors: list[CompetitorBlock] = Field(
+        description="One block for each competitor or alternative the facts name."
+    )
+    where_we_win: list[Comparison] = Field(description="Where this solution differs, one point each.")
+    where_we_lose: list[Comparison] = Field(
+        description=(
+            "Where a competitor may win, as the facts state it. Empty when the facts give none: then ask in "
+            "missing_inputs."
+        )
+    )
+    objections: list[Objection] = Field(description="Each likely objection with its answer.")
+    proof_points: list[Claim] = Field(
+        description="Proof the facts give (results, references, evidence). Empty when the facts give none."
+    )
+    talk_track: list[TalkTrackQuestion] = Field(
+        description="Two to four questions to ask the customer, each tied to a difference it tests."
+    )
+    missing_inputs: list[str] = Field(description=_MISSING)
+
+
+# ------------------------------------------------------------------- deck (S34b)
+SlideLayout = Literal["title", "message", "bullets", "comparison", "chart", "diagram", "closing"]
+
+
+class ChartPoint(_Schema):
+    label: str = Field(description="The category or period this value is for.")
+    value: float = Field(description="The value exactly as a fact states it. Never estimated.")
+    fact_ids: list[str] = Field(min_length=1, description=_CITE)
+
+
+class ChartSeries(_Schema):
+    name: str
+    points: list[ChartPoint]
+
+
+class Chart(_Schema):
+    """Structured data for a chart, never an image: S39b draws it."""
+
+    kind: Literal["bar", "line", "pie"]
+    title: str = Field(description="What the chart shows, as a message.")
+    unit: str = Field(description="The unit of the values, or an empty string.")
+    series: list[ChartSeries]
+
+
+class DiagramNode(_Schema):
+    id: str = Field(description="A short identifier, unique in this diagram, that the edges refer to.")
+    label: str = Field(description="A few words for the box.")
+    fact_ids: list[str] = Field(min_length=1, description=_CITE)
+
+
+class DiagramEdge(_Schema):
+    source: str = Field(description="The id of the node the arrow starts at.")
+    target: str = Field(description="The id of the node the arrow points to.")
+    label: str = Field(description="A few words for the arrow, or an empty string.")
+    fact_ids: list[str] = Field(min_length=1, description=_CITE)
+
+
+class Diagram(_Schema):
+    """Structured nodes and edges, never an image: S39b draws it. Only what the facts describe."""
+
+    kind: Literal["flow", "hierarchy", "cycle"]
+    title: str = Field(description="What the diagram shows, as a message.")
+    nodes: list[DiagramNode]
+    edges: list[DiagramEdge]
+
+
+class Slide(_Schema):
+    title: Claim = Field(
+        description="The slide's one message, as a short sentence. Not a label such as 'Overview'."
+    )
+    layout: SlideLayout = Field(description="The kind of slide. The only presentational choice.")
+    body: list[Claim] = Field(description="A few short lines of on-slide text.")
+    chart: Chart | None = Field(
+        description="A chart when the layout is 'chart' and the facts give numbers; else null."
+    )
+    diagram: Diagram | None = Field(
+        description="A diagram when the layout is 'diagram' and the facts describe the parts; else null."
+    )
+    speaker_notes: list[Claim] = Field(
+        description=(
+            "What the seller says, in words they can say aloud. Adds detail; does not repeat the slide."
+        )
+    )
+
+
+class DeckDraft(_Schema):
+    """The ``deck`` family: ordered slides with speaker notes."""
+
+    title: str = Field(description="The capability or change, named as the terminology list names it.")
+    slides: list[Slide] = Field(description="The slides, in the order the asset's structure gives.")
+    missing_inputs: list[str] = Field(
+        description=(
+            "Facts this deck needs that the context does not give, and statements that need a team's "
+            "approval, each phrased as a question for a person. Start the question with 'Needs review "
+            "(team):' when a team must approve. Empty when nothing is missing."
+        )
+    )
+
+
+Draft = GenericDraft | TierRecommendation | BattlecardDraft | DeckDraft
+
+FAMILIES: dict[str, type[Draft]] = {
     "generic_doc": GenericDraft,
     "classification": TierRecommendation,
+    "battlecard": BattlecardDraft,
+    "deck": DeckDraft,
 }
 
 
 def iter_claims(draft: BaseModel) -> Iterator[tuple[str, Claim]]:
     """Every ``Claim`` in ``draft``, depth first in field order, with its path (``sections[0].claims[1]``)."""
+    for path, node in iter_cited(draft):
+        if isinstance(node, Claim):
+            yield path, node
+
+
+def iter_cited(draft: BaseModel) -> Iterator[tuple[str, BaseModel]]:
+    """Every part of ``draft`` that carries ``fact_ids`` (a claim, a comparison, a chart value, a diagram
+    node or edge), depth first in field order, with its path. Grounding checks all of them."""
     yield from _walk(draft, "")
 
 
-def _walk(node: object, path: str) -> Iterator[tuple[str, Claim]]:
-    if isinstance(node, Claim):
-        yield path, node
-    elif isinstance(node, BaseModel):
+def cited_fact_ids(node: BaseModel) -> list[str]:
+    return list(cast(list[str], getattr(node, "fact_ids", [])))
+
+
+def cited_text(node: BaseModel) -> str:
+    """What a cited part says, for a check's message: a claim's text, else its other fields joined."""
+    if isinstance(node, Claim | Comparison):
+        return node.text
+    return " ".join(
+        str(getattr(node, name)) for name in type(node).model_fields if name not in ("fact_ids", "id")
+    )
+
+
+def _walk(node: object, path: str) -> Iterator[tuple[str, BaseModel]]:
+    if isinstance(node, BaseModel):
+        if "fact_ids" in type(node).model_fields:
+            yield path, node
+            return
         for name in type(node).model_fields:
             yield from _walk(getattr(node, name), f"{path}.{name}" if path else name)
     elif isinstance(node, list | tuple):
@@ -190,6 +373,10 @@ def render_markdown(draft: Draft, tier_labels: Mapping[str, str] | None = None) 
             if body := _claims_md(section.claims):
                 parts.append(body)
         return "\n\n".join(parts) + "\n"
+    if isinstance(draft, BattlecardDraft):
+        return _battlecard_md(draft)
+    if isinstance(draft, DeckDraft):
+        return _deck_md(draft)
 
     labels = tier_labels or {}
 
@@ -222,3 +409,88 @@ def render_markdown(draft: Draft, tier_labels: Mapping[str, str] | None = None) 
             )
         )
     return "\n\n".join(part for part in parts if part) + "\n"
+
+
+def _inline(text: str) -> str:
+    """A claim's text inside a line of its own: without the list marker the model may start it with."""
+    text = text.strip()
+    return text[2:].lstrip() if text.startswith(("- ", "* ")) else text
+
+
+def _items_md(claims: list[Claim]) -> str:
+    """Claims as one bullet list, whether or not the model started them with '- '."""
+    lines = [claim.text.strip() for claim in claims if claim.text.strip()]
+    return "\n".join(line if _is_list_item(line) else f"- {line}" for line in lines)
+
+
+def _battlecard_md(draft: BattlecardDraft) -> str:
+    parts = [f"# {draft.title.strip()}"]
+
+    def section(heading: str, body: str) -> None:
+        if body:
+            parts.extend([f"## {heading}", body])
+
+    section("At a glance", _claims_md(draft.overview))
+    blocks: list[str] = []
+    for block in draft.competitors:
+        lines = [f"### {block.name.strip()}", f"**Compared on:** {_inline(block.compared_on.text)}"]
+        if body := _items_md(block.profile):
+            lines.append(body)
+        blocks.append("\n\n".join(lines))
+    section("The competitors", "\n\n".join(blocks))
+
+    def comparisons(items: list[Comparison]) -> str:
+        return "\n".join(f"- **Against {c.competitor.strip()}:** {_inline(c.text)}" for c in items)
+
+    section("Where we differ", comparisons(draft.where_we_win))
+    section("Where they may win", comparisons(draft.where_we_lose))
+    answers: list[str] = []
+    for objection in draft.objections:
+        answer = _claims_md(objection.answer)
+        if not answer:
+            answer = f"Check with {objection.check_with.strip()}." if objection.check_with.strip() else ""
+        answers.append(f"**{objection.objection.strip()}**\n\n{answer}".rstrip())
+    section("Objections and answers", "\n\n".join(answers))
+    section("Proof points", _items_md(draft.proof_points))
+    section(
+        "Questions to ask the customer",
+        "\n".join(f"- {q.question.strip()} *Tests:* {_inline(q.tests.text)}" for q in draft.talk_track),
+    )
+    return "\n\n".join(parts) + "\n"
+
+
+def _chart_md(chart: Chart) -> str:
+    unit = f" ({chart.unit.strip()})" if chart.unit.strip() else ""
+    lines = [f"*{chart.kind.capitalize()} chart: {chart.title.strip()}{unit}*"]
+    for series in chart.series:
+        values = ", ".join(f"{point.label.strip()} {point.value:g}" for point in series.points)
+        lines.append(f"- {series.name.strip()}: {values}")
+    return "\n".join(lines)
+
+
+def _diagram_md(diagram: Diagram) -> str:
+    names = {node.id: node.label.strip() for node in diagram.nodes}
+    lines = [f"*{diagram.kind.capitalize()} diagram: {diagram.title.strip()}*"]
+    lines += [f"- {node.label.strip()}" for node in diagram.nodes]
+    for edge in diagram.edges:
+        label = f" ({edge.label.strip()})" if edge.label.strip() else ""
+        lines.append(
+            f"- {names.get(edge.source, edge.source)} -> {names.get(edge.target, edge.target)}{label}"
+        )
+    return "\n".join(lines)
+
+
+def _deck_md(draft: DeckDraft) -> str:
+    parts = [f"# {draft.title.strip()}"]
+    for number, slide in enumerate(draft.slides, start=1):
+        parts.append(f"## Slide {number}: {_inline(slide.title.text)}")
+        parts.append(f"*Layout: {slide.layout}*")
+        if body := _claims_md(slide.body):
+            parts.append(body)
+        if slide.chart is not None:
+            parts.append(_chart_md(slide.chart))
+        if slide.diagram is not None:
+            parts.append(_diagram_md(slide.diagram))
+        if notes := " ".join(_inline(claim.text) for claim in slide.speaker_notes if claim.text.strip()):
+            parts.append(f"> **Speaker notes:** {notes}")
+    return "\n\n".join(parts) + "\n"

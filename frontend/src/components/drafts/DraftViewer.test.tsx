@@ -154,6 +154,48 @@ describe("Draft viewer", () => {
     expect(within(draft).queryByText("Context changed since this draft")).not.toBeInTheDocument();
   });
 
+  it("shows a deck draft as text with its structure check", async () => {
+    await openDrafts(
+      solutionWorld({
+        assets: [brief],
+        details: {
+          brief: draftDetail(brief, {
+            rendered_md:
+              "# Brief\n\n## Slide 1: Agents keep payments out of recordings.\n\n*Layout: title*\n\n> **Speaker notes:** Open with the problem.\n",
+            checks: {
+              grounding: { ok: true, unknown_ids: [], uncited_claims: [] },
+              brand: { ok: true, hard: [], soft: [] },
+              structure: {
+                ok: false,
+                findings: [
+                  { rule: "slide_without_message", path: "slides[1].title", claim: "Overview" },
+                ],
+              },
+            },
+          }),
+        },
+      }),
+    );
+    const draft = screen.getByRole("article", { name: "Brief" });
+    expect(
+      within(draft).getByRole("heading", {
+        name: "Slide 1: Agents keep payments out of recordings.",
+        level: 2,
+      }),
+    ).toBeInTheDocument();
+    expect(within(draft).getByText("Structure: 1 problem")).toBeInTheDocument();
+    expect(within(draft).getByRole("list", { name: "Structure problems" })).toHaveTextContent(
+      "Slide title is a label, not a message: Overview",
+    );
+  });
+
+  it("shows no structure badge for a draft without a structure check", async () => {
+    await openDrafts(solutionWorld({ assets: [draftSummary("brief", "Brief")] }));
+    const draft = screen.getByRole("article", { name: "Brief" });
+    expect(await within(draft).findByText("Grounding: OK")).toBeInTheDocument();
+    expect(within(draft).queryByText(/^Structure:/)).not.toBeInTheDocument();
+  });
+
   it("says a check did not run when the draft has no result for it", async () => {
     await openDrafts(
       solutionWorld({

@@ -80,6 +80,37 @@ def test_generate_drafts_stores_and_prints_then_show_lists_it(
     assert f"{GENERIC}  v1" in shown.output
 
 
+def _core_tier(asset_key: str) -> str:
+    return next(t.key for t in REAL.tiers_by_rank() if asset_key in REAL.core_assets(t.key))
+
+
+def test_generate_prints_a_deck_with_its_structure_check(
+    uow_factory: UnitOfWorkFactory, seeded: SeedSummary
+) -> None:
+    """S34b: the deck family drafts with MockLLM. Its one slide has the first layout, `title`, which may
+    hold just a name, so the two-word title is not flagged (the rule itself is in test_checks.py)."""
+    solution = _solution(uow_factory, tier=_core_tier("pitch_deck"))
+    result = runner.invoke(app, ["solution", "generate", solution.id, "--asset", "pitch_deck", "--print"])
+    assert result.exit_code == 0, result.output
+    assert "pitch_deck v1 (draft, not reviewed)" in result.output
+    assert "grounding ok" in result.output and "structure ok" in result.output
+    assert "\n## Slide 1: " in result.output and "> **Speaker notes:** " in result.output
+
+
+def test_generate_prints_a_battlecard_that_cites_the_competitor_profile(
+    uow_factory: UnitOfWorkFactory, seeded: SeedSummary, db_session: Session
+) -> None:
+    """S34b: the CLI's snapshot holds the shared competitor profile (S13c), and MockLLM cites the first
+    facts in the prompt, the note and then a profile fact, so every comparison has a competitor fact."""
+    solution = _solution(uow_factory, tier=_core_tier("battlecard"))
+    result = runner.invoke(app, ["solution", "generate", solution.id, "--asset", "battlecard", "--print"])
+    assert result.exit_code == 0, result.output
+    assert "grounding ok" in result.output and "structure ok" in result.output
+    assert "\n## Where we differ\n" in result.output
+    manifest = db_session.scalars(select(AssetVersionRow.manifest)).one()
+    assert any(fact_id.startswith("F:competitor.") for fact_id, _ in manifest)
+
+
 def test_generate_without_print_leaves_the_draft_out(
     uow_factory: UnitOfWorkFactory, seeded: SeedSummary
 ) -> None:

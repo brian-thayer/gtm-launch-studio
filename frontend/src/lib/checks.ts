@@ -23,9 +23,17 @@ export interface BrandFinding {
   path: string;
 }
 
+export interface StructureFinding {
+  rule: string;
+  path: string;
+  claim: string;
+}
+
 export interface DraftChecks {
   grounding: { ok: boolean; unknownIds: UnknownCitation[]; uncitedClaims: UncitedClaim[] };
   brand: { ok: boolean; hard: BrandFinding[]; soft: BrandFinding[] };
+  /** Only a deck or a battlecard has a structure check (S34b); `null` for every other draft. */
+  structure: { ok: boolean; findings: StructureFinding[] } | null;
 }
 
 type Json = Record<string, unknown>;
@@ -53,7 +61,16 @@ const finding = (item: Json): BrandFinding => ({
 export function readChecks(checks: Json): DraftChecks {
   const grounding = isObject(checks.grounding) ? checks.grounding : {};
   const brand = isObject(checks.brand) ? checks.brand : {};
+  const structure = isObject(checks.structure) ? checks.structure : null;
   return {
+    structure: structure && {
+      ok: structure.ok === true,
+      findings: list(structure, "findings", (item) => ({
+        rule: text(item, "rule"),
+        path: text(item, "path"),
+        claim: text(item, "claim"),
+      })),
+    },
     grounding: {
       ok: grounding.ok === true,
       unknownIds: list(grounding, "unknown_ids", (item) => ({

@@ -1,7 +1,9 @@
 """The deterministic checks every draft gets before a person reads it (S34, ADR-0007). Pure.
 
 - **Grounding** (invariant 5): every cited ID exists in the snapshot the draft was written from, and every
-  claim cites something.
+  claim (and every other part with ``fact_ids``: a comparison, a chart value, a diagram node or edge) cites
+  something.
+- **Structure** (S34b): a deck slide's title is a message, and a comparison cites a competitor fact.
 - **Brand lint** over the catalog's ``terminology.yaml`` (invariant 7: no word list in code). As that file
   says, only ``banned_external`` in an external asset is a hard failure; an avoid-term and a ``never``
   spelling of a product name are soft flags. First-use full-name rules are prose, left to the judges (S35).
@@ -17,7 +19,14 @@ from typing import Literal
 from pydantic import BaseModel
 
 from gtm_studio.domain.catalog import Terminology
-from gtm_studio.domain.drafting import iter_claims, iter_texts
+from gtm_studio.domain.drafting import (
+    Comparison,
+    DeckDraft,
+    cited_fact_ids,
+    cited_text,
+    iter_cited,
+    iter_texts,
+)
 from gtm_studio.domain.solution import FACT_ID_PREFIX
 
 EXCERPT_MAX_CHARS = 300
@@ -65,17 +74,62 @@ def check_grounding(draft: BaseModel, snapshot_fact_ids: Iterable[str]) -> Groun
     unknown: list[UnknownCitation] = []
     uncited: list[UncitedClaim] = []
     cited: set[str] = set()
-    for path, claim in iter_claims(draft):
-        ids = [fact_id for fact_id in claim.fact_ids if fact_id.strip()]
+    for path, node in iter_cited(draft):
+        text = cited_text(node)
+        ids = [fact_id for fact_id in cited_fact_ids(node) if fact_id.strip()]
         if not ids:
-            uncited.append(UncitedClaim(path, _excerpt(claim.text)))
+            uncited.append(UncitedClaim(path, _excerpt(text)))
         for fact_id in ids:
             normal = normalise_fact_id(fact_id)
             if normal in known:
                 cited.add(normal)
             else:
-                unknown.append(UnknownCitation(fact_id, path, _excerpt(claim.text)))
+                unknown.append(UnknownCitation(fact_id, path, _excerpt(text)))
     return GroundingResult(not unknown and not uncited, unknown, uncited, sorted(cited))
+
+
+# ----------------------------------------------------------------- structure
+StructureRule = Literal["slide_without_message", "comparison_without_competitor_fact"]
+MIN_MESSAGE_WORDS = 3  # a slide title shorter than this is a label ("Overview"), not a message
+
+
+@dataclass(frozen=True)
+class StructureFinding:
+    rule: StructureRule
+    path: str
+    claim: str
+
+
+@dataclass(frozen=True)
+class StructureResult:
+    findings: list[StructureFinding]
+
+    @property
+    def ok(self) -> bool:
+        return not self.findings
+
+
+def check_structure(draft: BaseModel, competitor_fact_ids: Iterable[str]) -> StructureResult:
+    """The family rules (S34b): every deck slide but the title slide has a message for a title, and every
+    comparison cites at least one fact about a competitor. ``competitor_fact_ids`` are the snapshot's
+    competitor facts (the service decides which those are). Other families have nothing to check here."""
+    competitor = {normalise_fact_id(fact_id) for fact_id in competitor_fact_ids}
+    findings: list[StructureFinding] = []
+    if isinstance(draft, DeckDraft):
+        for index, slide in enumerate(draft.slides):
+            # The title slide may carry only the solution's name (the deck prompt allows it).
+            if slide.layout != "title" and len(slide.title.text.split()) < MIN_MESSAGE_WORDS:
+                findings.append(
+                    StructureFinding(
+                        "slide_without_message", f"slides[{index}].title", _excerpt(slide.title.text)
+                    )
+                )
+    for path, node in iter_cited(draft):
+        if isinstance(node, Comparison) and not any(
+            normalise_fact_id(fact_id) in competitor for fact_id in node.fact_ids
+        ):
+            findings.append(StructureFinding("comparison_without_competitor_fact", path, _excerpt(node.text)))
+    return StructureResult(findings)
 
 
 # --------------------------------------------------------------------- brand

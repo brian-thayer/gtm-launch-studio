@@ -18,9 +18,23 @@ from typing import Any
 from gtm_studio.domain.asset import AssetVersionView, NewAssetVersion
 from gtm_studio.domain.audit import AuditAction
 from gtm_studio.domain.catalog import AssetType, Catalog
-from gtm_studio.domain.checks import BrandResult, GroundingResult, check_grounding, lint_draft
+from gtm_studio.domain.checks import (
+    BrandResult,
+    GroundingResult,
+    StructureResult,
+    check_grounding,
+    check_structure,
+    lint_draft,
+)
 from gtm_studio.domain.clock import utcnow
-from gtm_studio.domain.drafting import FAMILIES, TierRecommendation, render_markdown
+from gtm_studio.domain.competitors import KEYPATH_PREFIX as COMPETITOR_PREFIX
+from gtm_studio.domain.drafting import (
+    FAMILIES,
+    BattlecardDraft,
+    DeckDraft,
+    TierRecommendation,
+    render_markdown,
+)
 from gtm_studio.domain.errors import ConflictError, InvalidInputError, NotFoundError
 from gtm_studio.domain.identity import Actor
 from gtm_studio.domain.llm import (
@@ -31,6 +45,7 @@ from gtm_studio.domain.llm import (
     Usage,
 )
 from gtm_studio.domain.prompting import FactForPrompt, assemble
+from gtm_studio.domain.solution import FactView
 from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.llm import LlmService
 from gtm_studio.services.ports import UnitOfWorkFactory
@@ -158,6 +173,9 @@ class GenerationService:
         checks: dict[str, Any] = {"grounding": _grounding_json(grounding), "brand": _brand_json(brand)}
         if isinstance(draft, TierRecommendation):
             checks["tier"] = _tier_check(catalog, draft)
+        if isinstance(draft, BattlecardDraft | DeckDraft):
+            structure = check_structure(draft, _competitor_fact_ids(catalog, facts))
+            checks["structure"] = _structure_json(structure)
         new = NewAssetVersion(
             snapshot_id=snapshot.id,
             snapshot_hash=snapshot.content_hash,
@@ -214,6 +232,25 @@ def _brand_json(result: BrandResult) -> dict[str, Any]:
         "hard": [asdict(item) for item in result.hard],
         "soft": [asdict(item) for item in result.soft],
     }
+
+
+def _structure_json(result: StructureResult) -> dict[str, Any]:
+    return {"ok": result.ok, "findings": [asdict(item) for item in result.findings]}
+
+
+def _competitor_fact_ids(catalog: Catalog, facts: list[FactView]) -> list[str]:
+    """The snapshot's facts about competitors: the shared profile's (``competitor.`` keypaths), and any fact
+    filed under a context key the profile can feed (a key whose sources include ``profile``, or that a
+    profile field names). Which keys those are is catalog data, not code."""
+    keys = set(catalog.competitors.context_keys()) | {
+        key for key, context_key in catalog.context_keys.items() if "profile" in context_key.sources
+    }
+    return [
+        fact.id
+        for fact in facts
+        if fact.keypath.startswith(COMPETITOR_PREFIX)
+        or (fact.context_key is not None and fact.context_key in keys)
+    ]
 
 
 def _tier_check(catalog: Catalog, draft: TierRecommendation) -> dict[str, Any]:
@@ -274,6 +311,8 @@ def _audit_details(
     }
     if "tier" in checks:
         details["tier_ok"] = checks["tier"]["ok"]
+    if "structure" in checks:
+        details["structure_findings"] = len(checks["structure"]["findings"])
     if job_id is not None:
         details["job_id"] = job_id
     return details

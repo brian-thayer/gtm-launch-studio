@@ -339,6 +339,8 @@ def _checks_line(version: AssetVersionView) -> str:
     ]
     if "tier" in checks:
         parts.append(f"tier {'ok' if checks['tier']['ok'] else 'UNKNOWN'}")
+    if "structure" in checks:
+        parts.append(f"structure {'ok' if checks['structure']['ok'] else 'FAILED'}")
     return "; ".join(parts)
 
 
@@ -414,6 +416,8 @@ def _print_result(result: GenerationResult, *, show_draft: bool) -> None:
             lines.append(f"  brand {level}: {item['matched']!r} -> {item['suggestion']} at {item['path']}")
     if "tier" in checks and not checks["tier"]["ok"]:
         lines.append(f"  tier: {checks['tier']['recommended_tier']!r} is not a tier of the catalog")
+    for item in checks.get("structure", {}).get("findings", []):
+        lines.append(f"  structure: {item['rule']} at {item['path']}: {item['claim']}")
     if version.missing_inputs:
         lines += ["missing inputs", *(f"  - {question}" for question in version.missing_inputs)]
     if show_draft:
