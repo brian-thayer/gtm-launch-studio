@@ -371,6 +371,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/drafts/{version_id}/render": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Render Draft
+         * @description The draft as ``html``, ``md`` or ``json``, with the catalog's brand on the HTML, as a download named
+         *     ``<asset>-v<version>.<format>``. The HTML and the JSON say it is a draft that nobody has reviewed.
+         */
+        get: operations["drafts_render_draft"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -758,9 +779,15 @@ export interface components {
             asset_key: string;
             /** Audience */
             audience: ("internal" | "external") | null;
+            /** Formats */
+            formats: string[];
             latest: components["schemas"]["VersionSummaryResponse"];
             /** Name */
             name: string;
+            /** Primary Format */
+            primary_format: string | null;
+            /** Renderable Formats */
+            renderable_formats: string[];
             tier_recommendation: components["schemas"]["TierRecommendation"] | null;
             /** Version Count */
             version_count: number;
@@ -2330,6 +2357,46 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ReloadResponse"];
                 };
+            };
+        };
+    };
+    drafts_render_draft: {
+        parameters: {
+            query: {
+                format: string;
+            };
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The draft in the format asked for. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "text/html": unknown;
+                    "text/markdown": unknown;
+                };
+            };
+            /** @description No such draft. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The asset type does not offer that format, or it cannot be rendered yet. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

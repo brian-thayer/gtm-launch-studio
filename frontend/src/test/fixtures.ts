@@ -430,6 +430,9 @@ export const draftSummary = (
   audience: "internal",
   tier_recommendation: null,
   version_count: 1,
+  formats: ["html", "md"],
+  primary_format: "html",
+  renderable_formats: ["html", "md"],
   latest: {
     id: `version-${asset_key}`,
     version: 1,

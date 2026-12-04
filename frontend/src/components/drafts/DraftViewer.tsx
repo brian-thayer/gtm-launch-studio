@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   Copy,
   Download,
   FileWarning,
@@ -14,6 +15,12 @@ import { Markdown } from "@/components/Markdown";
 import { ErrorAlert, PermissionNote } from "@/components/solutions/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useTiers } from "@/hooks/useCatalog";
 import { isActive, useAsset, useGenerate } from "@/hooks/useGeneration";
 import { can, useMe } from "@/hooks/useMe";
@@ -208,13 +215,45 @@ function CitationsSection({
   );
 }
 
-function downloadMarkdown(fileName: string, markdown: string) {
-  const url = URL.createObjectURL(new Blob([markdown], { type: "text/markdown;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = fileName;
-  link.click();
-  URL.revokeObjectURL(url);
+// Each format is named in full, with its extension (docs/ux-content-rules.md).
+const FORMAT_LABEL: Record<string, string> = {
+  html: "HTML (.html)",
+  md: "Markdown (.md)",
+  json: "JSON (.json)",
+};
+
+/** The download menu: the formats the asset's spec offers and the server can render now, main format first. */
+function DownloadMenu({
+  versionId,
+  formats,
+  primary,
+}: {
+  versionId: string;
+  formats: string[];
+  primary: string | null;
+}) {
+  if (formats.length === 0) return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline">
+          <Download aria-hidden />
+          Download
+          <ChevronDown aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        {formats.map((format) => (
+          <DropdownMenuItem key={format} asChild>
+            <a href={`/api/drafts/${versionId}/render?format=${format}`} download>
+              {FORMAT_LABEL[format] ?? format.toUpperCase()}
+              {format === primary ? ", main format" : ""}
+            </a>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 }
 
 /**
@@ -316,15 +355,11 @@ export function DraftViewer({
             <Copy aria-hidden />
             Copy
           </Button>
-          <Button
-            variant="outline"
-            onClick={() =>
-              downloadMarkdown(`${assetKey}-v${latest.version}.md`, detail.rendered_md)
-            }
-          >
-            <Download aria-hidden />
-            Download .md
-          </Button>
+          <DownloadMenu
+            versionId={latest.id}
+            formats={detail.asset.renderable_formats}
+            primary={detail.asset.primary_format}
+          />
         </div>
         {!canGenerate && (
           <PermissionNote id={ids("permission")}>{NO_GENERATE_PERMISSION}</PermissionNote>

@@ -106,7 +106,7 @@ type = "layers"
 layers = [
     "gtm_studio.cli",
     "gtm_studio.api | gtm_studio.worker",
-    "gtm_studio.adapters : gtm_studio.db : gtm_studio.auth : gtm_studio.audit : gtm_studio.catalog",
+    "gtm_studio.adapters : gtm_studio.db : gtm_studio.auth : gtm_studio.audit : gtm_studio.catalog : gtm_studio.render",
     "gtm_studio.services",
     "gtm_studio.domain",
 ]

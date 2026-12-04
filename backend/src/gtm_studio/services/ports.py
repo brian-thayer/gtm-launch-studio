@@ -317,6 +317,10 @@ class AssetRepository(Protocol):
         """Every version of every asset of the solution, by asset type key then version."""
         ...
 
+    def get_version(self, version_id: str) -> AssetVersionView | None:
+        """One version by its ID, or ``None``."""
+        ...
+
 
 class JobRepository(Protocol):
     """The job queue (S32, ADR-0004). Flushes and never commits; the unit of work does."""

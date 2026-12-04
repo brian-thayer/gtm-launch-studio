@@ -62,6 +62,14 @@ class SqlAssetRepository:
         )
         return [_version(version, _asset(asset)) for version, asset in rows]
 
+    def get_version(self, version_id: str) -> AssetVersionView | None:
+        found = self._session.execute(
+            select(AssetVersionRow, AssetRow)
+            .join(AssetRow, AssetRow.id == AssetVersionRow.asset_id)
+            .where(AssetVersionRow.id == version_id)
+        ).first()
+        return None if found is None else _version(found[0], _asset(found[1]))
+
 
 def _asset(row: AssetRow) -> Asset:
     return Asset(

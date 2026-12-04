@@ -252,12 +252,37 @@
             ],
             "title": "Audience"
           },
+          "formats": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Formats",
+            "type": "array"
+          },
           "latest": {
             "$ref": "#/components/schemas/VersionSummaryResponse"
           },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "primary_format": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Format"
+          },
+          "renderable_formats": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Renderable Formats",
+            "type": "array"
           },
           "tier_recommendation": {
             "anyOf": [
@@ -280,7 +305,10 @@
           "audience",
           "latest",
           "version_count",
-          "tier_recommendation"
+          "tier_recommendation",
+          "formats",
+          "primary_format",
+          "renderable_formats"
         ],
         "title": "AssetSummaryResponse",
         "type": "object"
@@ -3724,6 +3752,54 @@
         "summary": "Reload",
         "tags": [
           "catalog"
+        ]
+      }
+    },
+    "/api/drafts/{version_id}/render": {
+      "get": {
+        "description": "The draft as ``html``, ``md`` or ``json``, with the catalog's brand on the HTML, as a download named\n``<asset>-v<version>.<format>``. The HTML and the JSON say it is a draft that nobody has reviewed.",
+        "operationId": "drafts_render_draft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Version Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9]{1,8}$",
+              "title": "Format",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {},
+              "text/html": {},
+              "text/markdown": {}
+            },
+            "description": "The draft in the format asked for."
+          },
+          "404": {
+            "description": "No such draft."
+          },
+          "422": {
+            "description": "The asset type does not offer that format, or it cannot be rendered yet."
+          }
+        },
+        "summary": "Render Draft",
+        "tags": [
+          "drafts"
         ]
       }
     },

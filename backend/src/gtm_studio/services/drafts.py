@@ -5,7 +5,7 @@ Every version is a draft that nobody has reviewed: V1 has no approval (S36), so 
 never enqueues anything (invariant 2).
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
@@ -39,6 +39,9 @@ class AssetSummary:
     latest: VersionSummary
     version_count: int
     tier_recommendation: TierRecommendation | None  # only for the asset that decides the tier
+    family: str | None = None  # None when the catalog no longer defines the type
+    formats: list[str] = field(default_factory=list[str])  # the spec's, in its order
+    primary_format: str | None = None
 
 
 @dataclass(frozen=True)
@@ -46,6 +49,15 @@ class AssetDetail:
     summary: AssetSummary
     latest: AssetVersionView
     older: list[VersionSummary]  # newest first
+
+
+@dataclass(frozen=True)
+class RenderableVersion:
+    version: AssetVersionView
+    name: str
+    family: str | None  # None when the catalog no longer defines the type
+    formats: list[str]
+    tier_labels: dict[str, str]
 
 
 class DraftService:
@@ -77,6 +89,23 @@ class DraftService:
             older=[_version_summary(version, current) for version in reversed(group[:-1])],
         )
 
+    def get_version(self, version_id: str) -> RenderableVersion:
+        """One stored version with what a renderer needs from the catalog. ``NotFoundError`` for an unknown
+        ID."""
+        with self._uow_factory() as uow:
+            version = uow.assets.get_version(version_id)
+        if version is None:
+            raise NotFoundError("no such draft")
+        catalog = self._catalog.current
+        asset = catalog.asset_types.get(version.asset_type_key)
+        return RenderableVersion(
+            version=version,
+            name=asset.spec.name if asset else version.asset_type_key,
+            family=asset.spec.family if asset else None,
+            formats=list(asset.spec.formats) if asset else [],
+            tier_labels={tier.key: tier.label for tier in catalog.tiers.tiers},
+        )
+
     def _read(self, solution_id: str) -> tuple[list[AssetVersionView], str]:
         with self._uow_factory() as uow:
             if uow.solutions.get(solution_id) is None:
@@ -96,6 +125,9 @@ class DraftService:
             latest=_version_summary(latest, current_hash),
             version_count=len(group),
             tier_recommendation=_recommendation(latest) if asset and asset.spec.decides == "tier" else None,
+            family=asset.spec.family if asset else None,
+            formats=list(asset.spec.formats) if asset else [],
+            primary_format=asset.spec.primary_format if asset else None,
         )
 
 

@@ -824,3 +824,18 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - backend (from `backend/`): `uv run pytest -q` 1,396 passed, 1 Bedrock test deselected. `ruff check`, `ruff format --check`, `pyright` (0 errors) and `lint-imports` (5 contracts kept) clean.
   - `uv run gtm solution generate <id> --asset pitch_deck --print` on MockLLM: exit 0, grounding and structure OK.
   - frontend: `npm run test` 202 passed in 19 files; `lint`, `typecheck` and `format:check` clean; `npm run e2e` 12 passed.
+
+
+## S39 HTML, Markdown and JSON renderers with the brand theme (2026-12-04)
+- Built:
+  - `render/` package: a `(family, format)` registry, an HTML renderer for `generic_doc` and `classification` (self-contained page, catalog colours, fonts and logo, numbered citations with a Sources list by fact ID, a "Draft, not reviewed" box, print CSS), a Markdown renderer (the stored text) and a JSON renderer (draft, manifest, checks) for every family.
+  - `GET /api/drafts/{version_id}/render?format=`: `solution:read`, no audit row, a typed 422 for a format the spec lacks or no renderer makes yet, `Content-Disposition`, `nosniff` and a sandboxing CSP.
+  - The asset summary gained `formats`, `primary_format` and `renderable_formats`. The viewer's Download menu lists them, primary first, as plain links.
+  - Tests: renderer unit tests including hostile input, a golden file on the demo catalog, a `NOT_YET` list of formats still to render (S40 edits it), API tests, and the viewer menu.
+- Deviations: f-strings instead of template files; the router assembles the theme; the `catalog_min` `brief` offers `html`; the logo and callout layout changed after the user's review. Details are in the card's Notes.
+- Real Bedrock run, approved by the user: 1 call, Sonnet 5.5, `release_notes` on the synthetic demo PRD at tier t3. Input 2,786, output 1,065, cache read 0, cache write 7,996 tokens. Grounding OK, brand 0 hard and 0 soft, 5 facts cited. The user read the HTML: good overall, with a larger logo and a top-right draft box asked for and done. No more Bedrock calls.
+- Follow-ups: unknown fact IDs in the Sources list, a router check that belongs in the service, error files from failed downloads, brand constants in the CSS (invariant 7), and a flaky ActivityPage test under load. Listed in the card.
+- Review: `code-reviewer` BLOCKED the first pass on a missing download file name, a vacuous "not yet" test, no golden-file test and the open Bedrock criterion. All fixed. The second pass found no code defect and was blocked only on the unwritten record, which this entry closes.
+- Verification:
+  - backend (from `backend/`): `uv run pytest -q` all passed (exit 0), `ruff check`, `ruff format --check`, `pyright` (0 errors) and `lint-imports` (5 contracts kept) clean.
+  - frontend: `npm run test` 203 passed in 19 files; `lint`, `typecheck` and `format:check` clean.

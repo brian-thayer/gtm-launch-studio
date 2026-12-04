@@ -1,6 +1,6 @@
 # S39: HTML, Markdown and JSON renderers with the brand theme (MV, trimmed)
 
-Status: todo
+Status: done
 Milestone: MV (promoted from M6, 2026-12-04)
 Depends on: S34, S38
 Human in the loop: **yes**. The user reviews a rendered sample against the brand guide, and **approves one small real Bedrock run** (early smoke check, see Procedure).
@@ -33,12 +33,12 @@ Checkpoint 3 (S43) is the first full review of AI copy, which is many steps away
 3. The user reads it in the rendered page. Record in Notes: tokens in and out, cache reads, the checks' result, and the user's verdict (what reads well, what is wrong: tone, structure, grounding, terminology). Systematic defects become fixes to the prompt, rubric or writer before S43. Do not tune with more real runs here.
 
 ## Acceptance criteria
-- [ ] The HTML for a release_notes draft uses catalog colors and fonts, shows the logo with clearspace, and lists sources by fact ID.
-- [ ] Markdown and JSON download from the viewer.
-- [ ] A format outside the spec's `formats` is refused with a typed error.
-- [ ] HTML-escaping test passes with hostile input in a claim.
-- [ ] Contract test passes with the regenerated client.
-- [ ] The user approved and reviewed one real `release_notes` run, rendered as HTML, and its token totals, check results and verdict are in Notes. No other Bedrock call was made.
+- [x] The HTML for a release_notes draft uses catalog colors and fonts, shows the logo with clearspace, and lists sources by fact ID.
+- [x] Markdown and JSON download from the viewer.
+- [x] A format outside the spec's `formats` is refused with a typed error.
+- [x] HTML-escaping test passes with hostile input in a claim.
+- [x] Contract test passes with the regenerated client.
+- [x] The user approved and reviewed one real `release_notes` run, rendered as HTML, and its token totals, check results and verdict are in Notes. No other Bedrock call was made.
 
 ## Verification
 ```bash
@@ -51,3 +51,28 @@ Manual: open a rendered HTML sample beside the brand guide.
 - DOCX, PPTX, PDF (S40). Charts, diagrams and icons (S39b). Pack index and publishing (S43, later).
 
 ## Notes
+
+**Built.** `backend/src/gtm_studio/render/` (`model.py`, `registry.py`, `html.py`, `markdown.py`), `api/routes/drafts.py` (`GET /api/drafts/{version_id}/render?format=`), `DraftService.get_version`, `AssetRepository.get_version`, and `formats`, `primary_format` and `renderable_formats` on the asset summary. The viewer's single "Download .md" button became a Download menu of plain links. `gtm_studio.render` joined the infrastructure layer in `pyproject.toml`.
+
+**Deviations**
+- The HTML is built with f-strings, not template files. Everything goes through `html.escape` first, so this is as safe as a template engine and adds no dependency.
+- The router builds the `Theme` and `RenderInput` itself, because services may not import `render` (the layer order puts it above them).
+- The `catalog_min` fixture's `brief` now offers `md` and `html` (primary stays `md`), so the API tests can download HTML. `json` is covered by unit tests only.
+- The first logo CSS put the clearspace padding on the image, which shrank it to a third of its size. Fixed after the user's review: the image is `4rem` high and the clearspace is on a wrapper. The "Draft, not reviewed" box moved to the top right of the header, also at the user's request.
+
+**Early real-copy smoke check (user-approved, one call)**
+- Solution: the synthetic demo PRD (`fixtures/demo/prds/ai-proactive-outreach.md`), tier `t3`, asset `release_notes`, Sonnet 5.5 via `storage/models.local.yaml`.
+- Tokens: input 2,786, output 1,065, cache read 0, cache write 7,996.
+- Checks: grounding OK, brand 0 hard and 0 soft, 5 facts cited. Six missing-input questions (availability label for the pilot, Legal and Finance reviews, the customer-facing name, which users it reaches, which limits can be shared).
+- The user's verdict: the HTML "was good overall". Two layout fixes were asked for and made (logo 4x larger, Draft box at the top right), and the user then confirmed the page looks good. No defect in tone, structure, grounding or terminology was reported, so no prompt, rubric or writer change came out of this run. The facts were synthetic, so this says little about copy quality on real context: checkpoint 3 (S43) is still the first real review.
+- No other Bedrock call was made. The files are `storage/s39-release_notes.html`, `.md` and `.json` (git-ignored).
+
+**Follow-ups**
+- Mark a cited fact ID that the grounding check flagged as unknown in the HTML Sources list (today it looks like a real source).
+- Move the "asset type no longer in the catalog" check from the router into `DraftService.get_version`.
+- A 404 or 422 from a download link is saved by the browser as an error file. If that matters, fetch the file and show the error instead.
+- Bold and italic marks that overlap a code span can mis-nest tags (cosmetic, not injection).
+- The demo catalog uses other colour role names (`text_dark`, `muted`), so the demo golden page falls back to neutral values for some roles. Align the demo `visual.yaml` roles when the demo is next touched.
+- The logo's minimum width and clearspace, and the fonts' weights and tracking, are fixed in the template CSS from the brand guide. Move them into `visual.yaml` when a second brand needs other values (invariant 7).
+- `ActivityPage.test.tsx` "renders the rows" failed twice in full runs while a subagent was using the CPU, and passes alone and on a quiet run (203 passed). It is unrelated to S39: give it a longer `findAllByRole` timeout.
+- S40 closes the `NOT_YET` list in `tests/unit/test_render.py` (docx, pdf, pptx and the battlecard and pitch deck HTML).

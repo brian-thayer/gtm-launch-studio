@@ -295,25 +295,26 @@ describe("Draft viewer", () => {
     );
   });
 
-  it("downloads the Markdown as a .md file named after the asset and version", async () => {
+  it("offers each format the server can render, main format first, as a download link", async () => {
     const { user } = await openDrafts(solutionWorld({ assets: [brief] }));
-    let blob: Blob | undefined;
-    URL.createObjectURL = vi.fn((value: Blob | MediaSource) => {
-      blob = value as Blob;
-      return "blob:draft";
-    });
-    URL.revokeObjectURL = vi.fn();
-    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 
-    await user.click(screen.getByRole("button", { name: "Download .md" }));
+    await user.click(screen.getByRole("button", { name: "Download" }));
 
-    expect(click).toHaveBeenCalledOnce();
-    const link = click.mock.contexts[0] as HTMLAnchorElement;
-    expect(link.download).toBe("brief-v1.md");
-    expect(link.href).toBe("blob:draft");
-    expect(blob?.type).toBe("text/markdown;charset=utf-8");
-    expect(await blob?.text()).toBe(draftDetail(brief).rendered_md);
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:draft");
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map((item) => item.textContent)).toEqual([
+      "HTML (.html), main format",
+      "Markdown (.md)",
+    ]);
+    expect(items[0]).toHaveAttribute("href", "/api/drafts/version-brief/render?format=html");
+    expect(items[0]).toHaveAttribute("download");
+    expect(items[1]).toHaveAttribute("href", "/api/drafts/version-brief/render?format=md");
+  });
+
+  it("shows no Download menu when no format can be rendered", async () => {
+    const none = draftSummary("brief", "Brief", { renderable_formats: [] });
+    await openDrafts(solutionWorld({ assets: [none] }));
+
+    expect(screen.queryByRole("button", { name: "Download" })).not.toBeInTheDocument();
   });
 
   it("lets a reader read, copy and download, but not regenerate", async () => {
@@ -325,7 +326,7 @@ describe("Draft viewer", () => {
       "You can read this draft but not regenerate it. Contact your administrator to get access.",
     );
     expect(screen.getByRole("button", { name: "Copy" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Download .md" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Download" })).toBeEnabled();
   });
 });
 

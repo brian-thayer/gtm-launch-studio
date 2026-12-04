@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from gtm_studio.domain.drafting import TierRecommendation
 from gtm_studio.domain.jobs import JobStatus, JobView
 from gtm_studio.domain.planner import Plan, PlanOrigin, PlanStatus
+from gtm_studio.render.registry import renderable_formats
 from gtm_studio.services.drafts import AssetDetail, AssetSummary
 
 Audience = Literal["internal", "external"]
@@ -134,6 +135,20 @@ class AssetSummaryResponse(_FromDomain):
     latest: VersionSummaryResponse
     version_count: int
     tier_recommendation: TierRecommendation | None
+    formats: list[str]  # the spec's formats, primary first
+    primary_format: str | None
+    renderable_formats: list[str]  # the ones of `formats` that can be downloaded now (S39; S40 adds more)
+
+    @classmethod
+    def from_summary(cls, summary: AssetSummary) -> "AssetSummaryResponse":
+        formats = sorted(summary.formats, key=lambda fmt: fmt != summary.primary_format)  # stable
+        return cls.model_validate(
+            {
+                **{name: getattr(summary, name) for name in cls.model_fields if hasattr(summary, name)},
+                "formats": formats,
+                "renderable_formats": renderable_formats(summary.family, formats),
+            }
+        )
 
 
 class AssetDetailResponse(BaseModel):
@@ -151,7 +166,7 @@ class AssetDetailResponse(BaseModel):
     def from_detail(cls, detail: AssetDetail) -> "AssetDetailResponse":
         latest = detail.latest
         return cls(
-            asset=AssetSummaryResponse.model_validate(detail.summary),
+            asset=AssetSummaryResponse.from_summary(detail.summary),
             rendered_md=latest.rendered_md,
             content=latest.content,
             manifest=latest.manifest,
@@ -164,4 +179,4 @@ class AssetDetailResponse(BaseModel):
 
 
 def summaries(items: list[AssetSummary]) -> list[AssetSummaryResponse]:
-    return [AssetSummaryResponse.model_validate(item) for item in items]
+    return [AssetSummaryResponse.from_summary(item) for item in items]
