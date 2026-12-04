@@ -590,6 +590,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/solutions/{solution_id}/optional-assets/{asset_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Optional Asset
+         * @description Opt into an optional asset of the solution's tier, or out of it. It is audited, changes only the plan
+         *     and starts no draft: generating stays a separate, explicit action.
+         */
+        put: operations["solutions_set_optional_asset"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/solutions/{solution_id}/plan": {
         parameters: {
             query?: never;
@@ -600,7 +621,8 @@ export interface paths {
         /**
          * Get Plan
          * @description The assets the solution's tier asks for, and which can be drafted now. With no tier set, only the asset
-         *     that recommends one. Optional and when-needed assets are listed but not planned.
+         *     that recommends one. An applied trigger adds its assets and an opted-in optional asset joins them, each
+         *     with its reason. The other optional and when-needed assets are listed as available later.
          */
         get: operations["generation_get_plan"];
         put?: never;
@@ -849,6 +871,8 @@ export interface components {
             asset_key: string;
             /** Name */
             name: string;
+            /** Optional */
+            optional: boolean;
             /** Why */
             why: string;
         };
@@ -1318,6 +1342,21 @@ export interface components {
             /** Title */
             title?: string | null;
         };
+        /** OptionalAssetResponse */
+        OptionalAssetResponse: {
+            /** Asset Key */
+            asset_key: string;
+            /** Opted In */
+            opted_in: boolean;
+        };
+        /** OptionalAssetSet */
+        OptionalAssetSet: {
+            /**
+             * Opted In
+             * @description Plan this optional asset for the solution (true) or stop planning it.
+             */
+            opted_in: boolean;
+        };
         /**
          * Permission
          * @enum {string}
@@ -1337,6 +1376,13 @@ export interface components {
             gate: string | null;
             /** Name */
             name: string;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "core" | "trigger" | "opt_in";
+            /** Reason */
+            reason: string | null;
             /** Required Context */
             required_context: string[];
             /**
@@ -1347,7 +1393,8 @@ export interface components {
         };
         /**
          * PlanResponse
-         * @description What the solution's tier asks for. With no tier, only the asset that recommends one.
+         * @description What the solution's tier asks for, plus the assets its facts and opt-ins add. With no tier, only the
+         *     asset that recommends one.
          */
         PlanResponse: {
             /** Available Later */
@@ -2730,6 +2777,54 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    solutions_set_optional_asset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                solution_id: string;
+                asset_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionalAssetSet"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OptionalAssetResponse"];
+                };
+            };
+            /** @description No such solution, or no catalog is loaded. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The tier is not set, or is no longer in the loaded catalog. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The solution's tier does not list that asset as optional. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

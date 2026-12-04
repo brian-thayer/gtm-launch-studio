@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from gtm_studio.domain.drafting import TierRecommendation
 from gtm_studio.domain.jobs import JobStatus, JobView
-from gtm_studio.domain.planner import Plan, PlanStatus
+from gtm_studio.domain.planner import Plan, PlanOrigin, PlanStatus
 from gtm_studio.services.drafts import AssetDetail, AssetSummary
 
 Audience = Literal["internal", "external"]
@@ -31,16 +31,20 @@ class PlanItemResponse(_FromDomain):
     foundation: bool
     required_context: list[str]
     status: PlanStatus
+    origin: PlanOrigin  # core, planned by an applied trigger, or opted into by a person
+    reason: str | None  # why a trigger or an opt-in planned it ("Planned because: ..."); None for core
 
 
 class AvailableLaterResponse(_FromDomain):
     asset_key: str
     name: str
     why: str
+    optional: bool  # a person can opt into it (a when-needed asset is planned by its fact instead)
 
 
 class PlanResponse(_FromDomain):
-    """What the solution's tier asks for. With no tier, only the asset that recommends one."""
+    """What the solution's tier asks for, plus the assets its facts and opt-ins add. With no tier, only the
+    asset that recommends one."""
 
     tier_key: str | None
     items: list[PlanItemResponse]

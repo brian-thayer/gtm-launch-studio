@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Any, cast
 
 from sqlalchemy import Select, and_, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from gtm_studio.db.models.solution import ContextSnapshot as SnapshotRow
@@ -15,6 +16,8 @@ from gtm_studio.db.models.solution import Fact as FactRow
 from gtm_studio.db.models.solution import FactVersion as FactVersionRow
 from gtm_studio.db.models.solution import SnapshotFact as SnapshotFactRow
 from gtm_studio.db.models.solution import Solution as SolutionRow
+from gtm_studio.db.models.solution import SolutionOptionalAsset as OptionalAssetRow
+from gtm_studio.domain.errors import ConflictError
 from gtm_studio.domain.solution import (
     ContextSource,
     ContextSourceKind,
@@ -66,6 +69,46 @@ class SqlSolutionRepository:
         row.updated_at = at
         self._session.flush()
         return _solution(row)
+
+    def opted_in_assets(self, solution_id: str) -> list[str]:
+        return list(
+            self._session.scalars(
+                select(OptionalAssetRow.asset_key)
+                .where(OptionalAssetRow.solution_id == solution_id, OptionalAssetRow.opted_in.is_(True))
+                .order_by(OptionalAssetRow.asset_key)
+            )
+        )
+
+    def set_optional_asset(
+        self, solution_id: str, asset_key: str, opted_in: bool, set_by_user_id: str, *, at: datetime
+    ) -> None:
+        row = self._session.scalar(
+            select(OptionalAssetRow).where(
+                OptionalAssetRow.solution_id == solution_id, OptionalAssetRow.asset_key == asset_key
+            )
+        )
+        if row is None:
+            self._session.add(
+                OptionalAssetRow(
+                    solution_id=solution_id,
+                    asset_key=asset_key,
+                    opted_in=opted_in,
+                    set_by_user_id=set_by_user_id,
+                    created_at=at,
+                    updated_at=at,
+                )
+            )
+        else:
+            row.opted_in = opted_in
+            row.set_by_user_id = set_by_user_id
+            row.updated_at = at
+        try:
+            self._session.flush()
+        except IntegrityError as exc:
+            # Two first opt-ins for one asset met on the unique key: expected and retryable (ADR-0006).
+            raise ConflictError(
+                "the request clashed with another one made at the same moment: try again"
+            ) from exc
 
 
 class SqlContextRepository:

@@ -1,5 +1,5 @@
-"""Solutions and their context: ``solutions``, ``context_sources``, ``facts``, ``fact_versions``,
-``context_snapshots`` and ``snapshot_facts`` (ADR-0003, ADR-0007).
+"""Solutions and their context: ``solutions``, ``solution_optional_assets``, ``context_sources``, ``facts``,
+``fact_versions``, ``context_snapshots`` and ``snapshot_facts`` (ADR-0003, ADR-0007).
 
 Nothing here is deleted. Removing a source sets ``removed_at``; a fact changes by getting a new
 ``fact_versions`` row; a snapshot is written once. Ordering uses the integer ``seq`` and ``version``
@@ -24,6 +24,23 @@ class Solution(IdMixin, TimestampMixin, Base):
     tier_set_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), default=None)
     tier_set_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
     created_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+
+
+class SolutionOptionalAsset(IdMixin, TimestampMixin, Base):
+    """A person's choice to plan an optional asset for one solution (S32b, ADR-0005). One row per solution and
+    asset, flipped in place: the audit trail keeps the history, and nothing here is deleted."""
+
+    __tablename__ = "solution_optional_assets"
+    __table_args__ = (
+        UniqueConstraint(
+            "solution_id", "asset_key", name="uq_solution_optional_assets_solution_id_asset_key"
+        ),
+    )
+
+    solution_id: Mapped[str] = mapped_column(ForeignKey("solutions.id"))
+    asset_key: Mapped[str] = mapped_column(String(100))  # a key the tier lists as optional when it is set
+    opted_in: Mapped[bool] = mapped_column(Boolean)
+    set_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
 
 
 class ContextSource(IdMixin, Base):

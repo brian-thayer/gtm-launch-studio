@@ -351,7 +351,11 @@ export const solutionFacts: Fact[] = [
   },
 ];
 
-const planItem = (asset_key: string, name: string, status: Plan["items"][number]["status"]) => ({
+export const planItem = (
+  asset_key: string,
+  name: string,
+  status: Plan["items"][number]["status"],
+) => ({
   asset_key,
   name,
   status,
@@ -360,6 +364,8 @@ const planItem = (asset_key: string, name: string, status: Plan["items"][number]
   foundation: asset_key === "brief",
   gate: "gate_one",
   required_context: [],
+  origin: "core" as const,
+  reason: null,
 });
 
 /** What the backend plans with no tier: only the asset that recommends one. */
@@ -378,7 +384,15 @@ export const tierPlan: Plan = {
     planItem("deep_dive", "Deep dive", "not_defined"),
     planItem("old_format", "Old format", "family_not_supported"),
   ],
-  available_later: [{ asset_key: "extra_note", name: "Extra note", why: "Optional for this tier" }],
+  available_later: [
+    { asset_key: "extra_note", name: "Extra note", why: "Optional for this tier", optional: true },
+    {
+      asset_key: "setup_guide",
+      name: "Setup guide",
+      why: "When needed: Needs setup",
+      optional: false,
+    },
+  ],
 };
 
 export const job = (

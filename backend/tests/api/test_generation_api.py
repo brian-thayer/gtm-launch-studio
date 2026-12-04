@@ -118,6 +118,39 @@ def test_the_plan_for_each_tier(login_as: LoginAs) -> None:
     assert none["available_later"] == []
 
 
+def test_each_plan_item_says_where_it_came_from_and_which_later_assets_can_be_opted_into(
+    login_as: LoginAs, migrated_engine: Engine, settings: Settings
+) -> None:
+    """Core items have no reason. An opted-in asset joins the plan with one, and the generate request still
+    has to come from a person: opting in queues nothing, and the worker has nothing to do until it does."""
+    pmm = login_as("pmm")
+    solution_id = _solution(pmm)
+    path = f"/api/solutions/{solution_id}"
+
+    before = pmm.get(f"{path}/plan").json()
+    assert {(i["origin"], i["reason"]) for i in before["items"]} == {("core", None)}
+    assert {later["asset_key"]: later["optional"] for later in before["available_later"]} == {
+        "extra_note": True,
+        "setup_guide": False,
+    }
+
+    assert pmm.put(f"{path}/optional-assets/extra_note", json={"opted_in": True}).status_code == 200
+    after = pmm.get(f"{path}/plan").json()
+    assert [(i["asset_key"], i["origin"]) for i in after["items"]][-1] == ("extra_note", "opt_in")
+    assert "extra_note" not in {later["asset_key"] for later in after["available_later"]}
+
+    assert _job_count(migrated_engine) == 0
+    _work(settings)  # a worker with nothing queued does nothing
+    assert pmm.get(f"{path}/jobs").json() == []
+    queued = _generate(pmm, solution_id)
+    assert [job["asset_key"] for job in queued.json()["jobs"]] == [
+        "brief",
+        "classify",
+        "deep_dive",
+        "extra_note",
+    ]
+
+
 # ------------------------------------------------------------------ generate and the jobs
 def test_generate_queues_jobs_and_polling_shows_queued_then_succeeded(
     login_as: LoginAs, settings: Settings

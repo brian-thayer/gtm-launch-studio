@@ -9,8 +9,10 @@ import {
   meWith,
   noTierPlan,
   noTierSolution,
+  planItem,
   recommendationDraft,
   solutionFixture,
+  tierPlan,
   viewerMe,
 } from "@/test/fixtures";
 import {
@@ -254,8 +256,89 @@ describe("Plan tab", () => {
     expect(within(rows[1]!).getByText("Ready to draft")).toBeInTheDocument();
     expect(within(rows[3]!).getByText("Not defined yet")).toBeInTheDocument();
     expect(within(rows[4]!).getByText("Not supported yet")).toBeInTheDocument();
-    expect(screen.getByText("Also available later: Extra note")).toBeInTheDocument();
+    expect(screen.getByText("Also available later: Setup guide")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Generate drafts" })).toBeEnabled();
+  });
+
+  it("says why a triggered asset is planned", async () => {
+    const plan = {
+      ...tierPlan,
+      items: [
+        ...tierPlan.items,
+        {
+          ...planItem("battlecard", "Battlecard", "plannable"),
+          origin: "trigger" as const,
+          reason: "Planned because: Customer conversations change",
+        },
+      ],
+    };
+    await openSolution({ tab: "plan", world: solutionWorld({ plan }) });
+
+    const table = await screen.findByRole("table", { name: "Planned assets" });
+    const row = within(table).getByRole("row", { name: /Battlecard/ });
+    expect(
+      within(row).getByText("Planned because: Customer conversations change"),
+    ).toBeInTheDocument();
+    // A core asset has no reason line.
+    expect(within(table).queryByText(/Planned because.*Brief/)).not.toBeInTheDocument();
+  });
+
+  it("includes an optional asset only when asked, and starts no drafts", async () => {
+    const { user, calls } = await openSolution({ tab: "plan" });
+
+    const include = await screen.findByRole("switch", { name: "Include Extra note" });
+    expect(include).not.toBeChecked();
+    expect(screen.getByText("Optional for this tier")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "An optional asset is planned only when you include it. Including one does not start any drafts.",
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(include);
+
+    const table = await screen.findByRole("table", { name: "Planned assets" });
+    const row = await within(table).findByRole("row", { name: /Extra note/ });
+    expect(
+      within(row).getByText("Planned because: included for this solution"),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("Extra note included")).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Include Extra note" })).toBeChecked();
+    expect(calls.filter((call) => call.method === "PUT")).toEqual([
+      { method: "PUT", path: `${base}/optional-assets/extra_note`, body: { opted_in: true } },
+    ]);
+    expect(calls.filter((call) => call.path.endsWith("/generate"))).toEqual([]);
+
+    await user.click(screen.getByRole("switch", { name: "Include Extra note" }));
+
+    expect(await screen.findByText("Extra note removed from the plan")).toBeInTheDocument();
+    expect(within(table).queryByRole("row", { name: /Extra note/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Include Extra note" })).not.toBeChecked();
+    expect(calls.filter((call) => call.method === "PUT").map((call) => call.body)).toEqual([
+      { opted_in: true },
+      { opted_in: false },
+    ]);
+  });
+
+  it("gives the API's reason when including an optional asset is refused", async () => {
+    const { user } = await openSolution({
+      tab: "plan",
+      overrides: [
+        http.put("*/api/solutions/:id/optional-assets/:assetKey", () =>
+          HttpResponse.json(
+            { detail: "that asset is not optional for this solution's tier" },
+            { status: 422 },
+          ),
+        ),
+      ],
+    });
+
+    await user.click(await screen.findByRole("switch", { name: "Include Extra note" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not change optional assets. That asset is not optional for this solution's tier.",
+    );
+    expect(screen.getByRole("switch", { name: "Include Extra note" })).not.toBeChecked();
   });
 
   it("sets the tier only when asked, from the catalog's tiers", async () => {
@@ -531,9 +614,14 @@ describe("permissions", () => {
     await user.click(screen.getByRole("tab", { name: "Plan" }));
     expect(await screen.findByRole("table", { name: "Planned assets" })).toBeInTheDocument();
     expect(
-      screen.getByText(/You can read this plan but not change the tier or generate drafts/),
+      screen.getByText(
+        /You can read this plan but not change the tier, include optional assets or generate drafts/,
+      ),
     ).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Select a tier" })).toBeDisabled();
+    const optional = screen.getByRole("switch", { name: "Include Extra note" });
+    expect(optional).toBeDisabled();
+    expect(optional).toHaveAccessibleDescription(/Optional for this tier/);
     expect(screen.getByRole("button", { name: "Recommend a tier" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Retry draft for Brief" })).toBeDisabled();
     const generate = screen.getByRole("button", { name: "Generate drafts" });

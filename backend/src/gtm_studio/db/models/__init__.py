@@ -16,6 +16,7 @@ from gtm_studio.db.models.solution import (
     FactVersion,
     SnapshotFact,
     Solution,
+    SolutionOptionalAsset,
 )
 
 __all__ = [
@@ -33,6 +34,7 @@ __all__ = [
     "Role",
     "SnapshotFact",
     "Solution",
+    "SolutionOptionalAsset",
     "User",
     "UserRole",
 ]

@@ -26,6 +26,7 @@ import {
   devUsers,
   draftDetail,
   emptyBranding,
+  planItem,
   reloadOk,
   solutionFacts,
   solutionFixture,
@@ -213,6 +214,42 @@ export function solutionHandlers(world: SolutionWorld, calls: Call[] = []): Http
       const body = (await record(request)) as { tier_key: string };
       world.solution = { ...world.solution, tier_key: body.tier_key };
       return HttpResponse.json(world.solution);
+    }),
+    // Moves the asset between the plan and "available later", as the backend's plan does for an opt-in.
+    http.put(`${base}/optional-assets/:assetKey`, async ({ request, params }) => {
+      const body = (await record(request)) as { opted_in: boolean };
+      const key = String(params.assetKey);
+      const { items, available_later: later } = world.plan;
+      if (body.opted_in) {
+        const entry = later.find((asset) => asset.asset_key === key);
+        if (entry) {
+          world.plan = {
+            ...world.plan,
+            items: [
+              ...items,
+              {
+                ...planItem(key, entry.name, "plannable"),
+                origin: "opt_in",
+                reason: "Planned because: included for this solution",
+              },
+            ],
+            available_later: later.filter((asset) => asset.asset_key !== key),
+          };
+        }
+      } else {
+        const item = items.find((planned) => planned.asset_key === key);
+        if (item) {
+          world.plan = {
+            ...world.plan,
+            items: items.filter((planned) => planned.asset_key !== key),
+            available_later: [
+              ...later,
+              { asset_key: key, name: item.name, why: "Optional for this tier", optional: true },
+            ],
+          };
+        }
+      }
+      return HttpResponse.json({ asset_key: key, opted_in: body.opted_in });
     }),
     http.post(`${base}/generate`, async ({ request }) => {
       await record(request);

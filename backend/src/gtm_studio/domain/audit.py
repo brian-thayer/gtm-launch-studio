@@ -43,6 +43,9 @@ class AuditAction(StrEnum):
     # whole history). Details hold IDs, keys and hashes, never note or document text.
     SOLUTION_CREATED = "solution.created"
     SOLUTION_TIER_SET = "solution.tier_set"  # details: old_tier_key, new_tier_key
+    # S32b: a person opts into an optional asset or out of it (details: asset_key, opted_in, tier_key). It
+    # changes the plan someone reads and starts nothing.
+    SOLUTION_OPTIONAL_ASSET_SET = "solution.optional_asset_set"
     CONTEXT_NOTE_ADDED = "context.note_added"
     CONTEXT_SOURCE_REMOVED = (
         "context.source_removed"  # a soft removal: the source's facts leave the next snapshot

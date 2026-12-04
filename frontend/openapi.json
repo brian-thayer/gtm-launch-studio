@@ -546,6 +546,10 @@
             "title": "Name",
             "type": "string"
           },
+          "optional": {
+            "title": "Optional",
+            "type": "boolean"
+          },
           "why": {
             "title": "Why",
             "type": "string"
@@ -554,7 +558,8 @@
         "required": [
           "asset_key",
           "name",
-          "why"
+          "why",
+          "optional"
         ],
         "title": "AvailableLaterResponse",
         "type": "object"
@@ -1811,6 +1816,38 @@
         "title": "NoteCreate",
         "type": "object"
       },
+      "OptionalAssetResponse": {
+        "properties": {
+          "asset_key": {
+            "title": "Asset Key",
+            "type": "string"
+          },
+          "opted_in": {
+            "title": "Opted In",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "asset_key",
+          "opted_in"
+        ],
+        "title": "OptionalAssetResponse",
+        "type": "object"
+      },
+      "OptionalAssetSet": {
+        "properties": {
+          "opted_in": {
+            "description": "Plan this optional asset for the solution (true) or stop planning it.",
+            "title": "Opted In",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "opted_in"
+        ],
+        "title": "OptionalAssetSet",
+        "type": "object"
+      },
       "Permission": {
         "enum": [
           "solution:read",
@@ -1877,6 +1914,26 @@
             "title": "Name",
             "type": "string"
           },
+          "origin": {
+            "enum": [
+              "core",
+              "trigger",
+              "opt_in"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
           "required_context": {
             "items": {
               "type": "string"
@@ -1902,13 +1959,15 @@
           "gate",
           "foundation",
           "required_context",
-          "status"
+          "status",
+          "origin",
+          "reason"
         ],
         "title": "PlanItemResponse",
         "type": "object"
       },
       "PlanResponse": {
-        "description": "What the solution's tier asks for. With no tier, only the asset that recommends one.",
+        "description": "What the solution's tier asks for, plus the assets its facts and opt-ins add. With no tier, only the\nasset that recommends one.",
         "properties": {
           "available_later": {
             "items": {
@@ -4231,9 +4290,73 @@
         ]
       }
     },
+    "/api/solutions/{solution_id}/optional-assets/{asset_key}": {
+      "put": {
+        "description": "Opt into an optional asset of the solution's tier, or out of it. It is audited, changes only the plan\nand starts no draft: generating stays a separate, explicit action.",
+        "operationId": "solutions_set_optional_asset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "solution_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Solution Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "asset_key",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "Asset Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptionalAssetSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OptionalAssetResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such solution, or no catalog is loaded."
+          },
+          "409": {
+            "description": "The tier is not set, or is no longer in the loaded catalog."
+          },
+          "422": {
+            "description": "The solution's tier does not list that asset as optional."
+          }
+        },
+        "summary": "Set Optional Asset",
+        "tags": [
+          "solutions"
+        ]
+      }
+    },
     "/api/solutions/{solution_id}/plan": {
       "get": {
-        "description": "The assets the solution's tier asks for, and which can be drafted now. With no tier set, only the asset\nthat recommends one. Optional and when-needed assets are listed but not planned.",
+        "description": "The assets the solution's tier asks for, and which can be drafted now. With no tier set, only the asset\nthat recommends one. An applied trigger adds its assets and an opted-in optional asset joins them, each\nwith its reason. The other optional and when-needed assets are listed as available later.",
         "operationId": "generation_get_plan",
         "parameters": [
           {

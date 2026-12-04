@@ -102,6 +102,24 @@ export function useRemoveSource(id: string) {
   });
 }
 
+/**
+ * Opts the solution into an optional asset of its tier, or out of it (`context:write`). It is audited and
+ * changes the plan only: it starts no drafts.
+ */
+export function useSetOptionalAsset(id: string) {
+  const refresh = useRefreshSolutions();
+  return useMutation({
+    mutationFn: async ({ assetKey, optedIn }: { assetKey: string; optedIn: boolean }) =>
+      unwrap(
+        await api.PUT("/api/solutions/{solution_id}/optional-assets/{asset_key}", {
+          params: { path: { solution_id: id, asset_key: assetKey } },
+          body: { opted_in: optedIn },
+        }),
+      ),
+    onSuccess: refresh,
+  });
+}
+
 /** Sets the tier. It is audited and starts nothing: drafting is a separate, explicit action. */
 export function useSetTier(id: string) {
   const refresh = useRefreshSolutions();

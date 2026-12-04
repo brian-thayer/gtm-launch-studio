@@ -20,7 +20,7 @@ from gtm_studio.domain.competitors import ProfileFact
 from gtm_studio.domain.documents import DocumentAdded, DocumentLimits, display_file_name, file_suffix
 from gtm_studio.domain.errors import InvalidInputError, NotFoundError, PayloadTooLargeError
 from gtm_studio.domain.identity import Actor
-from gtm_studio.domain.planner import profile_applies
+from gtm_studio.domain.planner import PlanChoices, profile_applies, true_context_keys
 from gtm_studio.domain.solution import (
     LABEL_MAX_CHARS,
     NOTE_MAX_CHARS,
@@ -206,8 +206,15 @@ class ContextService:
         ``NotFoundError`` for an unknown solution."""
         with self._uow_factory() as uow:
             solution = _require_solution(uow, solution_id)
-            wanted, _ = self._profile_facts(solution)
+            wanted, _ = self._profile_facts(uow, solution)
             return _overlay(uow.context.current_facts(solution_id), wanted)
+
+    def plan_choices(self, solution_id: str) -> PlanChoices:
+        """What the solution adds to its tier's plan (S32b): the context keys a confirmed fact says yes to,
+        and the optional assets a person opted into. A read: it never writes and never starts anything.
+        ``NotFoundError`` for an unknown solution."""
+        with self._uow_factory() as uow:
+            return _plan_choices(uow, _require_solution(uow, solution_id))
 
     def has_context(self, solution_id: str) -> bool:
         """True when a person has supplied at least one live fact. The shared profile alone doesn't count."""
@@ -221,7 +228,7 @@ class ContextService:
         returned and nothing is written. ``actor`` is None for a background job."""
         with self._uow_factory() as uow:
             solution = _require_solution(uow, solution_id)
-            wanted, catalog_hash = self._profile_facts(solution)
+            wanted, catalog_hash = self._profile_facts(uow, solution)
             if wanted:
                 self._sync_profile(uow, actor, solution_id, wanted, catalog_hash)
             stored = uow.context.current_facts(solution_id)
@@ -250,16 +257,17 @@ class ContextService:
         """The hash a snapshot built now would have. Writes nothing."""
         return snapshot_hash(self.current_facts(solution_id))
 
-    def _profile_facts(self, solution: Solution) -> tuple[list[ProfileFact], str | None]:
+    def _profile_facts(self, uow: UnitOfWork, solution: Solution) -> tuple[list[ProfileFact], str | None]:
         """``(the profile's facts this solution needs, the catalog's version hash)``: none when the plan
-        doesn't need the profile, or when there is no catalog."""
+        doesn't need the profile, or when there is no catalog. The plan includes the assets that applied
+        triggers and opt-ins add, so a triggered battlecard brings the profile with it."""
         if self._catalog is None:
             return [], None
         try:
             catalog = self._catalog.current
         except NotFoundError:
             return [], None
-        if not profile_applies(catalog, solution.tier_key):
+        if not profile_applies(catalog, solution.tier_key, _plan_choices(uow, solution)):
             return [], None
         return catalog.competitors.facts(), catalog.version_hash
 
@@ -312,6 +320,13 @@ class ContextService:
                 "catalog_version_hash": catalog_hash,
             },
         )
+
+
+def _plan_choices(uow: UnitOfWork, solution: Solution) -> PlanChoices:
+    """The trigger facts and opt-ins behind the solution's plan. The profile's own facts are left out: they
+    answer no trigger, and counting them would make the profile decide whether the profile applies."""
+    own = [fact for fact in uow.context.current_facts(solution.id) if fact.source.kind != PROFILE_SOURCE_KIND]
+    return PlanChoices(true_context_keys(own), frozenset(uow.solutions.opted_in_assets(solution.id)))
 
 
 def _overlay(stored: list[FactView], wanted: list[ProfileFact]) -> list[FactView]:

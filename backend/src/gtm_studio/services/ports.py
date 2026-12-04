@@ -216,6 +216,18 @@ class SolutionRepository(Protocol):
         """Store the tier and who set it and when. The solution must exist."""
         ...
 
+    def opted_in_assets(self, solution_id: str) -> list[str]:
+        """The optional assets a person has opted into for the solution, by key. A key the solution's tier no
+        longer lists as optional stays here and is ignored by the planner."""
+        ...
+
+    def set_optional_asset(
+        self, solution_id: str, asset_key: str, opted_in: bool, set_by_user_id: str, *, at: datetime
+    ) -> None:
+        """Opt into an optional asset or out of it, and keep who chose last and when. The solution must
+        exist. A solution has one row per asset: flipping it does not add another."""
+        ...
+
 
 class ContextRepository(Protocol):
     """Sources, facts, versions and snapshots. Flushes and never commits; the unit of work does.

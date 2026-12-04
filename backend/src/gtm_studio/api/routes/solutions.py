@@ -1,5 +1,5 @@
 """``/api/solutions``: create a solution, add notes and documents, remove a wrong source, set the tier and
-read the facts.
+read the facts. A solution's optional assets are opted into here too.
 
 Routers only map: validation of the values, the audit event and the transaction are the services'. In V1 any
 signed-in reader sees every solution (per-solution ownership is a hosting-readiness item, ADR-0007), and any
@@ -15,6 +15,8 @@ from gtm_studio.api.schemas.solutions import (
     DocumentResponse,
     FactResponse,
     NoteCreate,
+    OptionalAssetResponse,
+    OptionalAssetSet,
     SolutionCreate,
     SolutionResponse,
     TierSet,
@@ -128,3 +130,25 @@ def set_tier(
 ) -> SolutionResponse:
     """Set the tier (a key of the loaded catalog). It is audited and starts nothing."""
     return SolutionResponse.from_solution(solutions.set_tier(actor, solution_id, body.tier_key))
+
+
+@router.put(
+    "/{solution_id}/optional-assets/{asset_key}",
+    response_model=OptionalAssetResponse,
+    responses={
+        404: {"description": "No such solution, or no catalog is loaded."},
+        409: {"description": "The tier is not set, or is no longer in the loaded catalog."},
+        422: {"description": "The solution's tier does not list that asset as optional."},
+    },
+)
+def set_optional_asset(
+    solution_id: SolutionId,
+    asset_key: Annotated[str, Path(min_length=1, max_length=100)],
+    body: OptionalAssetSet,
+    actor: Writer,
+    solutions: SolutionServiceDep,
+) -> OptionalAssetResponse:
+    """Opt into an optional asset of the solution's tier, or out of it. It is audited, changes only the plan
+    and starts no draft: generating stays a separate, explicit action."""
+    solutions.set_optional_asset(actor, solution_id, asset_key, body.opted_in)
+    return OptionalAssetResponse(asset_key=asset_key, opted_in=body.opted_in)

@@ -6,10 +6,12 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from sqlalchemy.orm import Session
 
 from gtm_studio.catalog.source import FileCatalogSource
+from gtm_studio.db.repositories.solution import SqlSolutionRepository
 from gtm_studio.domain.audit import AuditEventView, AuditFilters
-from gtm_studio.domain.errors import InvalidInputError, NotFoundError
+from gtm_studio.domain.errors import ConflictError, InvalidInputError, NotFoundError, NotPermittedError
 from gtm_studio.domain.identity import Actor
 from gtm_studio.domain.solution import DESCRIPTION_MAX_CHARS, NAME_MAX_CHARS, Solution
 from gtm_studio.services.activity import ActivityService
@@ -20,6 +22,7 @@ from gtm_studio.services.solutions import SolutionService
 from gtm_studio.settings import Settings
 
 PMM_ID = "00000000-0000-4000-8000-000000000003"
+VIEWER_ID = "00000000-0000-4000-8000-000000000002"
 PRODUCT_ID = "00000000-0000-4000-8000-000000000004"
 
 
@@ -190,8 +193,9 @@ def test_with_no_catalog_loaded_the_tier_cannot_be_set(
 
 
 # ------------------------------------------------------------------ audit
-@pytest.mark.parametrize("change", ["create", "tier"])
+@pytest.mark.parametrize("change", ["create", "tier", "optional"])
 def test_a_failed_audit_event_rolls_the_change_back_with_it(
+    uow_factory: UnitOfWorkFactory,
     audit_fails: UnitOfWorkFactory,
     solutions: SolutionService,
     catalog: CatalogService,
@@ -200,11 +204,163 @@ def test_a_failed_audit_event_rolls_the_change_back_with_it(
 ) -> None:
     existing = solutions.create(pmm, "Existing")
     failing = SolutionService(audit_fails, catalog)
+    if change == "optional":
+        solutions.set_tier(pmm, existing.id, "tier_big")
     with pytest.raises(RuntimeError, match="audit failed"):
         if change == "create":
             failing.create(pmm, "Never stored")
-        else:
+        elif change == "tier":
             failing.set_tier(pmm, existing.id, "tier_big")
+        else:
+            failing.set_optional_asset(pmm, existing.id, "extra_note", True)
 
     assert [s.name for s in solutions.list_for_actor(pmm)] == ["Existing"]
-    assert solutions.get(existing.id).tier_key is None
+    assert solutions.get(existing.id).tier_key == ("tier_big" if change == "optional" else None)
+    with uow_factory() as uow:
+        assert uow.solutions.opted_in_assets(existing.id) == []
+
+
+# ------------------------------------------------------------------ optional assets (S32b)
+def _opted_in(uow_factory: UnitOfWorkFactory, solution: Solution) -> list[str]:
+    with uow_factory() as uow:
+        return uow.solutions.opted_in_assets(solution.id)
+
+
+def _choices(uow_factory: UnitOfWorkFactory, solution: Solution) -> list[AuditEventView]:
+    return [e for e in _events(uow_factory, solution) if e.action == "solution.optional_asset_set"]
+
+
+def _with_tier(solutions: SolutionService, actor: Actor, tier_key: str) -> Solution:
+    return solutions.set_tier(actor, solutions.create(actor, "Alpha").id, tier_key)
+
+
+def test_opting_in_and_out_stores_who_chose_and_audits_each_change(
+    uow_factory: UnitOfWorkFactory, solutions: SolutionService, pmm: Actor
+) -> None:
+    product = _actor(uow_factory, PRODUCT_ID)
+    solution = _with_tier(solutions, pmm, "tier_big")
+
+    assert solutions.set_optional_asset(pmm, solution.id, "extra_note", True) is True
+    assert _opted_in(uow_factory, solution) == ["extra_note"]
+    assert solutions.set_optional_asset(product, solution.id, "extra_note", False) is True
+    assert _opted_in(uow_factory, solution) == []
+    assert solutions.set_optional_asset(product, solution.id, "extra_note", True) is True
+    assert _opted_in(uow_factory, solution) == ["extra_note"]
+
+    events = _choices(uow_factory, solution)
+    details = {"asset_key": "extra_note", "tier_key": "tier_big"}
+    assert [(e.actor_user_id, e.entity_id, e.details) for e in events] == [
+        (pmm.id, solution.id, {**details, "opted_in": True}),
+        (product.id, solution.id, {**details, "opted_in": False}),
+        (product.id, solution.id, {**details, "opted_in": True}),
+    ]
+    assert all(e.before_hash and e.after_hash for e in events)  # the state change, as hashes
+
+
+def test_choosing_what_the_solution_already_has_changes_and_audits_nothing(
+    uow_factory: UnitOfWorkFactory, solutions: SolutionService, pmm: Actor
+) -> None:
+    solution = _with_tier(solutions, pmm, "tier_big")
+
+    assert solutions.set_optional_asset(pmm, solution.id, "extra_note", False) is False  # never opted in
+    assert solutions.set_optional_asset(pmm, solution.id, "extra_note", True) is True
+    assert solutions.set_optional_asset(pmm, solution.id, "extra_note", True) is False
+
+    assert len(_choices(uow_factory, solution)) == 1
+    assert _opted_in(uow_factory, solution) == ["extra_note"]
+
+
+@pytest.mark.parametrize("asset_key", ["brief", "deep_dive", "setup_guide", "no_such_asset", ""])
+def test_only_an_asset_the_tier_lists_as_optional_can_be_chosen(
+    uow_factory: UnitOfWorkFactory, solutions: SolutionService, pmm: Actor, asset_key: str
+) -> None:
+    """Core, a trigger's asset and an unknown key are all refused, and the answer does not echo the key."""
+    solution = _with_tier(solutions, pmm, "tier_big")
+
+    with pytest.raises(InvalidInputError) as refused:
+        solutions.set_optional_asset(pmm, solution.id, asset_key, True)
+
+    assert refused.value.detail == "that asset is not optional for this solution's tier"
+    assert _opted_in(uow_factory, solution) == []
+    assert _choices(uow_factory, solution) == []
+
+
+def test_an_asset_optional_at_another_tier_is_refused_here(solutions: SolutionService, pmm: Actor) -> None:
+    """`extra_note` is optional at `tier_big` only: optional assets are never inherited."""
+    solution = _with_tier(solutions, pmm, "tier_small")
+
+    with pytest.raises(InvalidInputError):
+        solutions.set_optional_asset(pmm, solution.id, "extra_note", True)
+
+
+def test_a_choice_needs_a_tier(
+    uow_factory: UnitOfWorkFactory, solutions: SolutionService, pmm: Actor
+) -> None:
+    solution = solutions.create(pmm, "Alpha")
+
+    with pytest.raises(ConflictError, match="set the solution's tier first"):
+        solutions.set_optional_asset(pmm, solution.id, "extra_note", True)
+    assert _choices(uow_factory, solution) == []
+
+
+def test_changing_the_tier_keeps_the_stored_choice(
+    uow_factory: UnitOfWorkFactory, solutions: SolutionService, pmm: Actor
+) -> None:
+    """The choice stays stored when the tier stops listing the asset (the plan ignores it), and counts again
+    if the tier comes back. It can't be changed from a tier that does not list the asset."""
+    solution = _with_tier(solutions, pmm, "tier_big")
+    solutions.set_optional_asset(pmm, solution.id, "extra_note", True)
+
+    solutions.set_tier(pmm, solution.id, "tier_small")
+    assert _opted_in(uow_factory, solution) == ["extra_note"]
+    with pytest.raises(InvalidInputError):
+        solutions.set_optional_asset(pmm, solution.id, "extra_note", False)
+    solutions.set_tier(pmm, solution.id, "tier_big")
+
+    assert _opted_in(uow_factory, solution) == ["extra_note"]
+    assert len(_choices(uow_factory, solution)) == 1
+
+
+def test_losing_a_race_to_the_first_opt_in_is_a_conflict_not_a_crash(
+    solutions: SolutionService,
+    pmm: Actor,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two first opt-ins for one asset meet on the unique key. The loser found no row and then lost the
+    insert: simulated here by a lookup that finds nothing although the row exists. It is a retryable 409."""
+    solution = _with_tier(solutions, pmm, "tier_big")
+    solutions.set_optional_asset(pmm, solution.id, "extra_note", True)
+    monkeypatch.setattr(db_session, "scalar", lambda *_args, **_kwargs: None)
+
+    with pytest.raises(ConflictError, match="clashed with another one"):
+        SqlSolutionRepository(db_session).set_optional_asset(
+            solution.id, "extra_note", True, pmm.id, at=datetime(2026, 12, 4, tzinfo=UTC)
+        )
+
+
+def test_a_reader_cannot_choose(
+    uow_factory: UnitOfWorkFactory, solutions: SolutionService, pmm: Actor
+) -> None:
+    viewer = _actor(uow_factory, VIEWER_ID)
+    solution = _with_tier(solutions, pmm, "tier_big")
+
+    with pytest.raises(NotPermittedError):
+        solutions.set_optional_asset(viewer, solution.id, "extra_note", True)
+
+    assert _opted_in(uow_factory, solution) == []
+    assert _choices(uow_factory, solution) == []
+
+
+def test_choosing_for_an_unknown_solution_or_with_no_catalog_is_not_found(
+    uow_factory: UnitOfWorkFactory, solutions: SolutionService, pmm: Actor, tmp_path: Path
+) -> None:
+    with pytest.raises(NotFoundError, match="no such solution"):
+        solutions.set_optional_asset(pmm, "no-such-solution", "extra_note", True)
+
+    empty = tmp_path / "empty_catalog"
+    empty.mkdir()
+    no_catalog = CatalogService(FileCatalogSource(empty), uow_factory)
+    no_catalog.load_initial()
+    with pytest.raises(NotFoundError, match="no catalog loaded"):
+        SolutionService(uow_factory, no_catalog).set_optional_asset(pmm, "any", "extra_note", True)

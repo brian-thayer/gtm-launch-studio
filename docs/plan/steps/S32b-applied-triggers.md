@@ -1,6 +1,6 @@
 # S32b: Applied triggers and opted-in optional assets (trimmed)
 
-Status: todo
+Status: done (2026-12-04)
 Milestone: MV (added 2026-12-04)
 Depends on: S32, S13b
 Human in the loop: no
@@ -41,3 +41,17 @@ cd frontend && npm run test && npm run lint && npm run typecheck && npm run form
 - Catch-up when a tier or trigger changes after generation, foundation gating changes, DAG, BLOCKED and due dates (S32b original scope, stays deferred). Leases and backoff (S33b).
 
 ## Notes
+- **Size.** About 510 changed lines of source (the budget was 300–500), about 1,000 of tests and about 230 of generated client.
+- **Decisions the card left open**
+  - **A "true" fact** is a confirmed fact tagged with the trigger's `context_key` whose text is `true`, `yes`, `y` or `1` in any case. One true fact is enough when two tagged facts disagree: that can only add an asset to the plan a person reads, never start a draft.
+  - **Precedence:** core, then trigger, then opt-in. An asset that is core is never repeated, and a trigger that applies keeps an asset the person also opted into (the plan shows the trigger's reason, no switch). Several triggers naming one asset give one item with every label.
+  - **Opt-in** is for assets the tier lists as `optional` only (never inherited). It needs `context:write` (the same as the tier, checked in the service too), a tier, and writes `solution.optional_asset_set` in the same unit of work. The row is flipped in place, never deleted (`solution_optional_assets`, migration 0011). An opt-in for a tier the solution later leaves stays stored and the plan ignores it.
+  - **`available_later` gained `optional`** (the S32 card had no such flag) and `PlanItem` gained `origin` and `reason`, so the UI can tell which entries get a switch without knowing any asset or trigger.
+  - **Scope addition, needed for correctness:** `profile_applies` and `ContextService` now use the plan with its choices. Otherwise a battlecard that a trigger plans at T2 would be drafted without the competitor profile.
+- **Question for the user (the card's "see Notes").** Triggered assets are mostly G4. In this slice **nothing is gated by lifecycle gate** (foundation gating is S32b-original, deferred), so `Generate drafts` with no asset list queues every plannable item of the plan, triggered and opted-in assets included, because the person who asks has seen the plan with its reasons. If G4 assets should wait for their gate decision, say so: the change is to leave `origin != "core"` items out of the default request and offer them per asset.
+- **Follow-ups**
+  - **No screen sets a trigger's boolean fact.** Only an Aha! import can tag a fact with a trigger key, and `config/aha_columns.yaml` has no alias for any of them, so in the app a T2 battlecard cannot be switched on yet. Options: person-switched triggers (ADR-0005, S27b), confirming an LLM-suggested fact (S22), or an alias for a custom Aha! field. A trigger with `context_key: null` (press and analyst content, the webinar) never applies for the same reason.
+  - The Plan tab sorts the optional-asset switches by name. The API's order is items then `available_later`, and a switch would otherwise jump when toggled.
+  - **Reviewer nit, left:** `set_optional_asset` accepts an asset that is optional at the tier but also core or triggered there. It stores and audits a choice with no visible effect and the UI shows no switch for it. No real-catalog tier overlaps today. Refuse it (or hide the stored choice) if a catalog ever lists one asset in both places.
+  - **Reviewer nit, fixed:** two first opt-ins for one asset racing on the unique key raise `ConflictError` (409, retry) instead of a 500, as `JobRepository` does. A test simulates the lost lookup.
+  - `gtm solution generate` and the worker are unchanged: a job for a triggered or opted-in asset is an ordinary job. The worker does not re-check that the asset is still in the plan when it runs, only the tier and catalog hash (as S32 left it).

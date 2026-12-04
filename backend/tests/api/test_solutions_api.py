@@ -51,6 +51,7 @@ def test_every_endpoint_needs_a_session(client: TestClient) -> None:
         ("GET", f"/api/solutions/{MISSING_ID}/facts", None),
         ("DELETE", f"/api/solutions/{MISSING_ID}/sources/{MISSING_ID}", None),
         ("PUT", f"/api/solutions/{MISSING_ID}/tier", {"tier_key": "tier_big"}),
+        ("PUT", f"/api/solutions/{MISSING_ID}/optional-assets/extra_note", {"opted_in": True}),
     ]
     statuses = [
         client.request(method, path, json=body, headers=CSRF).status_code for method, path, body in calls
@@ -72,6 +73,7 @@ def test_a_viewer_reads_but_cannot_write(login_as: LoginAs) -> None:
         ("POST", f"/api/solutions/{solution['id']}/notes", {"text": "x"}),
         ("DELETE", f"/api/solutions/{solution['id']}/sources/{note['source']['id']}", None),
         ("PUT", f"/api/solutions/{solution['id']}/tier", {"tier_key": "tier_big"}),
+        ("PUT", f"/api/solutions/{solution['id']}/optional-assets/extra_note", {"opted_in": True}),
     ]
     assert [viewer.request(m, p, json=b).status_code for m, p, b in writes] == [403] * len(writes)
     # Nothing changed.
@@ -226,6 +228,72 @@ def test_the_tier_cannot_be_set_with_no_catalog_loaded(
         solution = _create(http)  # a solution needs no catalog
         response = http.put(f"/api/solutions/{solution['id']}/tier", json={"tier_key": "tier_big"})
         assert (response.status_code, response.json()) == (404, {"detail": "no catalog loaded"})
+
+
+# ------------------------------------------------------------------ optional assets (S32b)
+def _opt(client: TestClient, solution_id: str, asset_key: str, opted_in: bool) -> Any:
+    return client.put(
+        f"/api/solutions/{solution_id}/optional-assets/{asset_key}", json={"opted_in": opted_in}
+    )
+
+
+def test_opting_into_an_optional_asset_changes_the_plan_and_is_audited(login_as: LoginAs) -> None:
+    pmm, admin = login_as("pmm"), login_as("admin")
+    me = pmm.get("/api/auth/me").json()
+    solution = _create(pmm)
+    pmm.put(f"/api/solutions/{solution['id']}/tier", json={"tier_key": "tier_big"})
+    _note(pmm, solution["id"])
+
+    on = _opt(pmm, solution["id"], "extra_note", True)
+    assert (on.status_code, on.json()) == (200, {"asset_key": "extra_note", "opted_in": True})
+    items = pmm.get(f"/api/solutions/{solution['id']}/plan").json()["items"]
+    assert [(i["asset_key"], i["origin"]) for i in items][-1] == ("extra_note", "opt_in")
+    assert items[-1]["reason"] == "Planned because: included for this solution"
+    assert _opt(pmm, solution["id"], "extra_note", True).status_code == 200  # the same choice again
+
+    off = _opt(pmm, solution["id"], "extra_note", False)
+    assert off.json() == {"asset_key": "extra_note", "opted_in": False}
+    assert "extra_note" not in {
+        i["asset_key"] for i in pmm.get(f"/api/solutions/{solution['id']}/plan").json()["items"]
+    }
+
+    events = [e for e in _history(admin, solution["id"]) if e["action"] == "solution.optional_asset_set"]
+    assert [(e["actor_user_id"], e["details"]["opted_in"]) for e in events] == [
+        (me["id"], True),
+        (me["id"], False),
+    ]
+    assert {e["details"]["asset_key"] for e in events} == {"extra_note"}
+
+
+def test_choosing_an_optional_asset_that_is_not_optional_is_422_and_with_no_tier_409(
+    login_as: LoginAs,
+) -> None:
+    pmm = login_as("pmm")
+    solution = _create(pmm)
+
+    no_tier = _opt(pmm, solution["id"], "extra_note", True)
+    assert no_tier.status_code == 409
+    assert no_tier.json()["detail"].startswith("set the solution's tier first")
+    pmm.put(f"/api/solutions/{solution['id']}/tier", json={"tier_key": "tier_big"})
+    for asset_key in ("brief", "setup_guide", "no_such_asset"):
+        refused = _opt(pmm, solution["id"], asset_key, True)
+        assert (refused.status_code, refused.json()) == (
+            422,
+            {"detail": "that asset is not optional for this solution's tier"},
+        )
+
+
+def test_choosing_for_an_unknown_solution_is_404(login_as: LoginAs) -> None:
+    assert _opt(login_as("pmm"), MISSING_ID, "extra_note", True).status_code == 404
+
+
+def test_a_malformed_choice_is_422(login_as: LoginAs) -> None:
+    pmm = login_as("pmm")
+    solution = _create(pmm)
+    path = f"/api/solutions/{solution['id']}/optional-assets/extra_note"
+
+    assert pmm.put(path, json={}).status_code == 422
+    assert pmm.put(path, json={"opted_in": "maybe"}).status_code == 422
 
 
 # ------------------------------------------------------------------ audit

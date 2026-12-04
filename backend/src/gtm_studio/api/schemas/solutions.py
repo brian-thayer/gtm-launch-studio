@@ -31,6 +31,17 @@ class TierSet(BaseModel):
     tier_key: str = Field(min_length=1, max_length=100)
 
 
+class OptionalAssetSet(BaseModel):
+    opted_in: bool = Field(
+        description="Plan this optional asset for the solution (true) or stop planning it."
+    )
+
+
+class OptionalAssetResponse(BaseModel):
+    asset_key: str
+    opted_in: bool
+
+
 class SolutionResponse(BaseModel):
     id: str
     name: str

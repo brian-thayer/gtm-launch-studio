@@ -9,11 +9,12 @@ import {
   XCircle,
   type LucideIcon,
 } from "lucide-react";
-import type { Job, PlanItem, Solution } from "@/api/types";
+import type { Job, Plan, PlanItem, Solution } from "@/api/types";
 import { ErrorAlert, FieldLabel, PermissionNote } from "@/components/solutions/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import {
   Table,
   TableBody,
@@ -25,7 +26,7 @@ import {
 import { useCatalog, useTiers } from "@/hooks/useCatalog";
 import { isActive, useAssets, useGenerate, usePlan } from "@/hooks/useGeneration";
 import { can, useMe } from "@/hooks/useMe";
-import { useSetTier } from "@/hooks/useSolutions";
+import { useSetOptionalAsset, useSetTier } from "@/hooks/useSolutions";
 import { couldNot, errorMessage } from "@/lib/errors";
 import { usableTier } from "@/lib/tiers";
 import { cn } from "@/lib/utils";
@@ -72,10 +73,10 @@ function permissionNote(canWrite: boolean, canGenerate: boolean): string | null 
   if (canWrite && canGenerate) return null;
   const what =
     !canWrite && !canGenerate
-      ? "change the tier or generate drafts"
+      ? "change the tier, include optional assets or generate drafts"
       : canWrite
         ? "generate drafts"
-        : "change the tier";
+        : "change the tier or include optional assets";
   return `You can read this plan but not ${what}. Contact your administrator to get access.`;
 }
 
@@ -258,6 +259,85 @@ function JobCell({
 }
 
 /**
+ * One switch per optional asset the tier lists: on when it is in the plan (the person opted in), off while it
+ * is "available later". The API says which assets are optional and why each is planned; this only shows them.
+ * Flipping a switch changes the plan and starts no drafts.
+ */
+function OptionalAssets({
+  plan,
+  solutionId,
+  canWrite,
+  noPermissionId,
+}: {
+  plan: Plan;
+  solutionId: string;
+  canWrite: boolean;
+  noPermissionId: string | undefined;
+}) {
+  const setOptional = useSetOptionalAsset(solutionId);
+  const entries = [
+    ...plan.items
+      .filter((item) => item.origin === "opt_in")
+      .map((item) => ({ key: item.asset_key, name: item.name, on: true, why: null })),
+    ...plan.available_later
+      .filter((later) => later.optional)
+      .map((later) => ({ key: later.asset_key, name: later.name, on: false, why: later.why })),
+  ].sort((a, b) => a.name.localeCompare(b.name));
+  if (entries.length === 0) return null;
+
+  const changed = entries.find((entry) => entry.key === setOptional.variables?.assetKey);
+  return (
+    <div role="group" aria-labelledby="optional-heading" className="space-y-3">
+      <h3 id="optional-heading" className="text-base font-medium">
+        Optional assets
+      </h3>
+      <p id="optional-help" className="text-sm text-muted-foreground">
+        An optional asset is planned only when you include it. Including one does not start any
+        drafts.
+      </p>
+      <ul className="space-y-3">
+        {entries.map((entry) => {
+          const switchId = `optional-${entry.key}`;
+          const whyId = `${switchId}-why`;
+          const describedBy = [entry.why ? whyId : null, canWrite ? null : noPermissionId]
+            .filter(Boolean)
+            .join(" ");
+          return (
+            <li key={entry.key} className="flex items-start gap-3">
+              <Switch
+                id={switchId}
+                checked={entry.on}
+                disabled={!canWrite || setOptional.isPending}
+                aria-describedby={describedBy || undefined}
+                onCheckedChange={(optedIn) => setOptional.mutate({ assetKey: entry.key, optedIn })}
+              />
+              <div className="space-y-0.5">
+                <label htmlFor={switchId} className="text-sm font-medium">
+                  Include {entry.name}
+                </label>
+                {entry.why && (
+                  <p id={whyId} className="text-sm text-muted-foreground">
+                    {entry.why}
+                  </p>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {setOptional.isError && (
+        <ErrorAlert>{errorMessage(setOptional.error, "change optional assets")}</ErrorAlert>
+      )}
+      {setOptional.isSuccess && changed && (
+        <p role="status" className="text-sm">
+          {changed.name} {setOptional.variables.optedIn ? "included" : "removed from the plan"}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
  * The tier, the assets it plans and the Generate action, with the progress of the drafting jobs. `jobs` come
  * from the page (they poll while any is queued or running, whichever tab is open). Nothing here decides what
  * is planned or ready: it shows what the API returned.
@@ -323,12 +403,15 @@ export function PlanTab({ solution, jobs }: { solution: Solution; jobs: Job[] | 
                   const { label, icon: StatusIcon, variant } = PLAN_STATUS[item.status];
                   return (
                     <TableRow key={item.asset_key}>
-                      <TableCell className="align-top font-medium">
+                      <TableCell className="align-top font-medium whitespace-normal">
                         {item.name}
                         {item.foundation && (
                           <Badge variant="outline" className="ml-2">
                             Foundation
                           </Badge>
+                        )}
+                        {item.reason && (
+                          <p className="text-sm font-normal text-muted-foreground">{item.reason}</p>
                         )}
                       </TableCell>
                       <TableCell className="align-top capitalize">
@@ -358,10 +441,19 @@ export function PlanTab({ solution, jobs }: { solution: Solution; jobs: Job[] | 
                 })}
               </TableBody>
             </Table>
-            {plan.data.available_later.length > 0 && (
+            <OptionalAssets
+              plan={plan.data}
+              solutionId={solution.id}
+              canWrite={canWrite}
+              noPermissionId={noPermissionId}
+            />
+            {plan.data.available_later.some((asset) => !asset.optional) && (
               <p className="text-sm text-muted-foreground">
                 Also available later:{" "}
-                {plan.data.available_later.map((asset) => asset.name).join(", ")}
+                {plan.data.available_later
+                  .filter((asset) => !asset.optional)
+                  .map((asset) => asset.name)
+                  .join(", ")}
               </p>
             )}
           </>

@@ -171,7 +171,7 @@ class JobService:
         catalog = self._catalog.current  # NotFoundError: no catalog loaded
         if solution.tier_key is not None and not any(t.key == solution.tier_key for t in catalog.tiers.tiers):
             raise ConflictError("the solution's tier is not in the loaded catalog: set the tier again")
-        return plan(catalog, solution.tier_key)
+        return plan(catalog, solution.tier_key, self._context.plan_choices(solution.id))
 
     @staticmethod
     def _select(current: Plan, requested: list[str] | None) -> list[PlanItem]:

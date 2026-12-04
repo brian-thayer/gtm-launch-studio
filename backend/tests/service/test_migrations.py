@@ -7,7 +7,7 @@ import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
 from sqlalchemy import JSON, Boolean, Engine, Integer, String, Text, inspect, select, text
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
 import gtm_studio.db.models  # noqa: F401  (registers every table on Base.metadata)
@@ -18,7 +18,14 @@ from gtm_studio.db.models.app_meta import INSTALL_ID_KEY, AppMeta
 from gtm_studio.db.models.asset import Asset, AssetVersion
 from gtm_studio.db.models.identity import User
 from gtm_studio.db.models.llm import LlmCall
-from gtm_studio.db.models.solution import ContextSnapshot, ContextSource, Fact, FactVersion, Solution
+from gtm_studio.db.models.solution import (
+    ContextSnapshot,
+    ContextSource,
+    Fact,
+    FactVersion,
+    Solution,
+)
+from gtm_studio.db.models.solution import SolutionOptionalAsset as OptionalAsset
 from gtm_studio.settings import Settings
 
 SRC = Path(__file__).resolve().parents[2] / "src"
@@ -47,7 +54,7 @@ def test_a_fresh_database_is_not_migrated_and_asking_does_not_create_it(
 
 
 def test_upgrade_creates_app_meta_with_an_install_id(settings: Settings, migrated_engine: Engine) -> None:
-    assert migrate.current(settings) == "0010_profile_source" == migrate.head(settings)
+    assert migrate.current(settings) == "0011_optional_assets" == migrate.head(settings)
     assert {
         "app_meta",
         "alembic_version",
@@ -56,6 +63,7 @@ def test_upgrade_creates_app_meta_with_an_install_id(settings: Settings, migrate
         "assets",
         "asset_versions",
         "jobs",
+        "solution_optional_assets",
     } <= _tables(migrated_engine)
     with Session(migrated_engine) as session:
         install_id = session.scalars(select(AppMeta.value).where(AppMeta.key == INSTALL_ID_KEY)).one()
@@ -222,6 +230,46 @@ def test_a_database_at_0009_with_facts_upgrades_to_0010_and_stores_a_system_sour
             assert session.scalars(
                 select(ContextSource.created_by_user_id).where(ContextSource.seq == 2)
             ).all() == [None]
+    finally:
+        engine.dispose()
+
+
+def test_a_database_at_0010_upgrades_to_0011_with_an_empty_optional_assets_table(settings: Settings) -> None:
+    """``solution_optional_assets`` is new (S32b): a database that holds a solution keeps it, and the new
+    table allows one row per solution and asset."""
+    migrate.upgrade(settings, "0010_profile_source")
+    engine = make_engine(settings)
+    try:
+        with Session(engine) as session:
+            user = User(email="a@example.test", display_name="A", auth_provider="dev")
+            session.add(user)
+            session.flush()
+            solution = Solution(name="S", created_by_user_id=user.id)
+            session.add(solution)
+            session.commit()
+            solution_id, user_id = solution.id, user.id
+
+        migrate.upgrade(settings)
+
+        assert migrate.current(settings) == "0011_optional_assets"
+        with engine.connect() as connection:
+            assert connection.execute(text("SELECT id FROM solutions")).scalars().all() == [solution_id]
+            assert connection.execute(text("SELECT count(*) FROM solution_optional_assets")).scalar() == 0
+            assert connection.execute(text("PRAGMA foreign_key_check")).fetchall() == []
+        with Session(engine) as session:
+            session.add(
+                OptionalAsset(
+                    solution_id=solution_id, asset_key="extra_note", opted_in=True, set_by_user_id=user_id
+                )
+            )
+            session.commit()
+            session.add(
+                OptionalAsset(
+                    solution_id=solution_id, asset_key="extra_note", opted_in=False, set_by_user_id=user_id
+                )
+            )
+            with pytest.raises(IntegrityError):  # one row per solution and asset
+                session.commit()
     finally:
         engine.dispose()
 

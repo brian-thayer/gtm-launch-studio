@@ -42,7 +42,8 @@ TIER_GONE: dict[int | str, dict[str, Any]] = {
 @router.get("/solutions/{solution_id}/plan", response_model=PlanResponse, responses=TIER_GONE)
 def get_plan(solution_id: SolutionId, _: Reader, jobs: JobServiceDep) -> PlanResponse:
     """The assets the solution's tier asks for, and which can be drafted now. With no tier set, only the asset
-    that recommends one. Optional and when-needed assets are listed but not planned."""
+    that recommends one. An applied trigger adds its assets and an opted-in optional asset joins them, each
+    with its reason. The other optional and when-needed assets are listed as available later."""
     return PlanResponse.from_plan(jobs.plan_for(solution_id))
 
 

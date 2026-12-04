@@ -1,8 +1,9 @@
 """Solutions: create one, read them, and set a solution's tier (ADR-0007).
 
-Setting the tier is an explicit, audited user action and the only thing that later decides which assets a
-solution is planned for (invariant 2). In V1 any holder of ``context:write`` may do it (the route checks
-that); S36 narrows it to the tier decider's approver roles.
+Setting the tier is an explicit, audited user action and the first thing that decides which assets a
+solution is planned for (invariant 2). Opting into an optional asset (S32b) is the second: it too only
+changes the plan a person reads. In V1 any holder of ``context:write`` may do either; S36 narrows the tier to
+the tier decider's approver roles.
 """
 
 from collections.abc import Callable
@@ -10,8 +11,8 @@ from datetime import datetime
 
 from gtm_studio.domain.audit import AuditAction
 from gtm_studio.domain.clock import utcnow
-from gtm_studio.domain.errors import InvalidInputError, NotFoundError
-from gtm_studio.domain.identity import Actor
+from gtm_studio.domain.errors import ConflictError, InvalidInputError, NotFoundError, NotPermittedError
+from gtm_studio.domain.identity import Actor, Permission
 from gtm_studio.domain.solution import DESCRIPTION_MAX_CHARS, NAME_MAX_CHARS, Solution
 from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.ports import UnitOfWorkFactory
@@ -90,3 +91,39 @@ class SolutionService:
                 after={"tier_key": tier_key},
             )
         return updated
+
+    def set_optional_asset(self, actor: Actor, solution_id: str, asset_key: str, opted_in: bool) -> bool:
+        """Opt the solution into an optional asset of its tier, or out of it, and audit the change. It only
+        changes the plan a person reads: it starts no draft (invariant 2). Choosing what the solution already
+        has changes nothing and audits nothing. Returns whether it changed anything.
+
+        ``NotPermittedError`` without ``context:write``. ``NotFoundError`` for an unknown solution or no
+        catalog. ``ConflictError`` when the tier is not set, or is no longer in the loaded catalog (optional
+        assets belong to a tier). ``InvalidInputError`` for an asset the tier does not list as optional.
+        An opt-in for a tier the solution later leaves stays stored and is ignored by the plan."""
+        if Permission.CONTEXT_WRITE not in actor.permissions:
+            raise NotPermittedError("you may not change a solution's context")
+        catalog = self._catalog.current
+        with self._uow_factory() as uow:
+            solution = uow.solutions.get(solution_id)
+            if solution is None:
+                raise NotFoundError("no such solution")
+            if solution.tier_key is None:
+                raise ConflictError("set the solution's tier first: optional assets belong to a tier")
+            if not any(tier.key == solution.tier_key for tier in catalog.tiers.tiers):
+                raise ConflictError("the solution's tier is not in the loaded catalog: set the tier again")
+            if asset_key not in catalog.optional_assets(solution.tier_key):
+                raise InvalidInputError("that asset is not optional for this solution's tier")
+            if (asset_key in uow.solutions.opted_in_assets(solution_id)) == opted_in:
+                return False
+            uow.solutions.set_optional_asset(solution_id, asset_key, opted_in, actor.id, at=self._clock())
+            uow.audit.record(
+                actor,
+                AuditAction.SOLUTION_OPTIONAL_ASSET_SET,
+                SOLUTION_ENTITY,
+                solution_id,
+                details={"asset_key": asset_key, "opted_in": opted_in, "tier_key": solution.tier_key},
+                before={"opted_in": not opted_in},
+                after={"opted_in": opted_in},
+            )
+        return True

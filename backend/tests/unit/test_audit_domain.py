@@ -27,6 +27,7 @@ def test_the_action_names_are_dotted_and_stable() -> None:
         "catalog.roles_synced",
         "solution.created",
         "solution.tier_set",
+        "solution.optional_asset_set",
         "context.note_added",
         "context.source_removed",
         "context.snapshot_built",
