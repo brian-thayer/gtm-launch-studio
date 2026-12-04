@@ -7,7 +7,9 @@ gate: solution_asset_plan
 audience: internal
 family: launch_video
 depends_on: [customer_value_positioning]
-formats: [html, md, json, pptx, mp4, srt]
+# Primary format: the user's table, 2026-12-04 (S13b).
+formats: [mp4, srt, pptx, html, md, json]
+primary_format: mp4
 required_context: [solution.customer_value, solution.capabilities, solution.demo_flow]
 # source: role table, "Product Enablement": product training, demo accuracy and product knowledge.
 # Confirmed by the user, 2026-11-30 (S13 sign-off): Product Enablement is the accountable approver. Sales Enablement owns

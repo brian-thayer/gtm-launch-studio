@@ -6,7 +6,9 @@ name: "Support impact and KB"
 gate: solution_asset_plan
 audience: external
 family: generic_doc
-formats: [html, md, json, docx]
+# Primary format and the PPTX addition: the user's table, 2026-12-04 (S13b).
+formats: [html, md, json, docx, pptx]
+primary_format: html
 required_context: [solution.what_changes, solution.support_impact, solution.availability_status]
 # source: role table, "Support / Customer Success / Professional Services": KBs and support notices; "Each asset has one
 #   accountable owner among these functions."

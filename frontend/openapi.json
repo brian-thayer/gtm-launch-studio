@@ -421,6 +421,10 @@
             "title": "Name",
             "type": "string"
           },
+          "primary_format": {
+            "title": "Primary Format",
+            "type": "string"
+          },
           "required_context": {
             "default": [],
             "items": {
@@ -441,7 +445,8 @@
           "gate",
           "audience",
           "family",
-          "formats"
+          "formats",
+          "primary_format"
         ],
         "title": "AssetTypeSpec",
         "type": "object"

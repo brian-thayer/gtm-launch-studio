@@ -256,6 +256,13 @@ describe("CatalogPage", () => {
       expect(within(sheet).getByText("Grounded")).toBeInTheDocument();
       expect(within(sheet).getByText("Role A")).toBeInTheDocument();
       expect(within(sheet).getByText("words: 300")).toBeInTheDocument();
+      // The primary format comes first and is not repeated among the others.
+      expect(within(sheet).getByText("Primary format").nextElementSibling).toHaveTextContent(
+        /^md$/,
+      );
+      expect(within(sheet).getByText("Other formats").nextElementSibling).toHaveTextContent(
+        /^html$/,
+      );
 
       await user.click(within(sheet).getByRole("button", { name: "Close" }));
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

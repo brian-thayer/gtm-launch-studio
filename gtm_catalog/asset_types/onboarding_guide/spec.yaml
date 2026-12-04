@@ -8,7 +8,9 @@ name: "Onboarding guide"
 gate: early_access_readiness
 audience: external
 family: generic_doc
-formats: [html, md, json, docx, pdf]
+# Primary format and the PPTX addition: the user's table, 2026-12-04 (S13b).
+formats: [docx, pdf, html, md, json, pptx]
+primary_format: docx
 required_context: [solution.description, solution.prerequisites, solution.customer_actions, solution.availability_status]
 # User answer, 2026-11-30 (S13 sign-off): Enablement creates the onboarding guide, and the whole group of teams that use
 #   it (the gate's product, support and cs) must sign it off, not just one of them.

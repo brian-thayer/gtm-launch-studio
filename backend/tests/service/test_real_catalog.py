@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from gtm_studio.auth.dev_users import load_dev_users
+from gtm_studio.catalog.families import KNOWN_FORMATS
 from gtm_studio.catalog.loader import load_catalog
 from gtm_studio.catalog.source import check_catalog
 from gtm_studio.domain.catalog import Catalog
@@ -65,6 +66,28 @@ def test_every_rubric_checks_grounding_and_external_ones_also_brand_and_complian
         assert "grounding" in criteria, key
         if asset.spec.audience == "external":
             assert {"brand_and_terminology", "compliance"} <= criteria, key
+
+
+def test_every_asset_has_a_primary_format_that_it_offers_and_the_backend_knows(real: Catalog) -> None:
+    """S13b: the renderers and the viewer read ``primary_format`` to know what each asset is meant to be."""
+    assert real.asset_types
+    for key, asset in real.asset_types.items():
+        spec = asset.spec
+        assert spec.primary_format in spec.formats, key
+        assert set(spec.formats) <= KNOWN_FORMATS, key
+        assert len(spec.formats) == len(set(spec.formats)), key
+
+
+def test_the_asset_types_that_ask_for_competitor_facts_name_keys_the_catalog_has(real: Catalog) -> None:
+    """S13b: the battlecard draws on competitor facts, so its required context must be keys with a label and
+    a description, as lists (one item per competitor, difference or objection)."""
+    for key in ("solution.competitors", "solution.differentiators", "solution.objections"):
+        context_key = real.context_keys[key]
+        assert context_key.type == "list", key
+        assert context_key.label and context_key.description, key
+    required = set(real.asset_types["battlecard"].spec.required_context)
+    assert {"solution.competitors", "solution.differentiators"} <= required
+    assert "solution.objections" not in required  # optional: the prompt uses it when the snapshot has it
 
 
 @pytest.fixture

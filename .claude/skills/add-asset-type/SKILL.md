@@ -16,7 +16,7 @@ Follow `catalog-author` rules. Read `gtm_catalog/CLAUDE.md`, `gtm_catalog/tiers.
    - `key`, `name`, `gate`, `audience` (`internal` or `external`), `family`;
    - `foundation` (true only for assets that must be approved before anything downstream generates, typically the GTM brief and the tier classification);
    - `depends_on`;
-   - `formats`;
+   - `formats` and `primary_format` (the deliverable it is meant to be; one of `formats`, and every format one the backend renders: see `KNOWN_FORMATS` in `backend/src/gtm_studio/catalog/families.py`);
    - `required_context`: keys from `context_keys.yaml`. Add new keys there with a label and description if needed;
    - `approver_roles` (default: the gate's roles);
    - `route` (a model route key from `config/models.yaml`) and `effort`;

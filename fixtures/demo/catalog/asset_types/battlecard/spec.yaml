@@ -6,5 +6,6 @@ audience: internal
 family: battlecard
 depends_on: [master_narrative]
 formats: [html, md, json, docx]
+primary_format: html
 required_context: [aha.competitors]
 effort: high

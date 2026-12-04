@@ -4,4 +4,5 @@ gate: gate_two
 audience: internal
 family: generic_doc
 formats: [md]
+primary_format: md
 required_context: [facts.summary]

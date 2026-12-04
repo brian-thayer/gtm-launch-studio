@@ -7,4 +7,5 @@ family: classification
 foundation: true
 decides: tier
 formats: [html, md, json, docx]
+primary_format: html
 effort: high

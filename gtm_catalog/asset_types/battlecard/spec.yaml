@@ -1,0 +1,25 @@
+# source: proposal slide 3 ("Sales play / talk track + battlecard" at T1; "Battlecard / FAQ if customer conversations change"
+#   at T2) and the lifecycle document's tier table. User decisions, 2026-12-04 (S13b): INTERNAL (sellers), family
+#   battlecard, gate G1 (solution_asset_plan), core at T1 plus the T2 trigger customer_conversations_change (T2 does not
+#   plan it otherwise), PPTX as the primary format, and NO depends_on. It does not depend on the customer value and
+#   positioning, which is core at T1 only: a T2 battlecard must not wait for an asset that T2 never plans.
+key: battlecard
+name: "Battlecard"
+gate: solution_asset_plan
+audience: internal
+family: battlecard
+# Primary format and the other formats: the user's table, 2026-12-04 (S13b).
+formats: [pptx, html, md, json]
+primary_format: pptx
+# TODO(confirm): required context is inferred. A battlecard needs what the solution is, why customers care and the
+#   competitor facts (solution.competitors and solution.differentiators, added in S13b). solution.objections is left
+#   out on purpose: it is optional, and the prompt uses it when the snapshot has it.
+required_context: [solution.description, solution.customer_value, solution.competitors, solution.differentiators]
+# User decision, 2026-12-04 (S13b): PMM is the accountable approver.
+# TODO(confirm): the lifecycle document's role table lists battlecards under Sales Enablement (selling practice,
+#   objection handling; "co-review with Product Enablement when product facts are included"), not PMM. The catalog
+#   can't express a co-review (S11's co-approver follow-up). Is PMM alone right?
+approver_roles: [pmm]
+effort: medium
+# TODO(confirm): neither the proposal nor the lifecycle document gives a length. Should there be a maximum (for example
+#   `length: {max_slides: N}`)?

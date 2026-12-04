@@ -795,6 +795,8 @@ export interface components {
             } | null;
             /** Name */
             name: string;
+            /** Primary Format */
+            primary_format: string;
             /**
              * Required Context
              * @default []

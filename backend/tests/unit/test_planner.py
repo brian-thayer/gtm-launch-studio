@@ -6,6 +6,7 @@ import pytest
 
 from gtm_studio.catalog.loader import load_catalog
 from gtm_studio.domain.catalog import Catalog
+from gtm_studio.domain.drafting import FAMILIES
 from gtm_studio.domain.errors import NotFoundError
 from gtm_studio.domain.planner import plan
 from gtm_studio.settings import REPO_ROOT
@@ -57,6 +58,28 @@ def test_the_foundation_of_each_real_tier_is_listed_first() -> None:
     assert plan(REAL, "t3").items[0].asset_key == "tier_classification"
 
 
+def test_the_battlecard_is_core_at_t1_and_offered_at_t2_and_the_pitch_deck_is_t1_only() -> None:
+    """S13b. Neither depends on the positioning asset (core at T1 only), and both are internal. S32 plans core
+    assets only: the T2 battlecard waits for its trigger fact to be applied (S32b), so here it is "available
+    later". Their family has no writer schema yet (S34b), so at T1 they are listed, not drafted."""
+    t1 = {item.asset_key: item for item in plan(REAL, "t1").items}
+    assert {"battlecard", "pitch_deck"} <= t1.keys()
+    assert {t1[key].status for key in ("battlecard", "pitch_deck")} == {"family_not_supported"}
+    assert {t1[key].audience for key in ("battlecard", "pitch_deck")} == {"internal"}
+    assert not REAL.asset_types["battlecard"].spec.depends_on
+    assert not REAL.asset_types["pitch_deck"].spec.depends_on
+
+    t2 = plan(REAL, "t2")
+    later = {item.asset_key: item.why for item in t2.available_later}
+    assert t2.items and {"battlecard", "pitch_deck"}.isdisjoint(item.asset_key for item in t2.items)
+    assert "When needed: Customer conversations change." in later["battlecard"]
+    assert "pitch_deck" not in later
+
+    t3 = plan(REAL, "t3")
+    assert {"battlecard", "pitch_deck"}.isdisjoint(item.asset_key for item in t3.items)
+    assert {"battlecard", "pitch_deck"}.isdisjoint(item.asset_key for item in t3.available_later)
+
+
 @pytest.mark.parametrize("catalog", CATALOGS)
 def test_with_no_tier_only_the_asset_that_decides_the_tier_is_planned(catalog: Catalog) -> None:
     decider = catalog.tier_decider()
@@ -80,8 +103,11 @@ def test_an_asset_with_no_folder_is_listed_not_fatal() -> None:
         None,
     )
     assert items["customer_value_positioning"].status == "plannable"
-    defined = {key for key, item in items.items() if item.status == "plannable"}
+    # Every asset with a folder is defined; it is plannable only when the writer has a schema for its family.
+    defined = {key for key, item in items.items() if item.status != "not_defined"}
     assert defined == {key for key in items if key in REAL.asset_types}
+    drafted = {key for key in defined if REAL.asset_types[key].spec.family in FAMILIES}
+    assert {key for key, item in items.items() if item.status == "plannable"} == drafted
 
 
 def test_an_asset_of_a_family_with_no_schema_is_listed_not_fatal() -> None:

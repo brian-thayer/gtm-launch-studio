@@ -15,7 +15,7 @@ This folder is the single source of truth for brand, lifecycle gates, launch tie
   - `visual.yaml`: colours, fonts and logo file paths (relative to the catalog folder), plus an optional `ui` block for the app's own theme (ADR-0008): `gradient` (2 or 3 `colors` keys) and `icons` (UI slot → pictogram path). The validator requires `#RRGGBB` colours, font stacks without CSS syntax, and relative `.svg`/`.png` paths that exist. The app serves the logo and icons on open routes, so put nothing confidential in them.
   - `assets/`: logo files and the pictograms in `assets/icons/` that `ui.icons` names, committed only when the user has said they may be. Every other icon stays in `sources/`.
 - `asset_types/<key>/`:
-  - `spec.yaml`: gate, audience, schema family, foundation, depends_on, formats, required_context, approver roles, model route and effort.
+  - `spec.yaml`: gate, audience, schema family, foundation, depends_on, formats and `primary_format` (the deliverable the asset is meant to be; it must be one of `formats`, and every format must be one the backend renders: `html`, `md`, `json`, `docx`, `pptx`, `pdf`, `mp4`, `srt`), required_context, approver roles, model route and effort.
   - `prompt.md`: what the asset is and what good looks like.
   - `rubric.md`: the judge criteria, with a `pass_threshold` in its frontmatter.
   - `examples/*.md`: gold examples, with frontmatter `title`, `source`, `redacted: true`, `why_good` and `context_summary`.

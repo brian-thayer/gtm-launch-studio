@@ -8,11 +8,12 @@ from gtm_studio.domain.catalog import Catalog, GoldExample, Issue, RoleDef
 from gtm_studio.domain.catalog_rules import validate
 
 FAMILIES = {"generic_doc", "classification"}
+FORMATS = {"md", "html", "docx"}
 
 
 # ------------------------------------------------------------------ helpers
 def _issues(catalog: Catalog, *, strict: bool = False) -> list[Issue]:
-    return validate(catalog, families=FAMILIES, strict=strict)
+    return validate(catalog, families=FAMILIES, formats=FORMATS, strict=strict)
 
 
 def _only(catalog: Catalog, where: str, text: str, *, level: str = "error") -> None:
@@ -179,6 +180,36 @@ def test_an_unknown_gate(catalog_min: Catalog) -> None:
 
 def test_an_unknown_family(catalog_min: Catalog) -> None:
     _only(_spec(catalog_min, "brief", family="poster"), "asset_types/brief/spec.yaml: family", "'poster'")
+
+
+def test_the_primary_format_must_be_one_of_the_formats(catalog_min: Catalog) -> None:
+    broken = _spec(catalog_min, "brief", formats=["md"], primary_format="html")  # html is known, not offered
+    _only(broken, "asset_types/brief/spec.yaml: primary_format", "not in this asset's formats")
+
+
+def test_the_primary_format_can_be_any_listed_format(catalog_min: Catalog) -> None:
+    fine = _spec(catalog_min, "brief", formats=["md", "docx", "html"], primary_format="docx")
+    assert _issues(fine, strict=True) == []
+
+
+def test_an_unknown_format_is_refused(catalog_min: Catalog) -> None:
+    broken = _spec(catalog_min, "brief", formats=["md", "keynote"])
+    _only(broken, "asset_types/brief/spec.yaml: formats", "unknown format 'keynote'")
+
+
+def test_an_unknown_primary_format_is_refused_even_when_listed(catalog_min: Catalog) -> None:
+    broken = _spec(catalog_min, "brief", formats=["md", "keynote"], primary_format="keynote")
+    issues = _issues(broken)
+    assert [(i.level, i.where) for i in issues] == [
+        ("error", "asset_types/brief/spec.yaml: formats"),
+        ("error", "asset_types/brief/spec.yaml: primary_format"),
+    ], issues
+    assert "unknown format 'keynote'" in issues[1].message
+
+
+def test_a_format_listed_twice_is_refused(catalog_min: Catalog) -> None:
+    broken = _spec(catalog_min, "brief", formats=["md", "html", "md"])
+    _only(broken, "asset_types/brief/spec.yaml: formats", "format 'md' is listed twice")
 
 
 def test_an_unknown_dependency(catalog_min: Catalog) -> None:

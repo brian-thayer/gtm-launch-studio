@@ -253,6 +253,7 @@ export const briefAssetType: AssetTypeResponse = {
     audience: "internal",
     family: "document",
     formats: ["md", "html"],
+    primary_format: "md",
     effort: "medium",
     route: "writer",
     foundation: true,

@@ -5,4 +5,5 @@ gate: monthly_release
 audience: external
 family: launch_video
 formats: [html, md, json, pptx, mp4, srt]
+primary_format: mp4
 effort: high

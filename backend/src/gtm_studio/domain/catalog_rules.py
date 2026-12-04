@@ -35,13 +35,15 @@ class _Issues:
         return sorted(self._found, key=lambda issue: (issue.where, issue.message))
 
 
-def validate(catalog: Catalog, *, families: Collection[str], strict: bool = False) -> list[Issue]:
-    """Every problem in ``catalog``. ``families`` are the output families the backend can render."""
+def validate(
+    catalog: Catalog, *, families: Collection[str], formats: Collection[str], strict: bool = False
+) -> list[Issue]:
+    """Every problem in ``catalog``. ``families`` and ``formats`` are the ones the backend can render."""
     out = _Issues(strict=strict)
     _check_keys(catalog, out)
     _check_roles(catalog, out)
     _check_tiers(catalog, out)
-    _check_asset_types(catalog, families, out)
+    _check_asset_types(catalog, families, formats, out)
     _check_dependencies(catalog, out)
     _check_brand(catalog, out)
     if not catalog.lifecycle.approved_gate_values:
@@ -168,7 +170,9 @@ def _warn_undefined(catalog: Catalog, keys: Iterable[str], where: str, out: _Iss
 
 
 # -------------------------------------------------------------- asset types
-def _check_asset_types(catalog: Catalog, families: Collection[str], out: _Issues) -> None:
+def _check_asset_types(
+    catalog: Catalog, families: Collection[str], formats: Collection[str], out: _Issues
+) -> None:
     gate_keys = {gate.key for gate in catalog.lifecycle.gates}
     referenced = {key for tier in catalog.tiers.tiers for key in (*tier.core, *tier.optional)}
     referenced |= {key for trigger in catalog.tiers.triggers for key in trigger.assets}
@@ -181,6 +185,17 @@ def _check_asset_types(catalog: Catalog, families: Collection[str], out: _Issues
             out.error(f"{folder}/spec.yaml: gate", f"unknown gate {spec.gate!r}")
         if spec.family not in families:
             out.error(f"{folder}/spec.yaml: family", f"unknown family {spec.family!r}")
+        for name in _duplicates(spec.formats):
+            out.error(f"{folder}/spec.yaml: formats", f"format {name!r} is listed twice")
+        for name in sorted(set(spec.formats) - set(formats)):
+            out.error(f"{folder}/spec.yaml: formats", f"unknown format {name!r}")
+        if spec.primary_format not in spec.formats:
+            out.error(
+                f"{folder}/spec.yaml: primary_format",
+                f"primary format {spec.primary_format!r} is not in this asset's formats {spec.formats}",
+            )
+        elif spec.primary_format not in formats:
+            out.error(f"{folder}/spec.yaml: primary_format", f"unknown format {spec.primary_format!r}")
         for context_key in spec.required_context:
             if context_key not in catalog.context_keys:
                 out.error(f"{folder}/spec.yaml: required_context", f"unknown context key {context_key!r}")

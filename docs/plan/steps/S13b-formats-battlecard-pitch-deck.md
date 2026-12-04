@@ -1,6 +1,6 @@
 # S13b: Primary formats, PPTX, battlecard and pitch deck
 
-Status: todo
+Status: done (2026-12-04; the user's sign-off on the two specs is still open)
 Milestone: MV (added 2026-12-04)
 Depends on: S13, S38
 Human in the loop: **yes**. The user reviews the two new specs, prompts and rubrics, and the primary-format table.
@@ -51,12 +51,12 @@ Renderers (S39, S40, S42) and the draft viewer need to know what each asset is m
 8. `uv run gtm catalog validate`. Warnings left should be only the not-yet-defined types and missing gold examples.
 
 ## Acceptance criteria
-- [ ] Every spec has a `primary_format` that is in its `formats`. The validator rejects one that isn't, and an unknown format.
-- [ ] The three PPTX additions are present, and the table above matches the specs.
-- [ ] `battlecard` and `pitch_deck` exist, validate, and match the decisions. The planner (S32) plans `battlecard` at T1 and, with the trigger fact set, at T2, and plans `pitch_deck` at T1 only.
-- [ ] No `pitch_deck_datasheet` key remains in `tiers.yaml` or the backlog.
-- [ ] The three competitor context keys exist with labels and descriptions.
-- [ ] Tests: the validator rule, and a real-catalog test that every spec's primary format is in its formats.
+- [x] Every spec has a `primary_format` that is in its `formats`. The validator rejects one that isn't, and an unknown format.
+- [x] The three PPTX additions are present, and the table above matches the specs.
+- [x] `battlecard` and `pitch_deck` exist, validate, and match the decisions. The planner (S32) plans `battlecard` at T1 and, with the trigger fact set, at T2, and plans `pitch_deck` at T1 only. **Met as far as S32 goes** (both are in the T1 plan, the T2 battlecard is offered by its trigger, the deck is T1 only); drafting them waits for S34b and planning the T2 battlecard from its fact for S32b. See Notes.
+- [x] No `pitch_deck_datasheet` key remains in `tiers.yaml` or the backlog.
+- [x] The three competitor context keys exist with labels and descriptions.
+- [x] Tests: the validator rule, and a real-catalog test that every spec's primary format is in its formats.
 - [ ] The user has signed off (PROGRESS).
 
 ## Verification
@@ -70,3 +70,9 @@ cd backend && uv run gtm catalog validate && uv run gtm catalog show
 - The competitor profile and research (S13c, S13d). The datasheet type.
 
 ## Notes
+- **Planner criterion, as far as S32 goes.** S32 plans core assets only; a triggered asset is listed as `available_later`. So the card's "with the trigger fact set, at T2" is covered only as far as the T2 battlecard being offered by its trigger (`When needed: Customer conversations change.`). Planning it once the fact is set is S32b. At T1 both new types are listed as `family_not_supported` until S34b adds their writer schemas (`test_planner.py::test_the_battlecard_is_core_at_t1_...`). An older planner test assumed every defined real asset was plannable; it now says "plannable only when the family has a schema".
+- **`primary_format` is required**, so the 5 `catalog_min` specs and the 11 demo-catalog specs got one too (md for `catalog_min`; html for the demo, mp4 for its two video types). `validate()` now needs `formats=` as a keyword (no default, so a caller can't skip the check silently); `KNOWN_FORMATS` sits in `catalog/families.py` beside `KNOWN_FAMILIES`.
+- **Surfaced in the catalog API and page only.** `gtm catalog show` prints no specs, so it shows nothing new. The asset-type sheet shows "Primary format" and "Other formats". `openapi.json` and `schema.d.ts` are regenerated.
+- **For the user's review (all `TODO(confirm)`):** the structure of the battlecard and of the deck (the sources give no template; the two pitch decks in `sources/` could show the real one), the required-context lists, and lengths. **One conflict to decide:** the lifecycle document's role table lists battlecards under Sales Enablement (co-review with Product Enablement), while the card's decision is `pmm`. The spec follows the card and records the question. The three competitor context keys and their descriptions are also mine.
+- Old `pitch_deck_datasheet` mentions remain only in history (PROGRESS, the S11 and S13 cards). The ROADMAP backlog already carried the `datasheet` line from the 2026-12-04 re-plan.
+- The first full `npm run test` run had 1 failing test I did not capture; two re-runs were 196/196 and `CatalogPage.test.tsx` passed 4 of 4 alone. Treated as a flake, not attributed.

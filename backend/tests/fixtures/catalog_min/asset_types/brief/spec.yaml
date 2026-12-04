@@ -5,4 +5,5 @@ audience: internal
 family: generic_doc
 foundation: true
 formats: [md]
+primary_format: md
 required_context: [facts.summary]

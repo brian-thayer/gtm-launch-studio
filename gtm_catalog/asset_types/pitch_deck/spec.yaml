@@ -1,0 +1,21 @@
+# source: proposal slide 3, T1 external list ("Pitch deck / datasheet + relevant product page") and the lifecycle document's
+#   tier table ("pitch deck / datasheet plus relevant product page"). User decisions, 2026-12-04 (S13b): the deck and the
+#   datasheet are two assets, and this is the deck. INTERNAL (seller-facing: sellers present it, so it is not sent as it
+#   stands), family deck, gate G1 (solution_asset_plan), core at T1 only, PPTX as the primary format, and NO
+#   depends_on. The datasheet is a separate future type (ROADMAP backlog).
+key: pitch_deck
+name: "Pitch deck"
+gate: solution_asset_plan
+audience: internal
+family: deck
+# Primary format and the other formats: the user's table, 2026-12-04 (S13b).
+formats: [pptx, html, md, json]
+primary_format: pptx
+# TODO(confirm): required context is inferred. A seller's deck needs what the solution is, why customers care, what it
+#   does and who it is for.
+required_context: [solution.description, solution.customer_value, solution.capabilities, solution.target_audience]
+# User decision, 2026-12-04 (S13b): PMM is the accountable approver (the role table gives PMM the value narrative,
+#   audience framing and market-facing message).
+approver_roles: [pmm]
+effort: medium
+# TODO(confirm): the sources give no deck length. Should there be a maximum (for example `length: {max_slides: N}`)?

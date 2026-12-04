@@ -5,4 +5,5 @@ gate: solution_defined
 audience: internal
 family: generic_doc
 formats: [html, md, json, docx]
+primary_format: html
 required_context: [aha.capabilities]

@@ -8,7 +8,9 @@ audience: internal
 family: classification
 foundation: true
 decides: tier
+# Primary format: the user's table, 2026-12-04 (S13b).
 formats: [html, md, json, docx]
+primary_format: html
 # The tier criteria (tiers.yaml) are judged on the description, the audience and the trigger facts. Only the first two
 #   are required; the trigger facts (needs_workflow_change and the others) are used when a person has set them.
 required_context: [solution.description, solution.target_audience]

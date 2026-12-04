@@ -4,8 +4,9 @@
 #   2026-11-30 (cited per block).
 #
 # Asset keys are the sources' own names in snake_case, plus two the user added in S13 (tier_classification and
-# internal_launch_video). S13 defined nine asset types (the foundation, T3 and T2 core, support_impact_kb and
-# onboarding_guide); `gtm catalog validate` warns about each key that has no folder yet. The gate each asset
+# internal_launch_video) and `pitch_deck`, which S13b split out of the sources' "pitch deck / datasheet". S13 defined
+# nine asset types (the foundation, T3 and T2 core, support_impact_kb and onboarding_guide) and S13b added battlecard
+# and pitch_deck; `gtm catalog validate` warns about each key that has no folder yet. The gate each asset
 # belongs to lives in its spec.yaml, not here. The user's gate answers (2026-11-30): core assets, the optional
 # team heads-up and the support impact / KB at G1 (solution_asset_plan); every triggered asset at G4
 # (early_access_readiness). S11's Notes list each key with its gate.
@@ -44,11 +45,14 @@ tiers:
     #   assets (sales_play, battlecard); the lifecycle document says to combine talk track, objections and
     #   selling guidance into one play.
     # Working names, confirmed by the user on 2026-11-30: "Internal briefing + training", "Pitch deck /
-    #   datasheet + relevant product page" and "Support impact + KB" each pair two things. They are single keys
-    #   (internal_briefing_training, pitch_deck_datasheet, support_impact_kb) except the product page.
-    # Decided in S13 (user answer, 2026-11-30, "accept all"): they stay single keys for now. S13 defines only
+    #   datasheet + relevant product page" and "Support impact + KB" each pair two things. They were single keys
+    #   (internal_briefing_training, a combined deck-and-datasheet key, support_impact_kb) except the product page.
+    # Decided in S13 (user answer, 2026-11-30, "accept all"): they stay single keys for now. S13 defined only
     #   support_impact_kb; the other two are re-examined when they are defined (a deck and a datasheet are two
     #   output families). See S13's Notes.
+    # Decided in S13b (user, 2026-12-04): the deck and the datasheet are split. `pitch_deck` replaces the combined
+    #   key (seller-facing, family deck, PPTX primary, defined in S13b). The datasheet is a separate future type
+    #   (ROADMAP backlog).
     core:
       - customer_value_positioning
       - sales_play
@@ -57,7 +61,7 @@ tiers:
       - internal_briefing_training
       - support_impact_kb
       - cs_impact
-      - pitch_deck_datasheet
+      - pitch_deck
       - product_page
       - customer_email
     # Decided in S13 (user answer, 2026-11-30): a short internal enablement video, opt-in per solution. The sources
@@ -228,7 +232,7 @@ triggers:
   # source: slide 3, T2 internal list: "Battlecard / FAQ if customer conversations change". The asset also
   #   appears in T1's core, so at T1 it is always planned and this trigger doesn't apply.
   # Working name, confirmed by the user on 2026-11-30. Decided in S13 (user answer, 2026-11-30): "Battlecard /
-  #   FAQ" at T2 is the same asset type as T1's battlecard (family battlecard). Not defined yet (backlog).
+  #   FAQ" at T2 is the same asset type as T1's battlecard (family battlecard). Defined in S13b.
   - key: customer_conversations_change
     label: Customer conversations change
     description: What customers ask, or how sellers answer, changes because of this release.

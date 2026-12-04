@@ -8,7 +8,9 @@ gate: solution_asset_plan
 audience: internal
 family: generic_doc
 foundation: true
-formats: [html, md, json, docx]
+# Primary format and the PPTX addition: the user's table, 2026-12-04 (S13b).
+formats: [docx, html, md, json, pptx]
+primary_format: docx
 required_context: [solution.description, solution.problem_statement, solution.customer_value, solution.target_audience]
 # source: role table, "Product Marketing (PMM)": owns positioning and the value narrative; "Required when: ... customer
 #   value/positioning and launch messaging".

@@ -6,4 +6,5 @@ family: classification
 foundation: true
 decides: tier
 formats: [md]
+primary_format: md
 required_context: [facts.summary]

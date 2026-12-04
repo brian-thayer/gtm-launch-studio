@@ -716,3 +716,24 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
 - The user decided that reviewing AI-generated copy only makes sense once it can be read in the final formats (HTML, DOCX, PPTX, PDF).
 - S38 is closed as done (code, tests and e2e of 2026-12-03). Checkpoint 3 and its recording list (token totals for T3, T2 and T1, good and bad drafts, check hit rates, cache reads) now live in S43's card, with the real run covering the full packs.
 - The earlier "checkpoint 4" in S43 is renamed checkpoint 3, so there is only one. S13b no longer waits on it.
+
+## S13b Primary formats, PPTX, battlecard and pitch deck (2026-12-04; the user's sign-off on the specs is open)
+- Built:
+  - `AssetTypeSpec.primary_format` (required). `validate()` takes `formats=` (`KNOWN_FORMATS` in `catalog/families.py`) and refuses an unknown format, a format listed twice, and a primary format that is not in the spec's `formats`.
+  - The user's format table applied to the nine real specs, including PPTX on `support_impact_kb`, `onboarding_guide` and `customer_value_positioning`. The five `catalog_min` specs and the eleven demo specs got a `primary_format` too.
+  - New asset types `battlecard` (family `battlecard`) and `pitch_deck` (family `deck`): internal, G1, PMM approves, PPTX primary, no `depends_on`, each with a prompt and a rubric. `tiers.yaml` renames the combined deck-and-datasheet key to `pitch_deck`.
+  - Context keys `solution.competitors`, `solution.differentiators` and `solution.objections` (lists; document, note, qa).
+  - The catalog API carries `primary_format` (`openapi.json` and `schema.d.ts` regenerated), and the asset-type sheet shows "Primary format" and "Other formats". The ROADMAP backlog was already updated by the re-plan; its two lines were reworded.
+- Deviations:
+  - The planner criterion is met only as far as S32 goes. S32 lists a triggered asset as `available_later`, so the T2 battlecard is offered by its trigger but not planned from the fact (S32b). At T1 both new types are `family_not_supported` until S34b adds their writer schemas. An older planner test that assumed every defined real asset was plannable now says "plannable when its family has a schema".
+  - The "format listed twice" error was not in the card. It is small and tested.
+  - `gtm catalog show` prints no specs, so it shows nothing new.
+- Open for the user (`TODO(confirm)`, listed in the card's Notes): the structure of both types (the sources give no template; the two pitch decks in `sources/` may show the real one), their required context and lengths, the three competitor keys, and **the battlecard's approver** (the lifecycle document's role table lists battlecards under Sales Enablement with Product Enablement, the card's decision is PMM; the spec follows the card).
+- Follow-ups: S34b (schemas for the `battlecard` and `deck` families), S32b (applied triggers), S13c (competitor profile as a context source). `datasheet` stays in the backlog.
+- Review: `code-reviewer` PASS WITH NITS, nothing blocking. Fixed: the planner checkbox is qualified, the `validate` signature in `backend/CLAUDE.md`, and a first-person comment.
+- Verification:
+  - backend: `uv run pytest -q` 1,260 passed (1 Bedrock test deselected); `ruff check`, `ruff format --check`, `pyright` and `lint-imports` (5 contracts) clean.
+  - `uv run gtm catalog validate`: 0 errors, 46 warnings (undefined types, no gold examples, TODO markers), 36 `TODO(confirm)`, version 31850ae781cb. `uv run gtm catalog show` lists `battlecard` and `pitch_deck` in T1.
+  - frontend: `npm run lint`, `typecheck` and `format:check` clean; `npm run test` 196 passed in 19 files. The first full run had one failure I did not capture; two re-runs passed and `CatalogPage.test.tsx` passed 4 of 4 alone, so it is treated as a flake, not attributed.
+  - `npm run e2e` was not run (no UI flow changed). No Bedrock call was made.
+

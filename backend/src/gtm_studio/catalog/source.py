@@ -4,7 +4,7 @@ app (``services/catalog.py``) reads the catalog through."""
 from collections.abc import Mapping
 from pathlib import Path
 
-from gtm_studio.catalog.families import KNOWN_FAMILIES
+from gtm_studio.catalog.families import KNOWN_FAMILIES, KNOWN_FORMATS
 from gtm_studio.catalog.loader import CatalogLoadError, catalog_present, load_catalog
 from gtm_studio.catalog.todos import MARKER, count_todos
 from gtm_studio.domain.catalog import Catalog, Issue
@@ -32,7 +32,7 @@ def check_catalog(
     except CatalogLoadError as exc:
         return None, [Issue(level="error", where=_relative(root, exc.path), message=exc.message)]
     counts = count_todos(root) if todos is None else todos
-    issues = validate(catalog, families=KNOWN_FAMILIES, strict=strict)
+    issues = validate(catalog, families=KNOWN_FAMILIES, formats=KNOWN_FORMATS, strict=strict)
     issues += _missing_files(root, catalog)
     issues += [
         Issue(level="warning", where=where, message=f"{count} {MARKER} marker(s) to resolve")

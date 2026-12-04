@@ -26,7 +26,14 @@ from gtm_studio.domain.errors import NotFoundError
 def _asset(key: str, gate: str, **spec: Any) -> AssetType:
     return AssetType(
         spec=AssetTypeSpec(
-            key=key, name=key, gate=gate, audience="internal", family="generic", formats=["md"], **spec
+            key=key,
+            name=key,
+            gate=gate,
+            audience="internal",
+            family="generic",
+            formats=["md"],
+            primary_format="md",
+            **spec,
         ),
         prompt_md="prompt",
         rubric=Rubric(pass_threshold=4, criteria=[], raw_md=""),
@@ -98,8 +105,16 @@ def test_unknown_fields_are_refused() -> None:
                 "audience": "internal",
                 "family": "f",
                 "formats": ["md"],
+                "primary_format": "md",
                 "typo_field": 1,
             }
+        )
+
+
+def test_a_spec_must_name_its_primary_format() -> None:
+    with pytest.raises(ValidationError, match="primary_format"):
+        AssetTypeSpec.model_validate(
+            {"key": "a", "name": "A", "gate": "g", "audience": "internal", "family": "f", "formats": ["md"]}
         )
 
 

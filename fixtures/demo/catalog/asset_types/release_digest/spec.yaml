@@ -5,3 +5,4 @@ gate: monthly_release
 audience: internal
 family: generic_doc
 formats: [html, md, json, docx]
+primary_format: html

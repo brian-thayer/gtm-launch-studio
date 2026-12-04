@@ -8,6 +8,7 @@ from gtm_studio.domain.catalog import Catalog, Visual, VisualUi
 from gtm_studio.domain.catalog_rules import served_path_problem, validate
 
 FAMILIES = {"generic_doc", "classification"}
+FORMATS = {"md", "html"}
 WHERE = "brand/visual.yaml"
 
 
@@ -17,7 +18,8 @@ def _visual(catalog: Catalog, **update: Any) -> Catalog:
 
 
 def _errors(catalog: Catalog) -> list[tuple[str, str]]:
-    return [(i.where, i.message) for i in validate(catalog, families=FAMILIES) if i.level == "error"]
+    issues = validate(catalog, families=FAMILIES, formats=FORMATS)
+    return [(i.where, i.message) for i in issues if i.level == "error"]
 
 
 def test_catalog_min_with_a_full_ui_block_is_clean(catalog_min: Catalog) -> None:

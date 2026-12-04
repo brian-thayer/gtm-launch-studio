@@ -168,7 +168,8 @@ class AssetTypeSpec(_Model):
     foundation: bool = False
     decides: Literal["tier"] | None = None
     depends_on: list[str] = []
-    formats: list[str]
+    formats: list[str]  # each one is checked against the backend's formats by the validator
+    primary_format: str  # the deliverable the asset is meant to be; the validator requires it in ``formats``
     required_context: list[str] = []
     approver_roles: list[str] | None = None  # None = the gate's approver roles
     route: str = "writer"
