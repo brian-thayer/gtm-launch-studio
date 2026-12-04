@@ -4,8 +4,31 @@
 # cite it. Editing this file changes the catalog version hash and shows as changed context on every solution that uses
 # it. Reload the catalog (admin) and run `gtm catalog validate` after a change.
 #
-# TODO(confirm): no competitors yet. The user supplies them (S13c, human in the loop): each one needs a source and a
-#   date, and at least one value. Never put anything here that is not in the user's own material.
+# Filled on 2026-12-04 from gtm_catalog/sources/Competitive Landscape/ (the user's own material). Nothing here is
+# invented: each item says which source it came from, in brackets, with the source's own date when it has one.
+#   [UC/CC card]         "Vonage CC/UC Competitive Assessment" (one slide, undated)
+#   [CompeteIQ deck]     "VCC Intelligent Workspace Competitive Info" (April 2025). Its own wording is hedged
+#                        ("potentially", "possibly"); the hedges are kept.
+#   [AFCC deck]          "Agentforce Contact Centre vs VCC" (internal positioning, undated)
+#   [Matrix]             "OpenCTI vs IW vs SCV PT vs SCV AC vs Competitors Functionality Comparison Matrix" (INTERNAL
+#                        ONLY; sheet 1 says "Updated Feb 2025", later edits are undated)
+#   [Gartner MQ / CC]    Gartner UCaaS Magic Quadrant (28 Jul 2026) and Critical Capabilities (3 Aug 2026). Scores are
+#                        out of 5 and rate UCaaS suites, not Vonage Contact Center alone.
+#
+# Left out on purpose: the matrix sheet marked "DRAFT DO NOT USE", its "ServiceNow ContactPad (DRAFT)" column, its 0-10
+# partner scores (the scale is not explained, and 8x8's row is all zeros because it is not a Service Cloud Voice
+# partner), and image-only slides (the AFCC deck's feature screenshots and the CompeteIQ deck's "Customer Experience"
+# back-ups). ServiceNow, Avaya, Upland InGenius and Odigo appear only in the matrix, so they have no entry yet.
+#
+# TODO(confirm): dates. Every entry is dated 2026-12-04, the day the material was supplied and transcribed. The sources
+#   have their own dates (above; the UC/CC card and the AFCC deck have none), so read the bracketed source on each item
+#   before quoting it. Correct an entry's date if you know when its source was written.
+# TODO(confirm): Gartner. Its notice says the reports "may not be reproduced or distributed in any form without
+#   Gartner's prior written permission". Items tagged [Gartner ...] are short paraphrases and scores. Confirm that
+#   internal use is covered, and that they must never reach external copy.
+# TODO(confirm): internal-only material. The matrix and the AFCC deck are marked internal, and every asset of a solution
+#   that plans a battlecard sees these facts (S13c follow-up), including external assets. Decide whether that is
+#   acceptable before a real run.
 # TODO(confirm): which context key each field feeds is inferred (S13c). The user agreed the field list on 2026-12-04;
 #   the mapping to solution.competitors / differentiators / objections is not theirs.
 #
@@ -23,14 +46,253 @@ fields:
 # competitors: one entry each. `key` is a keypath segment and never changes once drafts cite it. `source` says where the
 #   values came from and `date` when they were checked (both are required, and both travel with every fact). A value is
 #   a text or a list of texts; a list becomes bullet lines inside one fact. Write an objection and its answer as one
-#   item, "Objection: ... Answer: ...". Leave a field out when there is nothing to say. Example, as a comment:
-#
-#   - key: example_co
-#     name: Example Co
-#     source: Analyst report, Q3 review
-#     date: 2026-11-02
-#     values:
-#       summary: One or two sentences on who they are and how they position.
-#       strengths: ["First strength", "Second strength"]
-#       objections: ["Objection: ... Answer: ..."]
-competitors: []
+#   item, "Objection: ... Answer: ...". Leave a field out when there is nothing to say.
+competitors:
+  # ------------------------------------------------------------------------------------------------ Salesforce
+  # TODO(confirm): "VCC is not the desktop and 100% relies on Salesforce UX/UI" (AFCC deck, slide 8) is quoted as
+  #   written. It is unclear whether it is an answer or a limit.
+  # TODO(confirm): the matrix column "SCV and Amazon" is read as Salesforce Service Cloud Voice with Amazon Connect.
+  - key: agentforce_contact_center
+    name: Agentforce Contact Center
+    source: "Supplied 2026-12-04: AFCC deck (internal, undated) and the feature comparison matrix (internal only; sheet 1 marked updated Feb 2025). Each item names its source in brackets."
+    date: 2026-12-04
+    values:
+      summary: "Salesforce's native contact center (AFCC). [AFCC deck] Salesforce positions AFCC only on set-up, not on deployments, customer experience, resilience, operations or best practice."
+      strengths:
+        - "[AFCC deck] Native to Salesforce: one bill for CRM and CCaaS, user administration native in Salesforce, call routing built in Salesforce (with version control), and default queues, flows and reports preconfigured for a fast initial setup."
+        - "[AFCC deck] Native Agentforce voice, and flows that 'can do anything'. One capacity and routing model across all Salesforce channels."
+        - "[AFCC deck] Both AFCC and VCC can build IVRs and invoke Agentforce voice (the deck calls these the same). The agent experience is the same; the supervisor experience is similar, without barge-in on AFCC."
+      weaknesses:
+        - "[AFCC deck] Refreshing the page disconnects the call. Cannot transfer or consult during an outbound call. WebRTC only, so existing DDIs and hybrid telephony cannot be used. The deck notes each of these works as standard for Vonage."
+        - "[AFCC deck] Calls go to Salesforce queues with no overflow, round robin or timeouts, no announcements once in a queue and no dynamic overflow routing. An agent can decline a call and leave the customer stuck in the queue while agents are available. The deck notes these work as standard for Vonage."
+        - "[AFCC deck] Poor transfer experience: a transfer goes to a flow, which can do 'anything' but has to be built (Vonage transfers to an interaction plan that can call flows and do data lookups). Priority is set at routing configuration level, not per interaction (Vonage does it per interaction). A flow needs a timeout for a database lookup and plays no asynchronous music during it (Vonage does asynchronous announcements)."
+        - "[AFCC deck] Analytics are light, limited to the data in voice call records and agent status changes. The Command Center real-time view shows queueing and calls handled, not SLAs or abandoned calls. Wallboards are not configurable."
+        - "[Matrix] Comments on AFCC: if Salesforce is down there is no failover; no concept of a personal queue ('could build a specific routing rule'); absolute priority is set at queue level, not per interaction; stereo recording only."
+        - "[Matrix, internal; Feb 2025 update] In the agent-widget comparison AFCC has 52 of the 79 features listed for VCC (66%)."
+      objections:
+        - "Objection: The customer wants a fast initial setup. Answer: [AFCC deck] Ask what share of the whole project the initial setup is (the deck guesses 1%): it does not include building flows, queues or reports."
+        - "Objection: The customer wants to build call routing in Salesforce. Answer: [AFCC deck] If Salesforce is not running there is no fallback. VCC ContactPad can run without the CRM."
+        - "Objection: The customer wants call reporting data. Answer: [AFCC deck] VCC provides this data and much richer data for richer WFM."
+        - "Objection: The customer wants one capacity model. Answer: [AFCC deck] VCC offers external routing (ER) and will shortly integrate with Salesforce omni-channel routing and capacity."
+        - "Objection: The customer wants to use in-house Salesforce skills or an external SI. Answer: [AFCC deck] Ask whether they are contact center experts and whether digital routing (for example queues) is optimized for voice."
+        - "Objection: The customer wants Salesforce tools (NBA, the Agentforce employee agent, ECI, conversation intelligence, native call data and recording). Answer: [AFCC deck] VCC already integrates with these products, stores call data in Salesforce and makes the recording available within Salesforce."
+        - "Objection: AFCC transcribes in 10 languages. Answer: [AFCC deck] VCC offers 125, using Google."
+        - "Objection: The customer wants to front-end the contact center with AI such as Agentforce, with seamless integration and escalation. Answer: [AFCC deck] Vonage has done this with multiple customers for years, including Agentforce voice (SIP/PSTN)."
+        - "Objection: The customer wants human agents supported by Agentforce. Answer: [AFCC deck] 'VCC is not the desktop and 100% relies on Salesforce UX/UI' (quoted as written)."
+        - "Objection: The customer wants WFM, planning and adherence. Answer: [AFCC deck] VCC offers the same basic data and about another 30 items of data per call."
+        - "Objection: The customer wants easy user management as employees join and leave, or one bill for CRM and CCaaS. Answer: [AFCC deck] The deck lists no downside for AFCC here."
+      where_we_win:
+        - "[AFCC deck] Languages: Vonage has about 125 (uses Google). AFCC has English, German, French, Spanish, Italian, Dutch, Portuguese, Japanese and Hindi (the deck elsewhere says 10 'main' languages)."
+        - "[AFCC deck] UC and CC: Vonage integrates with UC (Microsoft Teams and VBC). AFCC has no such integration."
+        - "[AFCC deck] Resilience: Vonage can run without Salesforce (ContactPad standalone, no need for OpenCTI), and VCC ContactPad can keep running and capture call data if Salesforce is unavailable."
+        - "[AFCC deck] Deskphones: keep existing deskphone investment, or use a deskphone or mobile as backup if WebRTC fails. Bring Your Own Network is on the roadmap."
+        - "[AFCC deck] Data and operations: the richest call data in Salesforce (about 30 extra data points per call), advanced reporting and WFM in Salesforce, more configurable wallboards and dashboards, proactive SLAs, plus dialer/Connect, PCI Pal, migration and mixed mode."
+        - "[AFCC deck] Queueing and customer experience, rated 'vastly superior' by the deck: AFCC routes to one queue, with no multiple announcements, breakouts, overflows or priority of groups, and equal call distribution only. The deck concludes: 'if you want the best curated customer experience with the most resilience choose Vonage'."
+        - "[AFCC deck] Which to choose, by role. Salesforce admin or IT: AFCC for quick initial setup, building IVR and flows in Salesforce and managing users and queues in Salesforce; VCC for very rich call data in Salesforce, voice that still works if the CRM fails, existing deskphones, deskphones or mobiles if WebRTC fails, connecting to other telephony systems without human agents, and global deployments. Agents and supervisors: AFCC for transfer to flows and transcription in 10 languages; VCC for transcription in over 120 languages, consulting with SFV agents, consulting or transferring to VBC and Microsoft Teams users with presence, PCI Pal payments, barge-in, short codes and wrap times per queue. Contact center manager: AFCC for outbound calls from AFV; VCC for advanced reporting and WFM in Salesforce, operational wallboards, dashboards and SLAs, and voice-specific routing tools. End customer: VCC for queue announcements, breakouts, overflows, wait times and position in queue, and customer journey insights. For the rest, either works."
+        - "[Matrix, agent widget] Features the Intelligent Workspace has and AFCC is marked as lacking (35): Dialing an agent directly (not transfer or consult); Personal Voicemail Inbox; Voicemail Drop; Record Voicemail Greeting; Personal Queue; Personal Call History; Decline personal call (and flow from decline); Consult/Transfer Call to Agent (cold); Choice to transfer warm or cold; Consult/Transfer Call to External Number (cold); Multiple Line Appearances incl Hold; Call Quality Logging; Automatic Call Logging in CRM; Set Agent State on Screen Lock; VBC Address Book and Presence; MS Teams Address Book and Presence; Transferring calls to VBC groups/voicemail; Set DDI by agent (Flexible Working); Set hard/soft phone by agent; Queue Notifications; Single sided recording (toggle based); Multiple Ringing Devices; Play a short tone when the call ends; Krisp Noise Cancellation; VDI support; Auto answer calls and digital (VCC User Admin setting); Park digital items; Real time sentiment Voice; Real time sentiment Digital (chat, SMS, WhatsApp); Automatic disposition codes based on the voice transcription; Automatic disposition codes based on the digital conversation; Ability to take payments over digital interactions; Ability to take payments over voice interactions; Integration into VGIS and the 13 CRMs it connects with; Play recorded announcement."
+        - "[Matrix, VCC platform] The Intelligent Workspace has 41 platform features that AFCC is marked as lacking (see the matrix sheet 'VCC Platform')."
+      where_we_lose:
+        - "[AFCC deck] The deck's own list of where AFCC is better than Vonage: number provisioning (AFCC can reportedly port numbers, but these are one-time or occasional events that do not affect deployments); native Agentforce voice ('the power is in Agentforce and not in the integration'); flows that can do 'anything' (Vonage already invokes flows); integration is no longer a differentiator because AFCC is native (Vonage's data is still superior); initial setup, with default queues, flows and reports preconfigured; call routing with version control ('a big one', which Vonage can partly solve by cloning interaction plans); and user administration native in Salesforce ('a big one', because it reduces constant maintenance)."
+        - "[AFCC deck] The deck sees no downside for AFCC on ease of user management as employees join and leave, or on one bill for CRM and CCaaS."
+        - "[Matrix, agent widget] Features AFCC has and the Intelligent Workspace is marked as lacking (15): Integration with Salesforce Omni-Channel Presence and Revert to Last Status; Prefix based Outbound CLID; Multiple/Flexible Outbound CLIDs (agent selection of a personalized number, with click-to-dial); Prefix based Outbound CLID for manually entered numbers; Automatic Call Logging in Salesforce/ServiceNow; Flag Supervisor; Agent to supervisor chat; Dynamic Screen Pop to an object in Salesforce (using CLID/ANI); Pop multiple objects; Relate a Call to Multiple Objects in Salesforce; Salesforce Lightning Support; Dialer Integration (preview); Dialer Integration (progressive); Alert agent and/or supervisor based on words; Auto answer (Salesforce setting)."
+        - "[Matrix, VCC platform] Platform features AFCC has and the Intelligent Workspace is marked as lacking (13): Dynamic Dialer; Conversation Analyzer (post call transcription); Built-In Reports in Salesforce; Call Steering; Configurable Call Recording; Call Recording Redaction; Emergency Call Routing; Automatic Call Recording (for click-to-dial); Dynamic Announcements; Dynamic Menu Enablement; Multilingual Dynamic Announcements; Omni-channel Support; Screen Pop."
+      proof_points:
+        - "[AFCC deck] About 30 extra data points per call in Salesforce compared with AFCC (IVR path, hold times, routing decisions, agent participation, disposition codes and more). The deck's ten stated benefits of VCC call data: the richest call data; advanced reporting and WFM in Salesforce; fuelling Agentforce and AI; personalized routing; supervisor coaching and quality management; customer journey insights; operational wallboards and real-time SLA monitoring; resilience when the CRM fails; compliance and data security; bot analytics and containment measurement."
+        - "[Matrix, internal; Feb 2025 update] Agent-widget feature counts: VCC 79; Intelligent Workspace 74 (94%); SFV 71 (90%); AFCC 52 (66%); 'SCV and Amazon' 46 (58%). The percentages are relative to VCC's 79."
+        - "[AFCC deck] Compliance and security claims, for legal review before any use: VCC stores call data records, recordings and transcripts securely, with a right-to-be-forgotten capability, and the deck states the platform is ISO 27001 and SOC 2 Type 2 certified. It names GDPR and HIPAA as the regulated-industry use."
+
+  # ------------------------------------------------------------------------------------------------ Amazon
+  - key: amazon_connect
+    name: Amazon Connect
+    source: "Supplied 2026-12-04: CompeteIQ deck (Apr 2025) and the feature comparison matrix (internal only; sheet 1 marked updated Feb 2025). Each item names its source in brackets."
+    date: 2026-12-04
+    values:
+      summary: "[CompeteIQ deck, Apr 2025] Known for scalability."
+      strengths:
+        - "[CompeteIQ deck, Apr 2025] Keeps pace on: the Contact Control Panel (a web-based interface for agents); integration with AWS services such as AWS Lambda, Amazon Lex and Amazon S3, which gives a comprehensive solution; customizable workflows through contact flows."
+      weaknesses:
+        - "[Matrix, internal; Feb 2025 update] In the agent-widget comparison 'SCV and Amazon' (read as Salesforce Service Cloud Voice with Amazon Connect) has 46 of the 79 features listed for VCC (58%), against 74 (94%) for the Intelligent Workspace."
+        - "[Matrix, 'Additional SCV Differentiators'] Features VCC has that 'SCV and Amazon' is marked as lacking: VBC integration for consult and transfer; Microsoft Teams integration for consult and transfer; Virtual Assistant integration; Messaging integration; Conversation Analyzer; PCI Pal; Screen Recording; Visual Engagement (video)."
+      where_we_win:
+        - "[CompeteIQ deck, Apr 2025] Agent productivity: a unified interface 'can potentially increase agent productivity' by reducing the time spent switching between applications and data sources."
+        - "[CompeteIQ deck, Apr 2025] Agent experience: the deck says Amazon Connect 'is known for scalability, but VCC Intelligent Workspace surpasses it with an intuitive interface and built-in real-time AI capabilities' (no figures given)."
+        - "[CompeteIQ deck, Apr 2025] Unified communications: the integration with Vonage Fusion creates a unified ecosystem, for smoother collaboration and faster issue resolution."
+        - "[Matrix, anecdotal, from 2022] The sheet says 'anecdotally we believe' Vonage has the best transcription quality and speed, because it uses Google and has high-quality audio and low latency, and that Vonage's transcription speed and quality were better than Amazon's when it was demoed with a partner at Dreamforce 2022. It gives no test results."
+
+  # ------------------------------------------------------------------------------------------------ Genesys
+  - key: genesys
+    name: Genesys
+    source: "Supplied 2026-12-04: CompeteIQ deck (Apr 2025) and the feature comparison matrix (internal only). Each item names its source in brackets."
+    date: 2026-12-04
+    values:
+      summary: "[CompeteIQ deck, Apr 2025] Genesys Cloud CX gives agents a consolidated workspace that integrates customer data and interaction channels. [Matrix] Listed among the Service Cloud Voice telephony partners."
+      strengths:
+        - "[CompeteIQ deck, Apr 2025] Keeps pace on: a unified interface; omnichannel support across voice, chat, messaging and social; strong CRM and third-party app integrations, so businesses can build around their preferred ecosystem."
+      weaknesses:
+        - "[CompeteIQ deck, Apr 2025] Relies more on configurable AI flows and external AI orchestration than on built-in real-time AI tools. A more modular configuration, so slower setup and usability than the Intelligent Workspace, per the deck."
+      where_we_win:
+        - "[CompeteIQ deck, Apr 2025] Collaborative ecosystem: Microsoft Teams integration and support for mixed-agent environments (for example a standalone UI plus Salesforce Service Cloud Voice), which the deck says Genesys does not mirror."
+        - "[CompeteIQ deck, Apr 2025] AI-enhanced agent experience: built-in real-time transcription, summarization and step-by-step guidance."
+        - "[CompeteIQ deck, Apr 2025] Unified workspace with depth: optimized for CRM integration, with deeper real-time insight and predictive support natively."
+
+  # ------------------------------------------------------------------------------------------------ Five9
+  - key: five9
+    name: Five9
+    source: "Supplied 2026-12-04: UC/CC card (undated) and CompeteIQ deck (Apr 2025). Each item names its source in brackets."
+    date: 2026-12-04
+    values:
+      summary: "Contact center vendor (Five9 Agent Desktop Plus). [UC/CC card] Not a single vendor for UC and CC ('No')."
+      strengths:
+        - "[UC/CC card] Marked yes for integrated AI and for add-ons through an online marketplace. 9+ out-of-the-box CRM integrations (Vonage: 20+)."
+        - "[CompeteIQ deck, Apr 2025] Keeps pace on: Five9 Agent Desktop Plus, a unified interface for omnichannel communication with a single view, 'comparable in some respects' to the Intelligent Workspace; integration with multiple CRM systems to surface customer data and history."
+      weaknesses:
+        - "[UC/CC card] Single vendor for UC and CC: 'No'. Mobility, global presence, Global Voice Assurance and Global Call Plans: 'Limited'. No native CPaaS add-ons. Voice: 'Partners for voice, some issues'."
+      where_we_win:
+        - "[CompeteIQ deck, Apr 2025] Flexibility and collaboration: VCC's multi-mode agent model and Microsoft Teams integration create 'a more collaborative environment' than Five9's approach."
+        - "[CompeteIQ deck, Apr 2025] Streamlined integrations: mixed agent experiences (for example Salesforce Service Cloud Voice agents plus standalone agents) on one unified backend."
+        - "[CompeteIQ deck, Apr 2025] AI-driven agent guidance: Five9 requires configuration through Agent Assist Studio, while Vonage's native AI gives real-time transcription, summarization and step-by-step guidance out of the box."
+      proof_points:
+        - "[UC/CC card] Contact center on the Salesforce AppExchange: Vonage 'Yes, 860 reviews'; Five9 'No, 117 reviews'."
+
+  # ------------------------------------------------------------------------------------------------ Natterbox
+  # TODO(confirm): the card gives Natterbox an average rating (4.85 over 201 reviews) and gives Vonage none. Is there
+  #   an average rating for Vonage's 860 reviews?
+  - key: natterbox
+    name: Natterbox
+    source: "Supplied 2026-12-04: UC/CC card (undated) and CompeteIQ deck (Apr 2025). Each item names its source in brackets."
+    date: 2026-12-04
+    values:
+      summary: "[CompeteIQ deck, Apr 2025] A Salesforce-centric telephony layer for businesses deeply invested in Salesforce: simple and out of the box, with no external infrastructure. [UC/CC card] Single vendor for UC and CC: 'Yes, although it's more of a cloud PBX'."
+      strengths:
+        - "[CompeteIQ deck, Apr 2025] Keeps pace on: native Salesforce integration with voice logging, automatic record updates and built-in call routing; post-call automation of CRM updates and wrap-up tasks; a telephony-first approach."
+        - "[UC/CC card] Marked yes for mobility and integrated AI. Salesforce AppExchange: 'Partial, 201 reviews avg 4.85'."
+      weaknesses:
+        - "[UC/CC card] CRM integrations: 'No (just SF & Teams)'. Add-ons marketplace: 'No'. Global presence: 'Limited'. No native CPaaS add-ons. Voice: 'Cloud PBX, some issues'. Global Voice Assurance and Global Call Plans: 'No'."
+        - "[CompeteIQ deck, Apr 2025] Emphasizes post-call automation rather than real-time assistance."
+      where_we_win:
+        - "[CompeteIQ deck, Apr 2025] Agent interface and ease of use: VCC offers a 'more modern, customizable interface' with advanced functionality, real-time insights and an Agent SDK. Natterbox's simpler Salesforce-embedded UI 'lacks advanced features and flexibility'."
+        - "[CompeteIQ deck, Apr 2025] Real-time AI assist: Vonage supports real-time transcription, guidance and next-best-action."
+        - "[CompeteIQ deck, Apr 2025] Broader functionality across platforms: VCC supports multiple CRMs and agent models, which suits hybrid or non-Salesforce environments."
+      proof_points:
+        - "[UC/CC card] Contact center on the Salesforce AppExchange: Vonage 'Yes, 860 reviews'; Natterbox 'Partial, 201 reviews avg 4.85'."
+
+  # ------------------------------------------------------------------------------------------------ 8x8
+  - key: "8x8"
+    name: 8x8
+    source: "Supplied 2026-12-04: UC/CC card (undated), CompeteIQ deck (Apr 2025), Gartner UCaaS Magic Quadrant (28 Jul 2026) and Critical Capabilities (3 Aug 2026). Each item names its source in brackets."
+    date: 2026-12-04
+    values:
+      summary: "Sells UC (8x8 Work), contact center (8x8 Contact Center) and CPaaS. [Gartner MQ, Jul 2026] A Visionary in the UCaaS Magic Quadrant, preferred mostly by small and midsize enterprises that want advanced telephony bundled with contact center; customers mostly in North America and Europe. [Gartner CC, Aug 2026] A natively developed contact center with omnichannel, workforce and quality management, an outbound dialer and AI assistance; popular with SMBs that want Microsoft Teams-integrated UCaaS and CCaaS, mainly those with fewer than 150 agents."
+      strengths:
+        - "[UC/CC card] Marked yes for a single vendor for UC and CC, mobility, native CPaaS add-ons and global presence. 9+ out-of-the-box CRM integrations (Vonage: 20+)."
+        - "[CompeteIQ deck, Apr 2025] Keeps pace on omnichannel: a unified interface for voice, chat, email and social, like the Intelligent Workspace. Predictive analytics and automation workflows."
+        - "[Gartner MQ, Jul 2026] Fully managed Microsoft Teams integrations (Direct Routing as a Service and Operator Connect). Praised for ease of use and simple setup. Launched 8x8 AI Studio, an agentic AI for voice and digital channels."
+        - "[Gartner CC, Aug 2026] Contact center support scores 4.0 (Vonage: 4.0) and telephony 4.4. Ranks in the top five for every use case in the report."
+      weaknesses:
+        - "[UC/CC card] Add-ons marketplace: 'Spotty. Redirects to Chrome Web Store'. Voice quality: 'Some issues'. Global Voice Assurance and Global Call Plans: 'Limited'. Integrated AI: 'Only Speech Analytics' (the card is undated and Gartner reports 8x8 AI Studio in 2026, so this row may be out of date)."
+        - "[Gartner MQ, Jul 2026] UCaaS and CCaaS user base fell in 2026 after nearly three years of revenue decline (revenue is now growing). AI-powered collaboration tools remain behind key competitors. Struggles to scale in APAC, LATAM and the Middle East."
+        - "[Gartner CC, Aug 2026] Lowest scores: meetings 3.1 and AI support 3.2."
+      where_we_win:
+        - "[CompeteIQ deck, Apr 2025] Agent productivity: Vonage's interface and AI-powered tools help agents reach insights faster, 'potentially outpacing 8x8's UI design'."
+        - "[CompeteIQ deck, Apr 2025] AI: AI-generated summaries and predictive analytics, 'possibly exceeding 8x8's depth of real-time AI use'. The deck says 8x8's real-time agent assist may not match Vonage's depth."
+        - "[CompeteIQ deck, Apr 2025] CRM: deep Salesforce and other CRM integration with live customer data, 'a potential weak spot for 8x8 if integration is less fluid'."
+        - "[UC/CC card] 20+ out-of-the-box CRM integrations against 9+. Voice quality and own UCaaS offering: Vonage 'Yes', 8x8 'Some issues'. Global Voice Assurance and Global Call Plans: Vonage 'Yes', 8x8 'Limited'."
+      where_we_lose:
+        - "[Gartner CC, Aug 2026] 8x8 scores higher than Vonage on telephony (4.4 vs 4.1), meetings (3.1 vs 2.2), admin portals (3.9 vs 3.5), installation and integration (4.3 vs 3.4), service and support (4.3 vs 3.5), packaging for midsize enterprises (4.2 vs 4.1), scalability for large enterprises (4.1 vs 3.0) and AI support (3.2 vs 2.7). Vonage scores higher on mobility (4.2 vs 3.8). Both score 4.0 on contact center support. Use case 'UC with integrated contact center': 8x8 3.93, Vonage 3.58."
+      proof_points:
+        - "[UC/CC card] Contact center on the Salesforce AppExchange: Vonage 'Yes, 860 reviews'; 8x8 'No, 39 reviews'."
+
+  # ------------------------------------------------------------------------------------------------ RingCentral
+  - key: ringcentral
+    name: RingCentral
+    source: "Supplied 2026-12-04: UC/CC card (undated), Gartner UCaaS Magic Quadrant (28 Jul 2026) and Critical Capabilities (3 Aug 2026). Each item names its source in brackets."
+    date: 2026-12-04
+    values:
+      summary: "Sells UCaaS (RingEX) and contact center (RingCX), and partners with NiCE for larger contact center deployments. [Gartner MQ, Jul 2026] A Leader in the UCaaS Magic Quadrant, serving organizations of all sizes, strongest in advanced telephony and integrated UCaaS with light CCaaS; strong in North America, Europe and APAC, limited in LATAM and the Middle East. [Gartner CC, Aug 2026] RingCX is designed mainly for contact centers with fewer than 100 agents."
+      strengths:
+        - "[UC/CC card] Marked yes for a single vendor for UC and CC, out-of-the-box CRM integrations, mobility, global presence and integrated AI."
+        - "[Gartner MQ, Jul 2026] An open platform with nearly 600 prebuilt integrations in its marketplace. Often noted for intuitive setup and ease of use. AI receptionist (AIR), AI virtual assistant (AVA) and AI conversation analytics (ACE), and AIR Pro for agentic tasks across voice and digital channels."
+        - "[Gartner CC, Aug 2026] Highest score is telephony (4.9); mobility 4.4. Above-average scores for all use cases, notably telephony-centric organizations (4.47) and UC with integrated contact center (4.15)."
+      weaknesses:
+        - "[UC/CC card] Add-ons marketplace: 'Sign-in or redirect to partner site'. Native CPaaS add-ons: 'Via Dimelo acquisition'. Contact center on the Salesforce AppExchange: 'N/a, does not have own cc; partners with NICE' (the card is undated and Gartner reports RingCX, so this may be out of date)."
+        - "[Gartner MQ, Jul 2026] Pricing for mid-level knowledge workers is above the market average, with many advanced capabilities sold as add-ons. Enterprise-class contact center support is limited: no seamless transition between AI self-service and human-assisted journeys yet, and digital support is limited. Service and support described as inconsistent."
+        - "[Gartner CC, Aug 2026] Recent Gartner client feedback on the NiCE partnership for larger contact centers is negative (NiCE integration, and support for newly developed capabilities and AI modules). Lowest score: meetings 3.2."
+      where_we_win:
+        - "[UC/CC card] Excellent voice quality and own UCaaS offering: Vonage 'Yes', RingCentral 'Yes, for UCaaS only'. Global Voice Assurance and Global Call Plans: Vonage 'Yes', RingCentral 'Yes, for UC only'."
+        - "[Gartner CC, Aug 2026] Contact center support: Vonage 4.0, RingCentral 3.8."
+      where_we_lose:
+        - "[Gartner MQ, Jul 2026] RingCentral is a Leader in the UCaaS Magic Quadrant; Vonage is a Niche Player."
+        - "[Gartner CC, Aug 2026] RingCentral scores higher than Vonage on telephony (4.9 vs 4.1), mobility (4.4 vs 4.2), meetings (3.2 vs 2.2), admin portals (4.2 vs 3.5), installation and integration (4.3 vs 3.4), service and support (4.6 vs 3.5), scalability for large enterprises (4.1 vs 3.0) and AI support (4.0 vs 2.7). Vonage scores higher on packaging for midsize enterprises (4.1 vs 4.0) and contact center support (4.0 vs 3.8). Use case 'UC with integrated contact center': RingCentral 4.15, Vonage 3.58."
+      proof_points:
+        - "[UC/CC card] Contact center on the Salesforce AppExchange: Vonage 'Yes, 860 reviews'."
+
+  # ------------------------------------------------------------------------------------------------ Dialpad
+  - key: dialpad
+    name: Dialpad
+    source: "Supplied 2026-12-04: CompeteIQ deck (Apr 2025), Gartner UCaaS Magic Quadrant (28 Jul 2026) and Critical Capabilities (3 Aug 2026). Each item names its source in brackets."
+    date: 2026-12-04
+    values:
+      summary: "Sells integrated UCaaS and contact center (Dialpad Connect, Dialpad Support, Dialpad Sell and Dialpad AI Agents). [Gartner MQ, Jul 2026] A Visionary in the UCaaS Magic Quadrant, particularly strong with SMBs that want integrated UCaaS and light CCaaS; operates primarily in North America and Asia."
+      strengths:
+        - "[CompeteIQ deck, Apr 2025] Keeps pace on: a unified platform for voice, video, messaging and meetings; AI features (real-time transcription, sentiment analysis, voice intelligence); cloud-native architecture; business app integration (Salesforce, Microsoft 365, Google Workspace); mobile-first design."
+        - "[Gartner MQ, Jul 2026] AI transcription and summarization across channels, easy to digest and share. Positive feedback on customer support."
+        - "[Gartner CC, Aug 2026] Well suited to businesses that use Google Workspace (it integrates with the Google Customer Engagement Suite). Released an Agentic AI Platform for voice and digital AI agents. Contact center support scores 4.0 (Vonage: 4.0)."
+      weaknesses:
+        - "[Gartner MQ, Jul 2026] Limited integration with adjacent applications: Dialpad meetings do not support cloud video integration with Webex, Teams or Zoom, and there are no native APIs for third-party contact center integrations. No AI receptionist for after-hours call routing. International coverage is limited: outside the Americas and Japan, confirm requirements."
+        - "[Gartner CC, Aug 2026] Lowest score: meetings 1.4. Below-average scores for every use case in the report."
+      where_we_win:
+        - "[CompeteIQ deck, Apr 2025] 360-degree customer view: a holistic view across all channels for more personalized service."
+        - "[CompeteIQ deck, Apr 2025] AI-powered engagement: predictive analytics and automated workflows."
+        - "[CompeteIQ deck, Apr 2025] Omnichannel: voice, video, chat and social media in one workspace."
+        - "[CompeteIQ deck, Apr 2025] CRM depth: deeper integration with platforms such as Salesforce, for better customer insight."
+        - "[Gartner CC, Aug 2026] Vonage scores higher than Dialpad on telephony (4.1 vs 3.5), mobility (4.2 vs 3.4), meetings (2.2 vs 1.4) and service and support (3.5 vs 3.4)."
+      where_we_lose:
+        - "[Gartner CC, Aug 2026] Dialpad scores higher than Vonage on AI support (3.8 vs 2.7), admin portals (4.1 vs 3.5) and scalability for large enterprises (3.5 vs 3.0). Equal on contact center support (4.0), installation and integration (3.4) and packaging for midsize enterprises (4.1). Use case 'UC with integrated contact center': Dialpad 3.59, Vonage 3.58."
+
+  # ------------------------------------------------------------------------------------------------ NICE inContact
+  - key: nice_incontact
+    name: NICE inContact
+    source: "Supplied 2026-12-04: UC/CC card (undated). Each item names its source in brackets."
+    date: 2026-12-04
+    values:
+      summary: "Contact center vendor. [UC/CC card] Single vendor for UC and CC: 'Yes, although they provide a very weak UC product'."
+      strengths:
+        - "[UC/CC card] Marked yes for out-of-the-box CRM integrations, add-ons through an online marketplace, global presence and integrated AI."
+      weaknesses:
+        - "[UC/CC card] Mobility: 'Limited'. No native CPaaS add-ons. Excellent voice quality and own UCaaS offering: 'No'. Global Voice Assurance and Global Call Plans: 'Limited'."
+      where_we_win:
+        - "[UC/CC card] Vonage 'Yes' where NICE inContact is 'Limited' or 'No': mobility, native CPaaS add-ons, own UCaaS offering with excellent voice quality, and Global Voice Assurance and Global Call Plans."
+      proof_points:
+        - "[UC/CC card] Contact center on the Salesforce AppExchange: Vonage 'Yes, 860 reviews'; NICE inContact 'No, 99 reviews'."
+
+  # ------------------------------------------------------------------------------------------------ Talkdesk
+  - key: talkdesk
+    name: Talkdesk
+    source: "Supplied 2026-12-04: UC/CC card (undated) and the feature comparison matrix (internal only). Each item names its source in brackets."
+    date: 2026-12-04
+    values:
+      summary: "Contact center vendor. [UC/CC card] Single vendor for UC and CC: 'Yes, although UC is minimal'. [Matrix] Listed among the Service Cloud Voice telephony partners."
+      strengths:
+        - "[UC/CC card] Marked yes for integrated AI and for add-ons through an online marketplace. 4+ out-of-the-box CRM integrations (Vonage: 20+)."
+      weaknesses:
+        - "[UC/CC card] Mobility and global presence: 'Limited'. No native CPaaS add-ons. Voice: 'Partners for voice, some issues'. Global Voice Assurance and Global Call Plans: 'Limited'."
+      where_we_win:
+        - "[UC/CC card] 20+ out-of-the-box CRM integrations against 4+. Vonage 'Yes' where Talkdesk is 'Limited' or 'No': mobility, native CPaaS add-ons, global presence, own UCaaS offering with excellent voice quality, and Global Voice Assurance and Global Call Plans."
+      proof_points:
+        - "[UC/CC card] Contact center on the Salesforce AppExchange: Vonage 'Yes, 860 reviews'; Talkdesk 'No, 686 reviews'."
+
+  # ------------------------------------------------------------------------------------------------ Mitel
+  - key: mitel
+    name: Mitel
+    source: "Supplied 2026-12-04: UC/CC card (undated). Each item names its source in brackets."
+    date: 2026-12-04
+    values:
+      summary: "[UC/CC card] Single vendor for UC and CC: 'Yes (private cloud) limited offering'."
+      strengths:
+        - "[UC/CC card] Marked yes for global presence and integrated AI."
+      weaknesses:
+        - "[UC/CC card] No out-of-the-box CRM integrations. Mobility: 'Limited'. No native CPaaS add-ons. Add-ons marketplace: 'TBD'. Excellent voice quality and own UCaaS offering: 'No'. Global Voice Assurance and Global Call Plans: 'No'."
+      where_we_win:
+        - "[UC/CC card] Vonage 'Yes' where Mitel is 'Limited', 'No' or 'TBD': out-of-the-box CRM integrations, mobility, native CPaaS add-ons, add-ons through an online marketplace, own UCaaS offering with excellent voice quality, and Global Voice Assurance and Global Call Plans."
+      proof_points:
+        - "[UC/CC card] Contact center on the Salesforce AppExchange: Vonage 'Yes, 860 reviews'; Mitel 'n/a, sold CCaaS rights to Ring'."
