@@ -2966,6 +2966,14 @@
             ],
             "title": "Logo"
           },
+          "office": {
+            "$ref": "#/components/schemas/VisualOffice",
+            "default": {
+              "fonts": {},
+              "layouts": {},
+              "theme_colors": {}
+            }
+          },
           "slide": {
             "additionalProperties": true,
             "default": {},
@@ -2984,6 +2992,49 @@
           "colors"
         ],
         "title": "Visual",
+        "type": "object"
+      },
+      "VisualOffice": {
+        "additionalProperties": false,
+        "description": "How Word and PowerPoint files wear the brand (S40). ``fonts`` names one installed family per role\n(``heading``, ``body``), because Office takes a family, not a CSS stack. ``deck_template`` is a PPTX\nwhose master and layouts every deck builds on; ``layouts`` maps a slide layout hint (and ``section``) to\none of its layout names; ``theme_colors`` maps a theme slot (``accent1``, ``dk1``, ...) to a ``colors``\nkey, so the template's own colour scheme is replaced by the catalog's.",
+        "properties": {
+          "deck_template": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deck Template"
+          },
+          "fonts": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "title": "Fonts",
+            "type": "object"
+          },
+          "layouts": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "title": "Layouts",
+            "type": "object"
+          },
+          "theme_colors": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "title": "Theme Colors",
+            "type": "object"
+          }
+        },
+        "title": "VisualOffice",
         "type": "object"
       },
       "VisualUi": {
@@ -3798,7 +3849,7 @@
     },
     "/api/drafts/{version_id}/render": {
       "get": {
-        "description": "The draft as ``html``, ``md`` or ``json``, with the catalog's brand on the HTML, as a download named\n``<asset>-v<version>.<format>``. The HTML and the JSON say it is a draft that nobody has reviewed.",
+        "description": "The draft as a file in one of its asset type's formats (``html``, ``md``, ``json``, ``docx``,\n``pptx``, ``pdf``), in the catalog's brand, as a download named ``<asset>-v<version>.<format>``. Every\nformat but Markdown says it is a draft that nobody has reviewed. A PDF needs Microsoft Edge on the server\n(503 without it).",
         "operationId": "drafts_render_draft",
         "parameters": [
           {
@@ -3826,6 +3877,9 @@
           "200": {
             "content": {
               "application/json": {},
+              "application/pdf": {},
+              "application/vnd.openxmlformats-officedocument.presentationml.presentation": {},
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {},
               "text/html": {},
               "text/markdown": {}
             },
@@ -3836,6 +3890,9 @@
           },
           "422": {
             "description": "The asset type does not offer that format, or it cannot be rendered yet."
+          },
+          "503": {
+            "description": "The server lacks a tool the format needs: Microsoft Edge for PDF."
           }
         },
         "summary": "Render Draft",

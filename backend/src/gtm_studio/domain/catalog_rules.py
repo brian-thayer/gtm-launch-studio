@@ -12,8 +12,10 @@ import re
 from collections import Counter
 from collections.abc import Collection, Iterable, Mapping
 from pathlib import PurePosixPath
+from typing import get_args
 
-from gtm_studio.domain.catalog import Catalog, Issue
+from gtm_studio.domain.catalog import Catalog, Issue, Visual
+from gtm_studio.domain.drafting import SlideLayout
 from gtm_studio.domain.identity import SYSTEM_ROLES, check_role_key
 
 _ASSET_TYPES = "asset_types"
@@ -372,6 +374,35 @@ def _check_visual(catalog: Catalog, out: _Issues) -> None:
         problem = served_path_problem(path)
         if problem:
             out.error(f"{_VISUAL}: {where}", problem)
+    _check_office(visual, out)
+
+
+THEME_SLOTS = frozenset(
+    {"dk1", "lt1", "dk2", "lt2", "hlink", "folHlink", *(f"accent{n}" for n in range(1, 7))}
+)  # the OOXML colour-scheme slots
+OFFICE_LAYOUT_KEYS = frozenset(get_args(SlideLayout)) | {"section"}
+TEMPLATE_SUFFIXES = (".pptx",)
+
+
+def _check_office(visual: Visual, out: _Issues) -> None:
+    """The Office renderers put these into DOCX and PPTX (S40): plain font family names, theme slots that
+    name a ``colors`` key, layout keys the renderer knows, and a template path inside the folder."""
+    office = visual.office
+    for name, value in sorted(office.fonts.items()):
+        if not FONT_STACK.fullmatch(value) or "," in value:
+            out.error(f"{_VISUAL}: office.fonts.{name}", "name one font family, with no commas")
+    for slot, role in sorted(office.theme_colors.items()):
+        if slot not in THEME_SLOTS:
+            out.error(f"{_VISUAL}: office.theme_colors", f"{slot!r} is not a theme colour slot")
+        if role not in visual.colors:
+            out.error(f"{_VISUAL}: office.theme_colors.{slot}", f"{role!r} is not a key of colors")
+    for key in sorted(office.layouts):
+        if key not in OFFICE_LAYOUT_KEYS:
+            out.error(f"{_VISUAL}: office.layouts", f"{key!r} is not a slide layout hint or 'section'")
+    if office.deck_template:
+        problem = served_path_problem(office.deck_template, TEMPLATE_SUFFIXES)
+        if problem:
+            out.error(f"{_VISUAL}: office.deck_template", problem)
 
 
 ICON_KEY = re.compile(r"[a-z0-9_]{1,40}")
@@ -393,12 +424,12 @@ def _check_icons(catalog: Catalog, out: _Issues) -> None:
             out.error(where, problem)
 
 
-def served_path_problem(path: str) -> str | None:
+def served_path_problem(path: str, suffixes: tuple[str, ...] = SERVED_SUFFIXES) -> str | None:
     """Why a file path from ``visual.yaml`` can't be served, or None. Pure: whether it exists is checked by
     ``catalog/source.py``."""
     parts = PurePosixPath(path.replace("\\", "/")).parts
     if not parts or path.startswith(("/", "\\")) or ":" in path or ".." in parts:
         return f"{path!r} must be a relative path inside the catalog folder"
-    if not path.lower().endswith(SERVED_SUFFIXES):
-        return f"{path!r} must be an .svg or .png file"
+    if not path.lower().endswith(suffixes):
+        return f"{path!r} must be a {' or '.join(suffixes)} file"
     return None

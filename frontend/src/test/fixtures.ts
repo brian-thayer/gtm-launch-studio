@@ -281,6 +281,7 @@ export const catalogBrand: Brand = {
     slide: {},
     logo: null,
     ui: { gradient: [], icons: {} },
+    office: { fonts: {}, deck_template: null, layouts: {}, theme_colors: {} },
   },
 };
 

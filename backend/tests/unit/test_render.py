@@ -187,10 +187,10 @@ def test_the_registry_refuses_a_format_the_spec_lacks_or_nobody_renders_yet() ->
     with pytest.raises(InvalidInputError, match="not offered as pdf"):
         render(item, "pdf", ["html", "md"])
     with pytest.raises(InvalidInputError, match="not available yet"):
-        render(item, "pdf", ["html", "pdf"])
+        render(item, "mp4", ["html", "mp4"])
     with pytest.raises(InvalidInputError, match="no HTML renderer"):
         render_html(_item(_generic(), "battlecard"))
-    assert renderable_formats("generic_doc", ["pdf", "html", "md"]) == ["html", "md"]
+    assert renderable_formats("generic_doc", ["mp4", "html", "md"]) == ["html", "md"]
     assert renderable_formats(None, ["md"]) == []
 
 
@@ -202,20 +202,8 @@ def test_every_registered_pair_is_a_known_family_and_format() -> None:
 # What the real catalog offers that no renderer makes yet. S39b and S40 shrink this: they must edit it as each
 # format lands, so the gap is always listed here.
 NOT_YET = {
-    "battlecard": ["pptx", "html"],
-    "cs_impact": ["docx"],
-    "customer_value_positioning": ["docx", "pptx"],
-    "enablement_snippet": ["docx"],
-    "internal_briefing_training": ["pptx", "docx"],
-    "internal_launch_video": ["mp4", "srt", "pptx", "html", "md", "json"],
-    "onboarding_guide": ["docx", "pdf", "pptx"],
-    "pitch_deck": ["pptx"],
-    "product_page": ["docx"],
-    "release_notes": ["docx", "pdf"],
-    "sales_play": ["docx"],
-    "se_demo": ["docx"],
-    "support_impact_kb": ["docx", "pptx"],
-    "tier_classification": ["docx"],
+    "battlecard": ["html"],  # no HTML for the battlecard family yet (S40 left it out; its PPTX is primary)
+    "internal_launch_video": ["mp4", "srt", "pptx", "html", "md", "json"],  # the launch_video family (S42)
 }
 
 

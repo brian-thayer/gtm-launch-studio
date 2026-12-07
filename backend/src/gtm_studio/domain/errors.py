@@ -33,3 +33,7 @@ class NotPermittedError(DomainError):
 
 class PayloadTooLargeError(DomainError):
     """What was sent is bigger than the limit (413): an upload over ``max_upload_bytes``."""
+
+
+class UnavailableError(DomainError):
+    """A tool the server needs for this request is missing or failed (503): a browser to print a PDF."""

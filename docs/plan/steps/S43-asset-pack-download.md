@@ -2,7 +2,7 @@
 
 Status: todo
 Milestone: MV (promoted from M7, 2026-12-04)
-Depends on: S40, S32b, S13e
+Depends on: S40, S40b, S40e, S40f, S32b, S13e
 Human in the loop: **yes**. **Checkpoint 3** (moved here from S38, 2026-12-04): the user approves a real Bedrock run and reviews the packs for T3, T2 and T1.
 Size budget: about 300–500 changed lines.
 

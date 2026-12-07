@@ -1,4 +1,7 @@
-"""The family registry: ``(family, format)`` to a renderer. S39b and S40 register theirs here."""
+"""The family registry: ``(family, format)`` to a renderer. S39b and S40 register theirs here.
+
+The battlecard has no HTML or PDF yet (its spec offers HTML): ``NOT_YET`` in the render tests lists it.
+"""
 
 from collections.abc import Callable
 
@@ -7,6 +10,9 @@ from gtm_studio.domain.errors import InvalidInputError
 from gtm_studio.render.html import render_html
 from gtm_studio.render.markdown import render_json, render_md
 from gtm_studio.render.model import Rendered, RenderInput
+from gtm_studio.render.pdf import render_pdf
+from gtm_studio.render.powerpoint import render_pptx
+from gtm_studio.render.word import render_docx
 
 Renderer = Callable[[RenderInput], Rendered]
 
@@ -16,6 +22,9 @@ REGISTRY: dict[tuple[str, str], Renderer] = {
     ("generic_doc", "html"): render_html,
     ("classification", "html"): render_html,
     ("deck", "html"): render_html,
+    **{(family, "pdf"): render_pdf for family in ("generic_doc", "classification", "deck")},
+    **{(family, "docx"): render_docx for family in ("generic_doc", "classification", "deck")},
+    **{(family, "pptx"): render_pptx for family in ("generic_doc", "battlecard", "deck")},
 }
 
 

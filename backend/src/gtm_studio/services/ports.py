@@ -13,6 +13,7 @@ from gtm_studio.domain.aha import AhaUpload, SheetTable
 from gtm_studio.domain.asset import Asset, AssetVersionView, NewAssetVersion
 from gtm_studio.domain.audit import AuditEventView, AuditFilters
 from gtm_studio.domain.catalog import Catalog, Issue
+from gtm_studio.domain.catalog_rules import SERVED_SUFFIXES
 from gtm_studio.domain.documents import BlobRef, ExtractedDocument
 from gtm_studio.domain.identity import Actor, RoleRecord, RoleSource, UserRecord
 from gtm_studio.domain.jobs import JobView, NewJob
@@ -93,9 +94,10 @@ class CatalogSource(Protocol):
         """How many ``TODO(confirm)`` markers the loaded files hold: questions for a person, never errors."""
         ...
 
-    def read_asset(self, relative: str) -> bytes | None:
-        """The bytes of a logo or icon file named in ``brand/visual.yaml`` (a path relative to the catalog
-        folder), or None when it is missing or the path would leave the folder (ADR-0008)."""
+    def read_asset(self, relative: str, suffixes: tuple[str, ...] = SERVED_SUFFIXES) -> bytes | None:
+        """The bytes of a logo, icon or template file named in ``brand/visual.yaml`` (a path relative to the
+        catalog folder, ending in one of ``suffixes``), or None when it is missing or the path would leave the
+        folder (ADR-0008)."""
         ...
 
 

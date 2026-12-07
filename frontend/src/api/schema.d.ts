@@ -380,8 +380,10 @@ export interface paths {
         };
         /**
          * Render Draft
-         * @description The draft as ``html``, ``md`` or ``json``, with the catalog's brand on the HTML, as a download named
-         *     ``<asset>-v<version>.<format>``. The HTML and the JSON say it is a draft that nobody has reviewed.
+         * @description The draft as a file in one of its asset type's formats (``html``, ``md``, ``json``, ``docx``,
+         *     ``pptx``, ``pdf``), in the catalog's brand, as a download named ``<asset>-v<version>.<format>``. Every
+         *     format but Markdown says it is a draft that nobody has reviewed. A PDF needs Microsoft Edge on the server
+         *     (503 without it).
          */
         get: operations["drafts_render_draft"];
         put?: never;
@@ -1781,6 +1783,14 @@ export interface components {
             /** Logo */
             logo?: string | null;
             /**
+             * @default {
+             *       "fonts": {},
+             *       "layouts": {},
+             *       "theme_colors": {}
+             *     }
+             */
+            office: components["schemas"]["VisualOffice"];
+            /**
              * Slide
              * @default {}
              */
@@ -1794,6 +1804,39 @@ export interface components {
              *     }
              */
             ui: components["schemas"]["VisualUi"];
+        };
+        /**
+         * VisualOffice
+         * @description How Word and PowerPoint files wear the brand (S40). ``fonts`` names one installed family per role
+         *     (``heading``, ``body``), because Office takes a family, not a CSS stack. ``deck_template`` is a PPTX
+         *     whose master and layouts every deck builds on; ``layouts`` maps a slide layout hint (and ``section``) to
+         *     one of its layout names; ``theme_colors`` maps a theme slot (``accent1``, ``dk1``, ...) to a ``colors``
+         *     key, so the template's own colour scheme is replaced by the catalog's.
+         */
+        VisualOffice: {
+            /** Deck Template */
+            deck_template?: string | null;
+            /**
+             * Fonts
+             * @default {}
+             */
+            fonts: {
+                [key: string]: string;
+            };
+            /**
+             * Layouts
+             * @default {}
+             */
+            layouts: {
+                [key: string]: string;
+            };
+            /**
+             * Theme Colors
+             * @default {}
+             */
+            theme_colors: {
+                [key: string]: string;
+            };
         };
         /**
          * VisualUi
@@ -2403,6 +2446,9 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                    "application/pdf": unknown;
+                    "application/vnd.openxmlformats-officedocument.presentationml.presentation": unknown;
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": unknown;
                     "text/html": unknown;
                     "text/markdown": unknown;
                 };
@@ -2416,6 +2462,13 @@ export interface operations {
             };
             /** @description The asset type does not offer that format, or it cannot be rendered yet. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The server lacks a tool the format needs: Microsoft Edge for PDF. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

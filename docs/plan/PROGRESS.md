@@ -854,3 +854,24 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - backend (from `backend/`): `uv run pytest -q` exit 0 (the earlier full run; after the last fixes `tests/unit` and `tests/service/test_generation.py` pass again), `ruff check`, `pyright` (0 errors) and `lint-imports` (5 contracts kept) clean.
   - frontend: `npm run test` 203 passed in 19 files; `lint`, `typecheck` and `format:check` clean. The e2e suite was not run.
 
+## S40 DOCX, PPTX and PDF renderers (2026-12-07)
+- Built:
+  - `render/blocks.py` is one walk over a draft (generic, classification, battlecard, deck) that both Office renderers read. It strips XML-invalid characters first.
+  - DOCX (`render/word.py`) has brand styles from `office.fonts` and the colour roles, the logo in the header, superscript citations with a Sources table, and page numbers. Charts and diagrams are PNGs made by resvg.
+  - PPTX (`render/powerpoint.py`) builds on the corporate master in `gtm_catalog/brand/templates/deck.pptx`, which is scrubbed of slides, history and authors by `scripts/make_deck_template.py`. Each layout hint maps to a layout, and the theme colours and fonts are rewritten from the catalog. A deck is one slide per draft slide with speaker notes and fact IDs. A battlecard or document is one slide per section. Empty placeholders are removed.
+  - PDF (`render/pdf.py`): headless Edge prints the HTML page. A missing or failing Edge is a typed `UnavailableError` (503).
+  - `Visual.office` in the catalog, with its rules and `CatalogService.office_branding()`. The registry has the new pairs, the OpenAPI client is regenerated, and the viewer's menu labels Word, PowerPoint and PDF.
+- User decisions: approved `uv add python-pptx resvg-py`; resvg for SVG to PNG; build on the Operator Connect deck's master; the battlecard as one slide per section.
+- Deviations:
+  - The template's theme colours are replaced at render time.
+  - `closing` uses the title-page layout.
+  - A deck's missing inputs go in the first slide's notes.
+  - The battlecard's HTML is still deferred.
+  - About 1,300 new and 500 changed lines against 500 to 700; not split, because every criterion landed in one pass.
+- Follow-ups: `max_slides` for `internal_briefing_training`, a load-time check of layout names, caching the template, a cap on concurrent PDF prints, and the chart title showing twice. All are in the card.
+- User sign-off: the user opened every sample in Word and PowerPoint, and the visual design is approved. They noticed UK spellings in the positioning files. Those came from the synthetic sample text, which is now fixed; the renderers' own labels are US English. Follow-up: the brand lint misses UK plurals and common UK spellings ("contact centres", "colour"), so `terminology.yaml` needs more avoid-terms (user review).
+- Review: `code-reviewer` BLOCKED the first pass on stale `backend/CLAUDE.md` lines and the unrecorded decisions and sign-off. All fixed. Its non-blocking points are fixed too. The second pass BLOCKED on test coverage (no tier recommendation rendered to DOCX or PDF). Fixed: a test renders every registered pair and opens each file, plus a tier-recommendation DOCX test. Two nits are follow-ups: PPTX draws only a slide's first visual, and a visual on the comparison layout overlaps the columns.
+- Verification:
+  - backend (from `backend/`): `uv run pytest -q` 1475 passed (1 deselected, the Bedrock test), the real Edge print included; `ruff check`, `ruff format --check`, `pyright` (0 errors) and `lint-imports` (5 contracts kept) clean.
+  - frontend: `npm run test` 203 passed in 19 files; `lint`, `typecheck` and `format:check` clean.
+  - Manual: PowerPoint and Word exported the samples to PNG, and they were checked by eye before the user's review.

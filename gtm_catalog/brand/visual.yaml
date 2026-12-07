@@ -76,3 +76,40 @@ slide:
   # The "V" symbol alone: use sparingly, only beside clear Vonage attribution, and with approval from the Brand,
   # Creative & Campaign Team (p.12). Visual has a single `logo` field, so the symbol is kept here.
   logomark: brand/assets/Vonage_Logomark_Black.svg
+
+office:
+  # Word and PowerPoint files (S40). Office takes one font family, not a CSS stack, so these are the guide's
+  # Google-platform pairing (p.22): Montserrat Medium for headings, Roboto Light for body. They are also the fonts
+  # the corporate deck below embeds, so a reader without Spezia sees the same type. User decision, 2026-12-07.
+  fonts:
+    heading: Montserrat Medium
+    body: Roboto Light
+    mono: Roboto Mono
+  # The master and layouts every deck builds on: "Operator Connect Pitch Deck R1.pptx" with its slides, revision
+  # history, authors and SharePoint metadata removed (scripts/make_deck_template.py). User decision, 2026-12-07.
+  deck_template: brand/templates/deck.pptx
+  # Slide layout hint (and `section`, a battlecard or document section) to a layout name in that file.
+  layouts:
+    title: Title_Page_FullBackground
+    message: Divided (Gray)
+    bullets: One_Column_DarkFooter
+    comparison: Two Column Content (WH)
+    chart: Centered_Headline_WhiteFooter
+    diagram: Centered_Headline_WhiteFooter
+    closing: Title_Page_FullBackground  # a bookend: the section-logo layout puts its title over the logo
+    section: One_Column_DarkFooter
+  # The template's theme colours predate the 2026 palette (its accent1 is #CE3492, not Magenta), so each theme slot
+  # is set to a role above when a deck is rendered. Inferred from the old colour each slot held.
+  theme_colors:
+    dk1: text
+    lt1: background
+    dk2: text_muted
+    lt2: surface
+    accent1: accent
+    accent2: primary
+    accent3: dark
+    accent4: secondary
+    accent5: dark
+    accent6: warning
+    hlink: accent
+    folHlink: primary

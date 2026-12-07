@@ -220,6 +220,9 @@ const FORMAT_LABEL: Record<string, string> = {
   html: "HTML (.html)",
   md: "Markdown (.md)",
   json: "JSON (.json)",
+  docx: "Word (.docx)",
+  pptx: "PowerPoint (.pptx)",
+  pdf: "PDF (.pdf)",
 };
 
 /** The download menu: the formats the asset's spec offers and the server can render now, main format first. */

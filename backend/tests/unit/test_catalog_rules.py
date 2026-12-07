@@ -8,7 +8,7 @@ from gtm_studio.domain.catalog import Catalog, GoldExample, Issue, RoleDef
 from gtm_studio.domain.catalog_rules import validate
 
 FAMILIES = {"generic_doc", "classification"}
-FORMATS = {"md", "html", "docx"}
+FORMATS = {"md", "html", "docx", "pdf"}
 
 
 # ------------------------------------------------------------------ helpers

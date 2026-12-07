@@ -27,6 +27,8 @@ dependencies = [
     "python-docx>=1.2.0",
     "pypdf>=7.2.0",
     "openpyxl>=3.1.5",
+    "python-pptx>=1.0.2",
+    "resvg-py>=0.5.0",
 ]
 
 [project.scripts]
@@ -168,6 +170,8 @@ forbidden_modules = ["anthropic", "boto3", "botocore"]
 name = "Only adapters read document formats"
 type = "forbidden"
 # Direct imports only, like the model SDKs: api reaches the readers through build_document_extractor.
+# gtm_studio.render is left out on purpose: it writes DOCX and PPTX with python-docx and python-pptx and
+# rasterizes SVG with resvg (S40), and only it and adapters may import those.
 allow_indirect_imports = true
 source_modules = [
     "gtm_studio.domain",
@@ -180,4 +184,4 @@ source_modules = [
     "gtm_studio.db",
     "gtm_studio.cli",
 ]
-forbidden_modules = ["docx", "pypdf", "openpyxl"]
+forbidden_modules = ["docx", "pypdf", "openpyxl", "pptx", "resvg_py"]

@@ -8,7 +8,7 @@ from gtm_studio.catalog.families import KNOWN_FAMILIES, KNOWN_FORMATS
 from gtm_studio.catalog.loader import CatalogLoadError, catalog_present, load_catalog
 from gtm_studio.catalog.todos import MARKER, count_todos
 from gtm_studio.domain.catalog import Catalog, Issue
-from gtm_studio.domain.catalog_rules import served_path_problem, validate
+from gtm_studio.domain.catalog_rules import SERVED_SUFFIXES, TEMPLATE_SUFFIXES, served_path_problem, validate
 
 
 def _relative(root: Path, path: Path) -> str:
@@ -41,10 +41,10 @@ def check_catalog(
     return catalog, issues
 
 
-def resolve_asset(root: Path, relative: str) -> Path | None:
+def resolve_asset(root: Path, relative: str, suffixes: tuple[str, ...] = SERVED_SUFFIXES) -> Path | None:
     """The file ``relative`` names under ``root``, or None when the path is unsafe (see
     ``served_path_problem``), leaves the folder once resolved (a symlink), or is not a file."""
-    if served_path_problem(relative):
+    if served_path_problem(relative, suffixes):
         return None
     base = root.resolve()
     path = (base / relative).resolve()
@@ -58,11 +58,20 @@ def _missing_files(root: Path, catalog: Catalog) -> list[Issue]:
     path the validator already refused is left to its error."""
     named = [(f"brand/visual.yaml: {where}", path) for where, path in catalog.brand.visual.files()]
     named += [(f"brand/{where}", path) for where, path in catalog.brand.icon_files()]
-    return [
+    missing = [
         Issue(level="error", where=where, message=f"file not found: {path}")
         for where, path in named
         if not served_path_problem(path) and resolve_asset(root, path) is None
     ]
+    template = catalog.brand.visual.office.deck_template
+    if (
+        template
+        and not served_path_problem(template, TEMPLATE_SUFFIXES)
+        and resolve_asset(root, template, TEMPLATE_SUFFIXES) is None
+    ):
+        where = "brand/visual.yaml: office.deck_template"
+        missing.append(Issue(level="error", where=where, message=f"file not found: {template}"))
+    return missing
 
 
 class FileCatalogSource:
@@ -71,9 +80,9 @@ class FileCatalogSource:
     def __init__(self, root: Path) -> None:
         self._root = root
 
-    def read_asset(self, relative: str) -> bytes | None:
-        """The bytes of a logo or icon file the catalog names, or None when it is gone or unsafe."""
-        path = resolve_asset(self._root, relative)
+    def read_asset(self, relative: str, suffixes: tuple[str, ...] = SERVED_SUFFIXES) -> bytes | None:
+        """The bytes of a logo, icon or template file the catalog names, or None when it is gone or unsafe."""
+        path = resolve_asset(self._root, relative, suffixes)
         return path.read_bytes() if path is not None else None
 
     def present(self) -> bool:

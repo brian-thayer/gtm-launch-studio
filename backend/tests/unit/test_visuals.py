@@ -248,7 +248,8 @@ def test_a_repeated_or_malformed_icon_key_is_a_catalog_error(catalog_min: Catalo
     ]
     brand = catalog_min.brand.model_copy(update={"icons": icons})
     catalog = catalog_min.model_copy(update={"brand": brand})
-    issues = validate(catalog, families={"generic_doc", "classification"}, formats={"md", "html"})
+    formats = {"md", "html", "docx", "pdf"}
+    issues = validate(catalog, families={"generic_doc", "classification"}, formats=formats)
     errors = [i.message for i in issues if i.level == "error" and i.where.startswith("brand/icons.yaml")]
     assert any("listed twice" in m for m in errors)
     assert any("must match" in m for m in errors)

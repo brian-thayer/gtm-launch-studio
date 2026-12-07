@@ -1,11 +1,14 @@
-"""``GET /api/drafts/{id}/render`` on ``catalog_min`` (S39). The ``brief`` asset offers html and md;
+"""``GET /api/drafts/{id}/render`` on ``catalog_min`` (S39, S40). ``brief`` offers md, html, docx and pdf;
 ``classify`` offers only md. The worker runs on ``MockLLM`` (invariant 8)."""
 
 from collections.abc import Callable
 
+import pytest
 from fastapi.testclient import TestClient
 
 from gtm_studio.adapters.llm import MockLLM
+from gtm_studio.render import pdf
+from gtm_studio.render.word import DOCX_TYPE
 from gtm_studio.settings import Settings
 from gtm_studio.worker.runner import run_worker
 
@@ -82,7 +85,24 @@ def test_the_asset_listing_says_which_formats_can_be_downloaded(
     solution_id = _drafted(pmm, settings)
     listing = {a["asset_key"]: a for a in pmm.get(f"/api/solutions/{solution_id}/assets").json()}
 
-    assert listing["brief"]["formats"] == ["md", "html"]  # primary first
+    assert listing["brief"]["formats"] == ["md", "html", "docx", "pdf"]  # primary first
     assert listing["brief"]["primary_format"] == "md"
-    assert listing["brief"]["renderable_formats"] == ["md", "html"]
+    assert listing["brief"]["renderable_formats"] == ["md", "html", "docx", "pdf"]
     assert listing["classify"]["formats"] == ["md"]
+
+
+def test_a_brief_downloads_as_docx_and_pdf_needs_edge(
+    login_as: LoginAs, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    viewer = login_as("viewer")
+    url = f"/api/drafts/{_version_id(login_as('pmm'), _drafted(login_as('pmm'), settings), 'brief')}/render"
+
+    docx = viewer.get(url, params={"format": "docx"})
+    assert docx.status_code == 200 and docx.content.startswith(b"PK")
+    assert docx.headers["content-type"] == DOCX_TYPE
+    assert docx.headers["content-disposition"] == 'attachment; filename="brief-v1.docx"'
+
+    monkeypatch.setattr(pdf, "EDGE_NAMES", ())
+    monkeypatch.setattr(pdf, "EDGE_PATHS", ())
+    refused = viewer.get(url, params={"format": "pdf"})
+    assert refused.status_code == 503 and "Microsoft Edge" in refused.json()["detail"]

@@ -138,12 +138,26 @@ class VisualUi(_Model):
     icons: dict[str, str] = {}
 
 
+class VisualOffice(_Model):
+    """How Word and PowerPoint files wear the brand (S40). ``fonts`` names one installed family per role
+    (``heading``, ``body``), because Office takes a family, not a CSS stack. ``deck_template`` is a PPTX
+    whose master and layouts every deck builds on; ``layouts`` maps a slide layout hint (and ``section``) to
+    one of its layout names; ``theme_colors`` maps a theme slot (``accent1``, ``dk1``, ...) to a ``colors``
+    key, so the template's own colour scheme is replaced by the catalog's."""
+
+    fonts: dict[str, str] = {}
+    deck_template: str | None = None
+    layouts: dict[str, str] = {}
+    theme_colors: dict[str, str] = {}
+
+
 class Visual(_Model):
     colors: dict[str, str]
     fonts: dict[str, str] = {}
     logo: str | None = None
     slide: dict[str, Any] = {}
     ui: VisualUi = VisualUi()
+    office: VisualOffice = VisualOffice()
 
     def files(self) -> list[tuple[str, str]]:
         """``(where, path)`` for every file this block names that the app serves: the logo and the icons."""

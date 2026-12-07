@@ -4,11 +4,11 @@ from typing import Any
 
 import pytest
 
-from gtm_studio.domain.catalog import Catalog, Visual, VisualUi
+from gtm_studio.domain.catalog import Catalog, Visual, VisualOffice, VisualUi
 from gtm_studio.domain.catalog_rules import served_path_problem, validate
 
 FAMILIES = {"generic_doc", "classification"}
-FORMATS = {"md", "html"}
+FORMATS = {"md", "html", "docx", "pdf"}
 WHERE = "brand/visual.yaml"
 
 
@@ -86,3 +86,31 @@ def test_logo_and_icon_paths_are_checked(catalog_min: Catalog) -> None:
 def test_files_lists_the_logo_then_icons_by_slot() -> None:
     visual = Visual(colors={}, logo="l.svg", ui=VisualUi(icons={"b": "b.svg", "a": "a.png"}))
     assert visual.files() == [("logo", "l.svg"), ("ui.icons.a", "a.png"), ("ui.icons.b", "b.svg")]
+
+
+# ------------------------------------------------------------------ office (S40)
+def test_a_full_office_block_is_clean(catalog_min: Catalog) -> None:
+    office = VisualOffice(
+        fonts={"heading": "Montserrat Medium", "body": "Roboto Light"},
+        deck_template="brand/templates/deck.pptx",
+        layouts={"title": "Cover", "section": "One column"},
+        theme_colors={"accent1": "primary", "dk1": "accent"},
+    )
+    assert _errors(_visual(catalog_min, office=office)) == []
+
+
+def test_office_values_are_checked(catalog_min: Catalog) -> None:
+    office = VisualOffice(
+        fonts={"body": "Roboto, Arial"},
+        deck_template="brand/templates/deck.potx",
+        layouts={"agenda": "Agenda"},
+        theme_colors={"accent9": "primary", "dk1": "no_such_role"},
+    )
+    errors = _errors(_visual(catalog_min, office=office))
+    assert errors == [
+        (f"{WHERE}: office.deck_template", "'brand/templates/deck.potx' must be a .pptx file"),
+        (f"{WHERE}: office.fonts.body", "name one font family, with no commas"),
+        (f"{WHERE}: office.layouts", "'agenda' is not a slide layout hint or 'section'"),
+        (f"{WHERE}: office.theme_colors", "'accent9' is not a theme colour slot"),
+        (f"{WHERE}: office.theme_colors.dk1", "'no_such_role' is not a key of colors"),
+    ]

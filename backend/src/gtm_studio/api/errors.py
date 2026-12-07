@@ -15,6 +15,7 @@ from gtm_studio.domain.errors import (
     NotFoundError,
     NotPermittedError,
     PayloadTooLargeError,
+    UnavailableError,
 )
 
 STATUS_FOR: dict[type[DomainError], int] = {
@@ -23,6 +24,7 @@ STATUS_FOR: dict[type[DomainError], int] = {
     InvalidInputError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     NotPermittedError: status.HTTP_403_FORBIDDEN,
     PayloadTooLargeError: status.HTTP_413_CONTENT_TOO_LARGE,
+    UnavailableError: status.HTTP_503_SERVICE_UNAVAILABLE,
 }
 
 

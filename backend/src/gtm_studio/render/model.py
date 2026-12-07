@@ -6,6 +6,17 @@ from typing import Any
 
 
 @dataclass(frozen=True)
+class OfficeTheme:
+    """``brand/visual.yaml``'s ``office`` block for DOCX and PPTX (S40): one font family per role, the deck
+    template's bytes, layout hint to layout name, and theme slot to a colour role."""
+
+    fonts: dict[str, str] = field(default_factory=dict[str, str])
+    deck_template: bytes | None = None
+    layouts: dict[str, str] = field(default_factory=dict[str, str])
+    theme_colors: dict[str, str] = field(default_factory=dict[str, str])
+
+
+@dataclass(frozen=True)
 class Theme:
     """The brand's look, from the catalog's ``brand/visual.yaml``. Nothing here is hardcoded."""
 
@@ -14,6 +25,7 @@ class Theme:
     logo: bytes | None = None
     logo_media_type: str | None = None
     icons: dict[str, bytes] = field(default_factory=dict[str, bytes])  # the writer's icon library, by key
+    office: OfficeTheme = field(default_factory=OfficeTheme)
 
 
 @dataclass(frozen=True)

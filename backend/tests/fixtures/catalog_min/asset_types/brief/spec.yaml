@@ -4,6 +4,6 @@ gate: gate_one
 audience: internal
 family: generic_doc
 foundation: true
-formats: [md, html]
+formats: [md, html, docx, pdf]
 primary_format: md
 required_context: [facts.summary]
