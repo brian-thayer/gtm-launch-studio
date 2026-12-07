@@ -15,6 +15,7 @@ REGISTRY: dict[tuple[str, str], Renderer] = {
     **{(family, "json"): render_json for family in FAMILIES},
     ("generic_doc", "html"): render_html,
     ("classification", "html"): render_html,
+    ("deck", "html"): render_html,
 }
 
 

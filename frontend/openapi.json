@@ -629,6 +629,14 @@
             "title": "Claims Md",
             "type": "string"
           },
+          "icons": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/IconEntry"
+            },
+            "title": "Icons",
+            "type": "array"
+          },
           "legal_md": {
             "title": "Legal Md",
             "type": "string"
@@ -1294,6 +1302,39 @@
           "catalog_version"
         ],
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "IconEntry": {
+        "additionalProperties": false,
+        "description": "A pictogram the writer may place on a slide or diagram node (S39b). The writer picks ``key``; code\nresolves it to ``file``, a path relative to the catalog folder.",
+        "properties": {
+          "file": {
+            "title": "File",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "tags": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "file"
+        ],
+        "title": "IconEntry",
         "type": "object"
       },
       "ImportRequest": {

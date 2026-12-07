@@ -14,37 +14,17 @@ from html import escape
 
 from pydantic import ValidationError
 
-from gtm_studio.domain.drafting import Claim, GenericDraft, TierRecommendation
+from gtm_studio.domain.drafting import Claim, DeckDraft, GenericDraft, TierRecommendation
 from gtm_studio.domain.errors import InvalidInputError
 from gtm_studio.render.model import Rendered, RenderInput, Theme
+from gtm_studio.render.style import color, font
+from gtm_studio.render.svg import chart_svg, diagram_svg, icon_data_uri
 
-_HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
-_FONT = re.compile(r"^[A-Za-z0-9 ,'\-]+$")
-_DEFAULT_COLORS = {
-    "primary": "#333333",
-    "text": "#000000",
-    "text_muted": "#555555",
-    "background": "#FFFFFF",
-    "surface": "#EEEEEE",
-    "border": "#CCCCCC",
-    "warning": "#AA5500",
-}
-_DEFAULT_FONTS = {"heading": "Arial, sans-serif", "body": "Arial, sans-serif", "mono": "Consolas, monospace"}
 _LOGO_TYPES = {"image/svg+xml", "image/png"}
 
 _BOLD = re.compile(r"\*\*(.+?)\*\*")
 _ITALIC = re.compile(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])")
 _CODE = re.compile(r"`([^`]+)`")
-
-
-def _color(theme: Theme, role: str) -> str:
-    value = theme.colors.get(role, "")
-    return value if _HEX.match(value) else _DEFAULT_COLORS.get(role, "#000000")
-
-
-def _font(theme: Theme, role: str) -> str:
-    value = theme.fonts.get(role, "")
-    return value if _FONT.match(value) else _DEFAULT_FONTS[role]
 
 
 def inline(text: str) -> str:
@@ -114,6 +94,46 @@ def _generic_body(draft: GenericDraft, sources: _Sources) -> tuple[str, str]:
     return draft.title.strip(), "\n".join(part for part in parts if part)
 
 
+def _deck_body(draft: DeckDraft, sources: _Sources, theme: Theme) -> tuple[str, str]:
+    """Slides as sections: the message, an optional pictogram, the body, the chart or diagram as inline SVG
+    (S39b) and the speaker notes. The same SVG goes into the PPTX and DOCX in S40."""
+    parts: list[str] = []
+    for number, slide in enumerate(draft.slides, start=1):
+        title = f"{inline(_strip_item(slide.title.text))}{sources.marks(slide.title.fact_ids)}"
+        content = icon_data_uri(theme.icons.get(slide.icon, b"")) if slide.icon else None
+        icon = f'<img class="slide-icon" alt="" src="{content}">' if content else ""
+        block = [f'<section class="slide">\n<h2>{icon}{title}</h2>']
+        if slide.body:
+            block.append(_claims(slide.body, sources))
+        if slide.chart is not None:
+            citations = sources.marks(
+                list(dict.fromkeys(i for s in slide.chart.series for p in s.points for i in p.fact_ids))
+            )
+            block.append(
+                f'<figure class="visual">{chart_svg(slide.chart, theme, f"slide{number}-chart")}'
+                f"<figcaption>{citations}</figcaption></figure>"
+            )
+        if slide.diagram is not None:
+            ids = [i for n in slide.diagram.nodes for i in n.fact_ids]
+            ids += [i for e in slide.diagram.edges for i in e.fact_ids]
+            block.append(
+                f'<figure class="visual">{diagram_svg(slide.diagram, theme, f"slide{number}-diagram")}'
+                f"<figcaption>{sources.marks(list(dict.fromkeys(ids)))}</figcaption></figure>"
+            )
+        if slide.speaker_notes:
+            notes = _claims(slide.speaker_notes, sources)
+            block.append(f'<div class="notes"><h3>Speaker notes</h3>\n{notes}</div>')
+        block.append("</section>")
+        parts.append("\n".join(block))
+    parts.append(_questions("Missing inputs", draft.missing_inputs))
+    return draft.title.strip(), "\n".join(part for part in parts if part)
+
+
+def _strip_item(text: str) -> str:
+    text = text.strip()
+    return text[2:].lstrip() if _is_item(text) else text
+
+
 def _classification_body(
     draft: TierRecommendation, labels: dict[str, str], sources: _Sources
 ) -> tuple[str, str]:
@@ -171,13 +191,13 @@ def _logo(theme: Theme) -> str:
 
 def _css(theme: Theme) -> str:
     def c(role: str) -> str:
-        return _color(theme, role)
+        return color(theme, role)
 
     return f"""
 :root {{ --primary: {c("primary")}; --text: {c("text")}; --muted: {c("text_muted")}; --bg: {c("background")};
   --surface: {c("surface")}; --border: {c("border")}; --warning: {c("warning")}; }}
 * {{ box-sizing: border-box; }}
-body {{ margin: 0; background: var(--bg); color: var(--text); font-family: {_font(theme, "body")};
+body {{ margin: 0; background: var(--bg); color: var(--text); font-family: {font(theme, "body")};
   font-weight: 300; line-height: 1.5; }}
 main {{ max-width: 46rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }}
 header.brand {{ display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem;
@@ -186,16 +206,23 @@ header.brand {{ display: flex; justify-content: space-between; align-items: flex
 .logo-space {{ display: inline-block; padding: 1.34rem 1.34rem 1.34rem 0; }}
 .logo {{ display: block; height: 4rem; min-width: 65px; }}
 .status {{ display: inline-block; margin: 0 0 0 auto; padding: .25rem .75rem;
-  border: 2px solid var(--warning); font-family: {_font(theme, "mono")}; font-size: .8rem;
+  border: 2px solid var(--warning); font-family: {font(theme, "mono")}; font-size: .8rem;
   letter-spacing: .025em; }}
-h1, h2, h3 {{ font-family: {_font(theme, "heading")}; font-weight: 500; letter-spacing: -.02em;
+h1, h2, h3 {{ font-family: {font(theme, "heading")}; font-weight: 500; letter-spacing: -.02em;
   line-height: 1.25; }}
 h1 {{ color: var(--primary); font-size: 2rem; margin: .5rem 0 1.5rem; }}
 h2 {{ font-size: 1.35rem; margin: 2rem 0 .5rem; border-top: 1px solid var(--border); padding-top: 1rem; }}
 h3 {{ font-size: 1.1rem; margin: 1.25rem 0 .25rem; }}
-code {{ font-family: {_font(theme, "mono")}; background: var(--surface); padding: 0 .25rem; }}
-sup.cite {{ font-family: {_font(theme, "mono")}; font-size: .7rem; color: var(--muted); }}
+code {{ font-family: {font(theme, "mono")}; background: var(--surface); padding: 0 .25rem; }}
+sup.cite {{ font-family: {font(theme, "mono")}; font-size: .7rem; color: var(--muted); }}
 sup.cite a {{ color: var(--primary); }}
+figure.visual {{ margin: 1rem 0; }}
+figure.visual svg {{ max-width: 100%; height: auto; border: 1px solid var(--border); }}
+figcaption {{ min-height: 1rem; }}
+.slide-icon {{ width: 2rem; height: 2rem; vertical-align: middle; margin-right: .5rem; }}
+.notes {{ color: var(--muted); font-size: .9rem; }}
+.notes h3 {{ font-size: .9rem; margin: .5rem 0 0; }}
+section.slide {{ break-inside: avoid-page; }}
 section.sources {{ margin-top: 3rem; border-top: 2px solid var(--primary); }}
 section.sources ol {{ color: var(--muted); font-size: .85rem; }}
 footer {{ margin-top: 2rem; color: var(--muted); font-size: .8rem; }}
@@ -215,6 +242,8 @@ def render_html(item: RenderInput) -> Rendered:
     try:
         if item.family == "generic_doc":
             title, body = _generic_body(GenericDraft.model_validate(item.content), sources)
+        elif item.family == "deck":
+            title, body = _deck_body(DeckDraft.model_validate(item.content), sources, item.theme)
         elif item.family == "classification":
             title, body = _classification_body(
                 TierRecommendation.model_validate(item.content), item.tier_labels, sources

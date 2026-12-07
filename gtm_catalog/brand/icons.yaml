@@ -1,0 +1,62 @@
+# Pictograms the writer may place on slides and diagram nodes (S39b). Chosen 2026-12-07 from the 453 files in
+# "sources/Vonage Icons/" (git-ignored); only these are committed. The writer picks a `key`; code resolves it to `file`.
+# One pictogram style per asset (guide p.29): all are the purple-to-peach gradient style, decorative only.
+# `tags` help the writer choose; add an icon by copying its SVG into brand/icons/ and listing it here.
+icons:
+  - {key: launch, name: Launch, tags: [launch, release, ship, go-to-market], file: brand/assets/icons/Launch.svg}
+  - {key: target, name: Target, tags: [target, goal, audience, focus], file: brand/assets/icons/Target.svg}
+  - {key: analytics_report, name: Analytics Report, tags: [analytics, report, metrics, results], file: brand/assets/icons/Analytics_Report.svg}
+  - {key: graph_up, name: Graph Up, tags: [growth, increase, improvement], file: brand/icons/Graph_Up.svg}
+  - {key: down_graph, name: Down Graph, tags: [decrease, reduction, savings, cost], file: brand/icons/Down_Graph.svg}
+  - {key: scale, name: Scale, tags: [scale, growth, capacity, compare], file: brand/icons/Scale.svg}
+  - {key: security, name: Security, tags: [security, protection, safe], file: brand/icons/Security.svg}
+  - {key: shield, name: Shield, tags: [shield, protect, compliance], file: brand/icons/Shield.svg}
+  - {key: lock, name: Lock, tags: [lock, private, access, control], file: brand/assets/icons/Lock.svg}
+  - {key: verified, name: Verified, tags: [verified, trusted, approved], file: brand/assets/icons/Verified.svg}
+  - {key: fraud_security, name: Fraud Security, tags: [fraud, risk, spam, protection], file: brand/icons/Fraud_Security.svg}
+  - {key: ai, name: Ai, tags: [ai, artificial, intelligence, automation], file: brand/assets/icons/Ai.svg}
+  - {key: conversational_ai, name: Conversational AI, tags: [conversational, ai, assistant, bot], file: brand/icons/Conversational_AI.svg}
+  - {key: chat, name: Chat, tags: [chat, conversation, message], file: brand/icons/Chat.svg}
+  - {key: voice_call, name: Voice Call, tags: [voice, call, phone], file: brand/icons/Voice_Call.svg}
+  - {key: video_meetings, name: VideoMeetings, tags: [video, meeting, collaboration], file: brand/icons/VideoMeetings.svg}
+  - {key: messaging, name: Messaging, tags: [messaging, sms, text], file: brand/icons/Messaging.svg}
+  - {key: email, name: Email, tags: [email, mail, inbox], file: brand/icons/Email.svg}
+  - {key: cloud, name: Cloud, tags: [cloud, hosted, platform], file: brand/icons/Cloud.svg}
+  - {key: integration, name: Integration, tags: [integration, connect, crm], file: brand/assets/icons/Integration.svg}
+  - {key: apis, name: APIs, tags: [api, developer, integration], file: brand/icons/APIs.svg}
+  - {key: customer, name: Customer, tags: [customer, person, user], file: brand/icons/Customer.svg}
+  - {key: group, name: Group, tags: [team, group, people], file: brand/icons/Group.svg}
+  - {key: partners, name: Partners, tags: [partner, channel, reseller], file: brand/icons/Partners.svg}
+  - {key: healthcare, name: Healthcare, tags: [healthcare, patient, clinical], file: brand/icons/Healthcare.svg}
+  - {key: retail, name: Retail, tags: [retail, store, commerce], file: brand/icons/Retail.svg}
+  - {key: banking_money, name: Banking Money, tags: [finance, banking, money], file: brand/icons/Banking_Money.svg}
+  - {key: insurance, name: Insurance, tags: [insurance, policy, claims], file: brand/icons/Insurance.svg}
+  - {key: education, name: Education, tags: [education, school, learning], file: brand/icons/Education.svg}
+  - {key: global, name: Global, tags: [global, international, worldwide], file: brand/icons/Global.svg}
+  - {key: call_center, name: Call Center, tags: [contact, center, agents, support], file: brand/icons/Call_Center.svg}
+  - {key: call_recording, name: Call Recording, tags: [recording, compliance, call], file: brand/icons/Call_Recording.svg}
+  - {key: call_notetaking, name: Call Notetaking, tags: [notes, summary, transcript], file: brand/icons/Call_Notetaking.svg}
+  - {key: translation, name: Translation, tags: [translation, language, multilingual], file: brand/icons/Translation.svg}
+  - {key: clock, name: Clock, tags: [time, speed, fast, schedule], file: brand/icons/Clock.svg}
+  - {key: calendar, name: Calendar, tags: [calendar, date, timeline, schedule], file: brand/icons/Calendar.svg}
+  - {key: award, name: Award, tags: [award, recognition, quality], file: brand/icons/Award.svg}
+  - {key: innovation, name: Innovation, tags: [innovation, idea, new], file: brand/icons/Innovation.svg}
+  - {key: key, name: Key, tags: [key, access, authentication], file: brand/icons/Key.svg}
+  - {key: mobility, name: Mobility, tags: [mobile, mobility, workforce], file: brand/icons/Mobility.svg}
+  - {key: portal, name: Portal, tags: [portal, self, service, web], file: brand/icons/Portal.svg}
+  - {key: steps, name: Steps123, tags: [steps, process, stages, onboarding], file: brand/icons/Steps123.svg}
+  - {key: star_rating, name: Star Rating, tags: [rating, satisfaction, review], file: brand/icons/Star_Rating.svg}
+  - {key: tech_support, name: Tech Support, tags: [support, help, service], file: brand/icons/Tech_Support.svg}
+  - {key: productivity, name: Productivity, tags: [productivity, efficiency, workflow], file: brand/icons/Productivity.svg}
+  - {key: consolidate, name: Consolidate, tags: [consolidate, simplify, unify], file: brand/icons/Consolidate.svg}
+  - {key: systems, name: Systems, tags: [systems, architecture, infrastructure], file: brand/icons/Systems.svg}
+  - {key: live_caption, name: Live Caption, tags: [caption, accessibility, transcription], file: brand/icons/Live_Caption.svg}
+  - {key: admin_portal, name: Admin Portal, tags: [admin, administration, settings], file: brand/icons/Admin_Portal.svg}
+  - {key: case_study, name: Case Study, tags: [case, study, customer, story], file: brand/icons/Case_Study.svg}
+  - {key: contract, name: Contract, tags: [contract, agreement, terms], file: brand/icons/Contract.svg}
+  - {key: legal, name: Legal, tags: [legal, compliance, policy], file: brand/icons/Legal.svg}
+  - {key: guide, name: Guide, tags: [guide, documentation, help], file: brand/assets/icons/Guide.svg}
+  - {key: document, name: Document, tags: [document, file, content], file: brand/assets/icons/Document.svg}
+  - {key: notes, name: Notes, tags: [notes, memo], file: brand/assets/icons/Notes.svg}
+  - {key: search, name: Search, tags: [search, find, discover], file: brand/assets/icons/Search.svg}
+  - {key: caution_alert, name: Caution Alert, tags: [caution, warning, alert, risk], file: brand/assets/icons/Caution_Alert.svg}

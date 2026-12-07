@@ -923,6 +923,11 @@ export interface components {
         Brand: {
             /** Claims Md */
             claims_md: string;
+            /**
+             * Icons
+             * @default []
+             */
+            icons: components["schemas"]["IconEntry"][];
             /** Legal Md */
             legal_md: string;
             terminology: components["schemas"]["Terminology"];
@@ -1192,6 +1197,24 @@ export interface components {
             status: "ok";
             /** Version */
             version: string;
+        };
+        /**
+         * IconEntry
+         * @description A pictogram the writer may place on a slide or diagram node (S39b). The writer picks ``key``; code
+         *     resolves it to ``file``, a path relative to the catalog folder.
+         */
+        IconEntry: {
+            /** File */
+            file: string;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * Tags
+             * @default []
+             */
+            tags: string[];
         };
         /** ImportRequest */
         ImportRequest: {

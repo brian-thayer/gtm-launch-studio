@@ -269,6 +269,7 @@ export const catalogBrand: Brand = {
   voice_md: "Plain and direct.",
   claims_md: "Only claim what is true.",
   legal_md: "Ask legal first.",
+  icons: [],
   terminology: {
     product_names: [{ name: "Widget", rules: "Always capitalised", never: ["widgit"] }],
     preferred: [{ use: "customer", avoid: ["user"] }],

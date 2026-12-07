@@ -839,3 +839,18 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
 - Verification:
   - backend (from `backend/`): `uv run pytest -q` all passed (exit 0), `ruff check`, `ruff format --check`, `pyright` (0 errors) and `lint-imports` (5 contracts kept) clean.
   - frontend: `npm run test` 203 passed in 19 files; `lint`, `typecheck` and `format:check` clean.
+
+
+## S39b Charts, diagrams and icons for rendered assets (2026-12-07)
+- Built:
+  - `render/svg.py`: bar, line and pie (donut) charts and flow, hierarchy and cycle diagrams as deterministic SVG from the theme's colours only, no gradients, with a title and description that state the data.
+  - Icon library: `gtm_catalog/brand/icons.yaml` and 45 new SVGs in `brand/icons/` (57 keys in all, a curated subset chosen with the user). `Brand.icons`, the loader (hashed), catalog rules for keys and paths, and `CatalogService.writer_icons()`.
+  - `Slide.icon` and `DiagramNode.icon`, an `<icons>` list in the deck prompt only, and `check_visuals` (unknown icon, chart value without a fact, duplicate node, edge to an unknown node), stored as `checks["visuals"]`.
+  - A deck HTML renderer that embeds the same SVG, and `render/style.py`.
+- Deviations: chart and diagram kinds stay S34b's, not the card's list; about 1,050 changed lines against a 400 to 600 budget. Details are in the card's Notes.
+- Follow-ups: slide layout versus slots check, contrast of cyan and orange series colours, icon caching, the user's brand review of the sample.
+- Review: `code-reviewer` BLOCKED once on a crash for a hierarchy diagram with no nodes. Fixed with tests.
+- Verification:
+  - backend (from `backend/`): `uv run pytest -q` exit 0 (the earlier full run; after the last fixes `tests/unit` and `tests/service/test_generation.py` pass again), `ruff check`, `pyright` (0 errors) and `lint-imports` (5 contracts kept) clean.
+  - frontend: `npm run test` 203 passed in 19 files; `lint`, `typecheck` and `format:check` clean. The e2e suite was not run.
+

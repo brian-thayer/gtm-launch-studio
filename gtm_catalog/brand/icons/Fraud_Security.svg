@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="Fraud_Security" xmlns="http://www.w3.org/2000/svg" width="500" height="500" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 500 500">
+  <defs>
+    <style>
+      .cls-1 {
+        fill: url(#linear-gradient-2);
+      }
+
+      .cls-2 {
+        fill: url(#linear-gradient);
+      }
+    </style>
+    <linearGradient id="linear-gradient" x1="-8161.85" y1="4095.21" x2="-7664.16" y2="3736.44" gradientTransform="translate(8194 4104) scale(1 -1)" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#881fff"/>
+      <stop offset=".24" stop-color="#a03be6"/>
+      <stop offset=".76" stop-color="#e083a9"/>
+      <stop offset="1" stop-color="#ffa78c"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-2" x1="-8171.93" y1="4048.93" x2="-7722.32" y2="3724.8" xlink:href="#linear-gradient"/>
+  </defs>
+  <path class="cls-2" d="M142.43,70.28v119.82c0,35.4,19.55,67.33,51.09,83.32l40.26,20.46,40.26-20.46c31.49-16.04,51.09-47.98,51.09-83.32v-119.82c-30.28-4.21-60.91-6.42-91.3-6.42s-61.01,2.21-91.3,6.42h-.1ZM233.78,244.15c-8.17,0-14.79-6.62-14.79-14.79s6.62-14.79,14.79-14.79,14.79,6.62,14.79,14.79-6.62,14.79-14.79,14.79ZM243.11,196.17h-18.65l-4.86-91.5h28.43l-4.86,91.5h-.05Z"/>
+  <path class="cls-1" d="M448.76,42c10.33,11.33,10.03,33.04,10.03,49.53v178.28c0,35.09-28.73,63.82-63.82,63.82H26.82c-11.13-.6-20.46-1.2-26.82-3.31,7.72,10.23,40.01,49.53,70.89,49.13h114.81v54.75h-45.12c-6.67,0-12.08,5.41-12.08,12.08h0c0,6.67,5.41,12.08,12.08,12.08h216.53c6.67,0,12.08-5.41,12.08-12.08h0c0-6.67-5.41-12.08-12.08-12.08h-41.61v-54.75h117.87c36.65,0,66.63-29.98,66.63-66.63V114.7c0-33.69-30.88-54.35-51.29-72.7h.05Z"/>
+</svg>

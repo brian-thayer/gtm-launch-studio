@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="Scale" xmlns="http://www.w3.org/2000/svg" width="500" height="500" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 500 500">
+  <defs>
+    <style>
+      .cls-1 {
+        fill: url(#linear-gradient);
+      }
+    </style>
+    <linearGradient id="linear-gradient" x1="66" y1="8354" x2="546.48" y2="8354" gradientTransform="translate(-56 8604) scale(1 -1)" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#881fff"/>
+      <stop offset=".24" stop-color="#a13be7"/>
+      <stop offset=".76" stop-color="#e084aa"/>
+      <stop offset="1" stop-color="#ffa78c"/>
+    </linearGradient>
+  </defs>
+  <path class="cls-1" d="M161.65,18.52C172.66,7.01,187.68,0,204.69,0h208.71c42.54,0,77.08,34.53,77.08,77.08v235.24c0,17.02-7.01,32.03-18.52,43.04l-47.05,47.05c5.01-9.01,8.01-19.52,8.01-30.53V118.62c0-34.03-27.53-61.56-61.56-61.56h-225.73c-11.01,0-21.52,3-30.53,8.01l46.55-46.55ZM180.17,413.41c-42.54,0-77.08-34.53-77.08-77.08v-44.54h-41.54c-28.03,0-51.55,23.02-51.55,51.55v105.11c0,28.03,23.02,51.55,51.55,51.55h105.11c28.03,0,51.55-23.02,51.55-51.55v-35.04h-38.04ZM199.19,255.26l-46.55,46.55,51.55,51.55,46.55-46.55,39.04,39.04,17.52-137.64c.5-5.51-4-10.01-9.01-9.01l-137.64,17.02,38.54,39.04Z"/>
+</svg>

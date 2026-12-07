@@ -54,11 +54,13 @@ def resolve_asset(root: Path, relative: str) -> Path | None:
 
 
 def _missing_files(root: Path, catalog: Catalog) -> list[Issue]:
-    """One error per logo or icon file that ``visual.yaml`` names and the folder lacks. A path the
-    validator already refused is left to its error."""
+    """One error per logo or icon file that ``visual.yaml`` or ``icons.yaml`` names and the folder lacks. A
+    path the validator already refused is left to its error."""
+    named = [(f"brand/visual.yaml: {where}", path) for where, path in catalog.brand.visual.files()]
+    named += [(f"brand/{where}", path) for where, path in catalog.brand.icon_files()]
     return [
-        Issue(level="error", where=f"brand/visual.yaml: {where}", message=f"file not found: {path}")
-        for where, path in catalog.brand.visual.files()
+        Issue(level="error", where=where, message=f"file not found: {path}")
+        for where, path in named
         if not served_path_problem(path) and resolve_asset(root, path) is None
     ]
 

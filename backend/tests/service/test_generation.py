@@ -25,8 +25,10 @@ from gtm_studio.domain.drafting import (
     Comparison,
     ConditionSuggestion,
     CriterionAssessment,
+    DeckDraft,
     GenericDraft,
     Section,
+    Slide,
     TierRecommendation,
 )
 from gtm_studio.domain.errors import InvalidInputError, NotFoundError
@@ -449,6 +451,35 @@ def test_a_battlecard_comparison_must_cite_a_competitor_fact_from_the_profile(
     assert "## Where we differ" in version.rendered_md
     (details,) = _events(uow_factory, solution.id)
     assert details["structure_findings"] == 1
+
+
+def test_a_deck_icon_outside_the_catalog_list_fails_the_visuals_check(
+    make_solution: Callable[..., Solution],
+    context: ContextService,
+    build: Callable[[MockLLM], GenerationService],
+) -> None:
+    tier = next(t.key for t in REAL.tiers_by_rank() if "pitch_deck" in REAL.core_assets(t.key))
+    solution = make_solution(tier)
+    snapshot_id = context.build_snapshot(None, solution.id).snapshot.id
+    known = REAL.brand.icons[0].key
+    note = ["F:note.1"]
+
+    def slide(icon: str) -> Slide:
+        return Slide(
+            title=Claim(text="Agents can pause a recording", fact_ids=note),
+            layout="message",
+            icon=icon,
+            body=[],
+            chart=None,
+            diagram=None,
+            speaker_notes=[],
+        )
+
+    draft = DeckDraft(title="Deck", slides=[slide(known), slide("not_an_icon")], missing_inputs=[])
+    version = build(MockLLM([draft])).generate_asset(None, solution.id, "pitch_deck", snapshot_id).version
+    visuals = version.checks["visuals"]
+    assert visuals["ok"] is False
+    assert [(f["rule"], f["path"]) for f in visuals["findings"]] == [("unknown_icon", "slides[1].icon")]
 
 
 def test_a_generic_draft_has_no_structure_check(

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="Conversational_AI" xmlns="http://www.w3.org/2000/svg" width="500" height="500" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 500 500">
+  <defs>
+    <style>
+      .cls-1 {
+        fill: url(#linear-gradient-5);
+      }
+
+      .cls-2 {
+        fill: url(#linear-gradient-4);
+      }
+
+      .cls-3 {
+        fill: url(#linear-gradient-3);
+      }
+
+      .cls-4 {
+        fill: url(#linear-gradient-2);
+      }
+
+      .cls-5 {
+        fill: url(#linear-gradient);
+      }
+    </style>
+    <linearGradient id="linear-gradient" x1="-9800.17" y1="2408.45" x2="-9366.48" y2="2076.61" gradientTransform="translate(9694 2604) scale(1 -1)" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#881fff"/>
+      <stop offset=".24" stop-color="#a03be6"/>
+      <stop offset=".76" stop-color="#e083a9"/>
+      <stop offset="1" stop-color="#ffa78c"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-2" x1="-9671.18" y1="2577.08" x2="-9237.43" y2="2245.3" xlink:href="#linear-gradient"/>
+    <linearGradient id="linear-gradient-3" x1="-9696.36" y1="2540.02" x2="-9261.35" y2="2207.2" xlink:href="#linear-gradient"/>
+    <linearGradient id="linear-gradient-4" x1="-9636.38" y1="2651.17" x2="-9201.31" y2="2318.36" xlink:href="#linear-gradient"/>
+    <linearGradient id="linear-gradient-5" x1="-9644.51" y1="2579.95" x2="-9256.69" y2="2283.28" xlink:href="#linear-gradient"/>
+  </defs>
+  <g id="Layer_1-2" data-name="Layer 1-2">
+    <path class="cls-5" d="M0,317.12l43.91,43.91c14.53,14.8,34.74,23.98,57.13,23.98h35.83v-55.16H43.8c-16.11,0-31.13-4.7-43.8-12.73Z"/>
+    <path class="cls-4" d="M398.14,385.01c56.25,0,101.86-45.6,101.86-101.86V106.04c0-22.39-9.18-42.6-24.03-57.13l-43.91-43.91c8.03,12.67,12.73,27.69,12.73,43.8v198.96c0,45.28-36.81,82.09-82.09,82.09h-94.32l-128.13,108.74,55.76,55.76,128.78-109.34h73.35Z"/>
+    <rect class="cls-3" x="111.36" y="138.86" width="19.99" height="39.54" rx="1.18" ry="1.18"/>
+    <rect class="cls-2" x="316.66" y="138.86" width="19.99" height="39.54" rx="1.18" ry="1.18"/>
+    <path class="cls-1" d="M288.53,101.5h-60.9v-11.58c5.13-1.64,8.85-6.44,8.63-12.18-.27-6.34-5.46-11.58-11.8-11.8-7.05-.27-12.83,5.35-12.83,12.29,0,5.52,3.66,10.1,8.63,11.69v11.58h-60.9c-13.11,0-23.7,10.65-23.7,23.7v64.55c0,13.11,10.65,23.7,23.7,23.7h15.78v7.92c0,3.6,2.89,6.5,6.5,6.5h84.54c3.6,0,6.5-2.89,6.5-6.5v-7.92h15.78c13.11,0,23.7-10.6,23.7-23.7v-64.55c0-13.11-10.65-23.7-23.7-23.7h.05ZM165.32,158.63c0-6.83,5.52-12.34,12.34-12.34s12.34,5.52,12.34,12.34-5.52,12.34-12.34,12.34-12.34-5.52-12.34-12.34ZM270.29,170.97c-6.83,0-12.34-5.52-12.34-12.34s5.52-12.34,12.34-12.34,12.34,5.52,12.34,12.34-5.52,12.34-12.34,12.34Z"/>
+  </g>
+</svg>

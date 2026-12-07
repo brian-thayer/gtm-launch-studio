@@ -18,6 +18,7 @@ from gtm_studio.domain.catalog import (
     Catalog,
     ContextKey,
     GoldExample,
+    IconEntry,
     Lifecycle,
     Rubric,
     Terminology,
@@ -47,6 +48,12 @@ class _ContextKeysFile(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     context_keys: list[ContextKey]
+
+
+class _IconsFile(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    icons: list[IconEntry] = []
 
 
 class _RubricFrontmatter(BaseModel):
@@ -83,7 +90,7 @@ def loaded_files(root: Path) -> list[Path]:
     candidates = [root / _LIFECYCLE, root / _TIERS, root / _CONTEXT_KEYS, root / _COMPETITORS]
     candidates += [
         root / _BRAND / name
-        for name in ("voice.md", "claims.md", "legal.md", "terminology.yaml", "visual.yaml")
+        for name in ("voice.md", "claims.md", "legal.md", "terminology.yaml", "visual.yaml", "icons.yaml")
     ]
     for folder in _asset_type_dirs(root):
         candidates += [folder / name for name in ("spec.yaml", "prompt.md", "rubric.md")]
@@ -159,7 +166,15 @@ def _load_brand(folder: Path) -> Brand:
         legal_md=_read_text(folder / "legal.md"),
         terminology=_load_yaml_model(Terminology, folder / "terminology.yaml"),
         visual=_load_yaml_model(Visual, folder / "visual.yaml"),
+        icons=_load_icons(folder / "icons.yaml"),
     )
+
+
+def _load_icons(path: Path) -> list[IconEntry]:
+    """The writer's pictogram list. Optional: a catalog without ``brand/icons.yaml`` offers no icons."""
+    if not path.is_file():
+        return []
+    return _validated(_IconsFile, _read_yaml(path) or {}, path).icons
 
 
 def _load_rubric(path: Path) -> Rubric:

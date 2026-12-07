@@ -209,7 +209,7 @@ NOT_YET = {
     "internal_briefing_training": ["pptx", "docx"],
     "internal_launch_video": ["mp4", "srt", "pptx", "html", "md", "json"],
     "onboarding_guide": ["docx", "pdf", "pptx"],
-    "pitch_deck": ["pptx", "html"],
+    "pitch_deck": ["pptx"],
     "product_page": ["docx"],
     "release_notes": ["docx", "pdf"],
     "sales_play": ["docx"],

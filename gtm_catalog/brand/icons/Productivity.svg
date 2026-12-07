@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="Productivity" xmlns="http://www.w3.org/2000/svg" width="500" height="500" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 500 500">
+  <defs>
+    <style>
+      .cls-1 {
+        fill: url(#linear-gradient-3);
+      }
+
+      .cls-2 {
+        fill: url(#linear-gradient-2);
+      }
+
+      .cls-3 {
+        fill: url(#linear-gradient);
+      }
+    </style>
+    <linearGradient id="linear-gradient" x1="-2944" y1="7603.6" x2="-2444" y2="7603.6" gradientTransform="translate(2944 7854) scale(1 -1)" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#881fff"/>
+      <stop offset=".24" stop-color="#a13be7"/>
+      <stop offset=".76" stop-color="#e084aa"/>
+      <stop offset="1" stop-color="#ffa78c"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-2" x1="-2919.67" y1="7647.79" x2="-2555.59" y2="7647.79" xlink:href="#linear-gradient"/>
+    <linearGradient id="linear-gradient-3" x1="-2874.98" y1="7689.25" x2="-2656.72" y2="7689.25" xlink:href="#linear-gradient"/>
+  </defs>
+  <path class="cls-3" d="M0,416.74c8.44,4.97,18.37,7.94,28.8,7.94h359.48c31.78,0,57.6-25.82,57.6-57.6V50.8c0-10.43-2.48-20.36-7.45-28.8l44.19,44.19c10.92,10.43,17.38,24.33,17.38,40.71v299.4c0,40.22-32.27,72.49-72.49,72.49H84.91c-15.89,0-30.29-6.45-40.71-17.38L0,416.74Z"/>
+  <path class="cls-2" d="M24.33,305.02c8.44,4.97,18.37,7.94,28.8,7.94h223.44c31.78,0,57.6-25.82,57.6-57.6V74.63c0-10.43-2.98-20.36-7.94-28.8l44.19,44.19c10.92,10.43,17.38,24.33,17.38,40.71v163.36c0,40.22-32.27,72.49-72.49,72.49H109.24c-15.89,0-30.29-6.45-40.71-17.38l-44.19-44.19Z"/>
+  <path class="cls-1" d="M69.02,211.67c7.45,4.47,15.89,6.45,24.83,6.45h97.32c27.31,0,49.65-22.34,49.65-49.65v-78.45c0-8.94-2.48-17.38-6.45-24.83l37.74,37.74c9.43,8.94,14.9,20.85,14.9,34.76v64.05c0,34.26-27.81,62.56-62.56,62.56h-82.92c-13.9,0-25.82-5.96-34.76-14.9l-37.74-37.74Z"/>
+</svg>

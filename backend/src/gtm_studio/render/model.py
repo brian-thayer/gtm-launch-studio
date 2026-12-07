@@ -13,6 +13,7 @@ class Theme:
     fonts: dict[str, str]
     logo: bytes | None = None
     logo_media_type: str | None = None
+    icons: dict[str, bytes] = field(default_factory=dict[str, bytes])  # the writer's icon library, by key
 
 
 @dataclass(frozen=True)

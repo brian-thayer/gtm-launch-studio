@@ -151,12 +151,27 @@ class Visual(_Model):
         return found + [(f"ui.icons.{slot}", path) for slot, path in sorted(self.ui.icons.items())]
 
 
+class IconEntry(_Model):
+    """A pictogram the writer may place on a slide or diagram node (S39b). The writer picks ``key``; code
+    resolves it to ``file``, a path relative to the catalog folder."""
+
+    key: str
+    name: str
+    tags: list[str] = []
+    file: str
+
+
 class Brand(_Model):
     voice_md: str
     claims_md: str
     legal_md: str
     terminology: Terminology
     visual: Visual
+    icons: list[IconEntry] = []  # ``brand/icons.yaml``; empty when the catalog has none
+
+    def icon_files(self) -> list[tuple[str, str]]:
+        """``(where, path)`` for each icon in the library."""
+        return [(f"icons.{icon.key}", icon.file) for icon in self.icons]
 
 
 # -------------------------------------------------------------- asset types

@@ -57,6 +57,7 @@ def render_draft(
         fonts=branding.fonts,
         logo=logo[0] if logo else None,
         logo_media_type=logo[1] if logo else None,
+        icons=catalog.writer_icons(),
     )
     version = found.version
     item = RenderInput(

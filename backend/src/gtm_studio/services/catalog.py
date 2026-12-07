@@ -368,6 +368,15 @@ class CatalogService:
         loaded = self._loaded
         return self._branding_file(loaded.catalog.brand.visual.logo if loaded else None)
 
+    def writer_icons(self) -> dict[str, bytes]:
+        """The icon library's files by key, for the renderers. A file that is gone is left out (the
+        renderer then draws no icon); empty when no catalog is loaded."""
+        loaded = self._loaded
+        if loaded is None:
+            return {}
+        found = {icon.key: self._source.read_asset(icon.file) for icon in loaded.catalog.brand.icons}
+        return {key: content for key, content in found.items() if content is not None}
+
     def icon_file(self, slot: str) -> BrandingFile:
         """A UI pictogram by slot, never by path. ``NotFoundError`` for an unknown slot."""
         loaded = self._loaded

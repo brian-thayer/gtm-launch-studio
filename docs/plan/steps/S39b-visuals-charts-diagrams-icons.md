@@ -1,6 +1,6 @@
 # S39b: Charts, diagrams and icons for rendered assets
 
-Status: todo
+Status: done (2026-12-07; the user's brand review of the rendered sample is still open)
 Milestone: MV (added 2026-12-04)
 Depends on: S39, S34b (S40 follows and embeds the SVGs)
 Human in the loop: **yes**. The user reviews rendered samples for brand fit and approves the icon mapping.
@@ -42,3 +42,8 @@ Manual: open a rendered sample next to the brand guide pages and check color, ty
 - Image generation. Illustrated characters. PPTX and DOCX embedding (S40). Video scene visuals (S42).
 
 ## Notes
+- Decisions (user, 2026-12-07): a curated icon subset (57 keys) committed under `gtm_catalog/brand/icons/`, listed in `brand/icons.yaml`. 12 of them reuse files already in `brand/assets/icons/`.
+- Deviation: the chart and diagram kinds stay S34b's (`bar`/`line`/`pie` drawn as a donut; `flow`/`hierarchy`/`cycle`). No comparison-table chart and no steps, layered or comparison diagram: the writer's schema has none. Add them with a schema change if the user wants them.
+- Added beyond the card: a deck HTML renderer (`pitch_deck` now offers HTML), `render/style.py` (shared colour and font checks), an `<icons>` list in the deck prompt, `checks["visuals"]` and `visuals_findings` in the audit details. About 1,050 changed lines against a 400 to 600 budget.
+- Follow-ups: check that a slide's `layout` matches its slots (a `chart` layout with no chart); cyan and orange series colours are under 3:1 contrast on white (values are labelled); `writer_icons()` reads every icon file per render (cache per loaded catalog); the colour tests use a copied palette, not the real `visual.yaml`; the user's manual brand review (colour, type, logo clearspace) of `storage/samples/deck.html` (git-ignored; rebuild with `storage/samples/make.py`).
+- Review: `code-reviewer` BLOCKED once on a hierarchy diagram with no nodes crashing the renderer. Fixed (`max(rows, default=0)`) with a test for each diagram kind. Its non-blocking nits on the audit count and the node icon text are fixed too.

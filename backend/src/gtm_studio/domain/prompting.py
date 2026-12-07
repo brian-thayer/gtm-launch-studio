@@ -23,6 +23,7 @@ from gtm_studio.domain.catalog import (
     Catalog,
     ContextKey,
     GoldExample,
+    IconEntry,
     Terminology,
     Tier,
     Tiers,
@@ -205,7 +206,25 @@ def _render_example(example: GoldExample) -> str:
     return f"{heading}\n{situation}\nWhy it works:\n{why}\n\n{strip_comments(example.body_md)}"
 
 
-def render_asset(asset: AssetType, tier: Tier | None, *, context_keys: Mapping[str, ContextKey]) -> str:
+def render_icons(icons: Sequence[IconEntry]) -> str:
+    """The icon list the writer may pick from: one line per key, with its name and tags."""
+    lines = [
+        f"- {icon.key}: {_one_line(icon.name)}" + (f" ({', '.join(icon.tags)})" if icon.tags else "")
+        for icon in icons
+    ]
+    return (
+        "<icons>\nPictograms you may place with an icon field. Use a key exactly as written here; never "
+        "invent one. Leave the field empty when none fits.\n" + "\n".join(lines) + "\n</icons>"
+    )
+
+
+def render_asset(
+    asset: AssetType,
+    tier: Tier | None,
+    *,
+    context_keys: Mapping[str, ContextKey],
+    icons: Sequence[IconEntry] = (),
+) -> str:
     """The asset layer: what to write, what a reviewer will check, the facts it wants, the tier and what
     depth it implies. An ``<examples>`` part appears only when the asset has gold examples (S14)."""
     spec = asset.spec
@@ -230,6 +249,8 @@ def render_asset(asset: AssetType, tier: Tier | None, *, context_keys: Mapping[s
             "<facts_wanted>\nThis asset wants facts about:\n" + "\n".join(wanted) + "\n"
             "If the context holds nothing for one of these, list it as a missing input.\n</facts_wanted>"
         )
+    if icons and asset.spec.family == "deck":
+        parts.append(render_icons(icons))
     if asset.examples:
         intro = (
             "Good drafts for other solutions, for structure and tone only. Their facts are not facts about "
@@ -276,6 +297,8 @@ def assemble(
     task = f'Draft the "{asset.spec.name}" asset now, using only the facts in the context.'
     return Assembled(
         system_blocks=[PromptBlock(text=prefix, cache=True), PromptBlock(text=facts_text, cache=True)],
-        user=render_asset(asset, tier, context_keys=catalog.context_keys) + "\n\n" + task,
+        user=render_asset(asset, tier, context_keys=catalog.context_keys, icons=catalog.brand.icons)
+        + "\n\n"
+        + task,
         context_chars=len(facts_text),
     )

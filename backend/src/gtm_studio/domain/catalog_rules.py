@@ -339,6 +339,7 @@ def _check_brand(catalog: Catalog, out: _Issues) -> None:
         if not text.strip():
             out.error(f"brand/{name}", "the file is empty")
     _check_visual(catalog, out)
+    _check_icons(catalog, out)
 
 
 _VISUAL = "brand/visual.yaml"
@@ -371,6 +372,25 @@ def _check_visual(catalog: Catalog, out: _Issues) -> None:
         problem = served_path_problem(path)
         if problem:
             out.error(f"{_VISUAL}: {where}", problem)
+
+
+ICON_KEY = re.compile(r"[a-z0-9_]{1,40}")
+
+
+def _check_icons(catalog: Catalog, out: _Issues) -> None:
+    """The writer picks an icon by key and code resolves the file (S39b): keys are plain and unique, and
+    each file is a relative .svg or .png path inside the folder."""
+    seen: set[str] = set()
+    for icon in catalog.brand.icons:
+        where = f"brand/icons.yaml: {icon.key}"
+        if not ICON_KEY.fullmatch(icon.key):
+            out.error(where, f"key {icon.key!r} must match [a-z0-9_]{{1,40}}")
+        if icon.key in seen:
+            out.error(where, "the key is listed twice")
+        seen.add(icon.key)
+        problem = served_path_problem(icon.file)
+        if problem:
+            out.error(where, problem)
 
 
 def served_path_problem(path: str) -> str | None:

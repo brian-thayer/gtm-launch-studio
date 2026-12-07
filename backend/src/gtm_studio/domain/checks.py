@@ -12,16 +12,20 @@ Matching is case-insensitive on whole words: a term is never found inside a long
 """
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, cast
 
 from pydantic import BaseModel
 
 from gtm_studio.domain.catalog import Terminology
 from gtm_studio.domain.drafting import (
+    ChartPoint,
     Comparison,
     DeckDraft,
+    Diagram,
+    DiagramNode,
+    Slide,
     cited_fact_ids,
     cited_text,
     iter_cited,
@@ -130,6 +134,61 @@ def check_structure(draft: BaseModel, competitor_fact_ids: Iterable[str]) -> Str
         ):
             findings.append(StructureFinding("comparison_without_competitor_fact", path, _excerpt(node.text)))
     return StructureResult(findings)
+
+
+# ------------------------------------------------------------------- visuals
+VisualsRule = Literal["unknown_icon", "unknown_node", "duplicate_node", "chart_value_without_fact"]
+
+
+@dataclass(frozen=True)
+class VisualFinding:
+    rule: VisualsRule
+    path: str
+    detail: str
+
+
+@dataclass(frozen=True)
+class VisualsResult:
+    findings: list[VisualFinding]
+
+    @property
+    def ok(self) -> bool:
+        return not self.findings
+
+
+def check_visuals(draft: BaseModel, icon_keys: Iterable[str]) -> VisualsResult:
+    """What S39b draws must be drawable and grounded: an icon key is in the catalog's list (never a silent
+    fallback), a chart value cites a fact, node IDs are unique and every edge joins two nodes."""
+    known = set(icon_keys)
+    findings: list[VisualFinding] = []
+    for path, node in _walk_models(draft, ""):
+        icon = getattr(node, "icon", "")
+        if isinstance(node, Slide | DiagramNode) and icon and icon not in known:
+            findings.append(VisualFinding("unknown_icon", f"{path}.icon", icon))
+        if isinstance(node, ChartPoint) and not any(fact_id.strip() for fact_id in node.fact_ids):
+            point = _excerpt(f"{node.label} {node.value:g}")
+            findings.append(VisualFinding("chart_value_without_fact", path, point))
+        if isinstance(node, Diagram):
+            ids = [n.id for n in node.nodes]
+            for index, node_id in enumerate(ids):
+                if node_id in ids[:index]:
+                    findings.append(VisualFinding("duplicate_node", f"{path}.nodes[{index}]", node_id))
+            for index, edge in enumerate(node.edges):
+                for end in (edge.source, edge.target):
+                    if end not in ids:
+                        findings.append(VisualFinding("unknown_node", f"{path}.edges[{index}]", end))
+    return VisualsResult(findings)
+
+
+def _walk_models(node: object, path: str) -> Iterator[tuple[str, BaseModel]]:
+    """Every model in ``node``, parents before children, with its path."""
+    if isinstance(node, BaseModel):
+        yield path, node
+        for name in type(node).model_fields:
+            yield from _walk_models(getattr(node, name), f"{path}.{name}" if path else name)
+    elif isinstance(node, list | tuple):
+        for index, item in enumerate(cast(list[object], node)):
+            yield from _walk_models(item, f"{path}[{index}]")
 
 
 # --------------------------------------------------------------------- brand

@@ -223,6 +223,13 @@ class Chart(_Schema):
 class DiagramNode(_Schema):
     id: str = Field(description="A short identifier, unique in this diagram, that the edges refer to.")
     label: str = Field(description="A few words for the box.")
+    icon: str = Field(
+        default="",
+        description=(
+            "The key of one pictogram from the icon list in the asset's instructions, copied exactly, "
+            "or an empty string. Decorative: use it only when it helps the reader."
+        ),
+    )
     fact_ids: list[str] = Field(min_length=1, description=_CITE)
 
 
@@ -247,6 +254,13 @@ class Slide(_Schema):
         description="The slide's one message, as a short sentence. Not a label such as 'Overview'."
     )
     layout: SlideLayout = Field(description="The kind of slide. The only presentational choice.")
+    icon: str = Field(
+        default="",
+        description=(
+            "The key of one pictogram from the icon list in the asset's instructions, copied exactly, "
+            "or an empty string. Decorative: use at most one per slide, and only when it fits."
+        ),
+    )
     body: list[Claim] = Field(description="A few short lines of on-slide text.")
     chart: Chart | None = Field(
         description="A chart when the layout is 'chart' and the facts give numbers; else null."

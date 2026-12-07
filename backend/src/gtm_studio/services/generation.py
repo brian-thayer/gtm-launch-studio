@@ -24,6 +24,7 @@ from gtm_studio.domain.checks import (
     StructureResult,
     check_grounding,
     check_structure,
+    check_visuals,
     lint_draft,
 )
 from gtm_studio.domain.clock import utcnow
@@ -176,6 +177,8 @@ class GenerationService:
         if isinstance(draft, BattlecardDraft | DeckDraft):
             structure = check_structure(draft, _competitor_fact_ids(catalog, facts))
             checks["structure"] = _structure_json(structure)
+            visuals = check_visuals(draft, [icon.key for icon in catalog.brand.icons])
+            checks["visuals"] = {"ok": visuals.ok, "findings": [asdict(item) for item in visuals.findings]}
         new = NewAssetVersion(
             snapshot_id=snapshot.id,
             snapshot_hash=snapshot.content_hash,
@@ -313,6 +316,8 @@ def _audit_details(
         details["tier_ok"] = checks["tier"]["ok"]
     if "structure" in checks:
         details["structure_findings"] = len(checks["structure"]["findings"])
+    if "visuals" in checks:
+        details["visuals_findings"] = len(checks["visuals"]["findings"])
     if job_id is not None:
         details["job_id"] = job_id
     return details

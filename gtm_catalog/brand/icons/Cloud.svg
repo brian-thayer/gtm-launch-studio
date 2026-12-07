@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="Cloud" xmlns="http://www.w3.org/2000/svg" width="500" height="500" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 500 500">
+  <defs>
+    <style>
+      .cls-1 {
+        fill: url(#linear-gradient-2);
+      }
+
+      .cls-2 {
+        fill: url(#linear-gradient);
+      }
+    </style>
+    <linearGradient id="linear-gradient" x1="56" y1="2286.98" x2="556" y2="2286.98" gradientTransform="translate(-56 2604) scale(1 -1)" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#881fff"/>
+      <stop offset=".24" stop-color="#a13be7"/>
+      <stop offset=".76" stop-color="#e084aa"/>
+      <stop offset="1" stop-color="#ffa78c"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-2" x1="360.5" y1="2488.7" x2="437.33" y2="2488.7" xlink:href="#linear-gradient"/>
+  </defs>
+  <path class="cls-2" d="M0,357.21c19.21,14.66,42.97,23.76,68.76,23.76h266.43c62.18,0,112.23-50.56,112.23-112.23,0-25.78-8.59-49.54-23.76-68.76l43.48,43.48c20.22,20.22,32.86,48.03,32.86,79.37,0,61.68-50.05,111.22-111.22,111.22H122.35c-30.84,0-59.15-12.64-79.37-32.86L0,357.21Z"/>
+  <path class="cls-1" d="M304.35,65c18.2,23.26,29.32,52.07,29.32,83.92v6.57h1.52c16.68,0,32.36,3.54,46.51,10.11-6.57-22.24-15.67-39.94-34.88-60.16-19.72-19.72-42.47-40.44-42.47-40.44Z"/>
+</svg>
