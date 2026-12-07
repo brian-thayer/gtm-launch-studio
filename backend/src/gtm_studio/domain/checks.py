@@ -137,7 +137,9 @@ def check_structure(draft: BaseModel, competitor_fact_ids: Iterable[str]) -> Str
 
 
 # ------------------------------------------------------------------- visuals
-VisualsRule = Literal["unknown_icon", "unknown_node", "duplicate_node", "chart_value_without_fact"]
+VisualsRule = Literal[
+    "unknown_icon", "unknown_node", "duplicate_node", "chart_value_without_fact", "layout_slot_mismatch"
+]
 
 
 @dataclass(frozen=True)
@@ -168,6 +170,12 @@ def check_visuals(draft: BaseModel, icon_keys: Iterable[str]) -> VisualsResult:
         if isinstance(node, ChartPoint) and not any(fact_id.strip() for fact_id in node.fact_ids):
             point = _excerpt(f"{node.label} {node.value:g}")
             findings.append(VisualFinding("chart_value_without_fact", path, point))
+        if isinstance(node, Slide):
+            for slot, layout in (("chart", "chart"), ("diagram", "diagram")):
+                has = getattr(node, slot) is not None
+                if has != (node.layout == layout):
+                    detail = f"layout {node.layout} with {'a' if has else 'no'} {slot}"
+                    findings.append(VisualFinding("layout_slot_mismatch", path, detail))
         if isinstance(node, Diagram):
             ids = [n.id for n in node.nodes]
             for index, node_id in enumerate(ids):

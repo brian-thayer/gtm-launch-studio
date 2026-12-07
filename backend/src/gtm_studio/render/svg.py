@@ -21,7 +21,7 @@ from gtm_studio.render.model import Theme
 from gtm_studio.render.style import color, font
 
 # Palette roles in the order series and slices take them. Peach is never here (gradients only).
-SERIES_ROLES = ("primary", "accent", "dark", "secondary", "warning", "danger")
+SERIES_ROLES = ("primary", "accent", "dark", "danger", "warning", "secondary")
 YScale = Callable[[float], float]
 WIDTH = 640
 HEIGHT = 360

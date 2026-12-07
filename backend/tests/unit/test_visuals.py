@@ -29,7 +29,7 @@ from gtm_studio.domain.prompting import render_icons
 from gtm_studio.render.html import render_html
 from gtm_studio.render.model import RenderInput, Theme
 from gtm_studio.render.style import color
-from gtm_studio.render.svg import chart_svg, diagram_svg, icon_data_uri
+from gtm_studio.render.svg import SERIES_ROLES, chart_svg, diagram_svg, icon_data_uri
 from gtm_studio.settings import REPO_ROOT
 
 COLORS = {
@@ -76,6 +76,15 @@ def _diagram(kind: str = "flow", icon: str = "") -> Diagram:
         DiagramEdge(source=s, target=t, label="then", fact_ids=FACT) for s, t in ("ab", "bc", "cd", "de")
     ]
     return Diagram.model_validate({"kind": kind, "title": "How a call flows", "nodes": nodes, "edges": edges})
+
+
+def test_chart_colours_are_the_real_catalogs_and_series_colours_contrast_with_white() -> None:
+    real = load_catalog(REPO_ROOT / "gtm_catalog").brand.visual
+    theme = Theme(real.colors, real.fonts)
+    svg = chart_svg(_chart("pie"), theme) + diagram_svg(_diagram(), theme)
+    assert _colours_in(svg) <= {c.upper() for c in real.colors.values()}
+    for index in range(4):  # the first series colours: 3:1 against white (WCAG 1.4.11)
+        assert _contrast(color(theme, SERIES_ROLES[index]), color(theme, "background")) >= 3
 
 
 def _colours_in(svg: str) -> set[str]:
@@ -162,7 +171,7 @@ def test_an_icon_must_be_an_svg_or_a_png() -> None:
 def _slide(**update: Any) -> Slide:
     base: dict[str, Any] = {
         "title": Claim(text="Calls are handled faster", fact_ids=FACT),
-        "layout": "chart",
+        "layout": "chart" if "chart" in update else "diagram" if "diagram" in update else "message",
         "body": [],
         "chart": None,
         "diagram": None,
@@ -174,10 +183,24 @@ def _slide(**update: Any) -> Slide:
 def test_the_visuals_check_passes_a_good_deck() -> None:
     deck = DeckDraft(
         title="Deck",
-        slides=[_slide(icon="launch", chart=_chart(), diagram=_diagram(icon="launch"))],
+        slides=[_slide(icon="launch", chart=_chart()), _slide(diagram=_diagram(icon="launch"))],
         missing_inputs=[],
     )
     assert check_visuals(deck, ["launch"]).ok
+
+
+def test_a_layout_must_match_its_slots() -> None:
+    deck = DeckDraft(
+        title="Deck",
+        slides=[_slide(layout="chart"), _slide(layout="message", chart=_chart())],
+        missing_inputs=[],
+    )
+    findings = check_visuals(deck, []).findings
+    assert [(f.rule, f.path) for f in findings] == [
+        ("layout_slot_mismatch", "slides[0]"),
+        ("layout_slot_mismatch", "slides[1]"),
+    ]
+    assert findings[0].detail == "layout chart with no chart"
 
 
 def test_an_icon_outside_the_list_fails_the_check() -> None:
