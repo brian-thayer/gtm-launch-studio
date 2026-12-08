@@ -8,8 +8,9 @@ name: "Battlecard"
 gate: solution_asset_plan
 audience: internal
 family: battlecard
-# Primary format and the other formats: the user's table, 2026-12-04 (S13b).
-formats: [pptx, html, md, json]
+# Primary format and the other formats: the user's table, 2026-12-04 (S13b). `pdf` was added in S40e (2026-12-08): a
+#   battlecard is read on screen and printed, so it gets an HTML page and a PDF of that page.
+formats: [pptx, html, pdf, md, json]
 primary_format: pptx
 # TODO(confirm): required context is inferred. A battlecard needs what the solution is, why customers care and the
 #   competitor facts (solution.competitors and solution.differentiators, added in S13b). solution.objections is left

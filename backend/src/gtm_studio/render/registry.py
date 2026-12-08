@@ -1,6 +1,6 @@
-"""The family registry: ``(family, format)`` to a renderer. S39b and S40 register theirs here.
+"""The family registry: ``(family, format)`` to a renderer. S39b, S40 and S40e register theirs here.
 
-The battlecard has no HTML or PDF yet (its spec offers HTML): ``NOT_YET`` in the render tests lists it.
+``NOT_YET`` in the render tests lists every format the real catalog offers that has no entry here.
 """
 
 from collections.abc import Callable
@@ -22,7 +22,8 @@ REGISTRY: dict[tuple[str, str], Renderer] = {
     ("generic_doc", "html"): render_html,
     ("classification", "html"): render_html,
     ("deck", "html"): render_html,
-    **{(family, "pdf"): render_pdf for family in ("generic_doc", "classification", "deck")},
+    ("battlecard", "html"): render_html,
+    **{(family, "pdf"): render_pdf for family in ("generic_doc", "classification", "deck", "battlecard")},
     **{(family, "docx"): render_docx for family in ("generic_doc", "classification", "deck")},
     **{(family, "pptx"): render_pptx for family in ("generic_doc", "battlecard", "deck")},
 }

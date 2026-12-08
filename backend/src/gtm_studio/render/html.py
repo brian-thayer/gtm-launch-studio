@@ -1,4 +1,4 @@
-"""The HTML renderer for ``generic_doc`` and ``classification`` drafts (S39).
+"""The HTML renderer for ``generic_doc``, ``classification``, ``deck`` and ``battlecard`` drafts (S39, S40e).
 
 One self-contained page: inline CSS from the catalog's colours and font stacks, the logo inline with
 clearspace, citations as numbered footnotes with a "Sources" list keyed by fact ID, a "Draft, not reviewed"
@@ -14,7 +14,15 @@ from html import escape
 
 from pydantic import ValidationError
 
-from gtm_studio.domain.drafting import Claim, DeckDraft, GenericDraft, TierRecommendation
+from gtm_studio.domain.drafting import (
+    BattlecardDraft,
+    Claim,
+    Comparison,
+    CompetitorBlock,
+    DeckDraft,
+    GenericDraft,
+    TierRecommendation,
+)
 from gtm_studio.domain.errors import InvalidInputError
 from gtm_studio.render.model import Rendered, RenderInput, Theme
 from gtm_studio.render.style import color, font
@@ -54,7 +62,10 @@ def _is_item(text: str) -> bool:
     return text.startswith(("- ", "* "))
 
 
-def _claims(claims: list[Claim], sources: _Sources) -> str:
+def _claims(claims: list[Claim], sources: _Sources, *, items: bool = False) -> str:
+    """Claims as paragraphs and bullet lists. A claim the writer started with ``- `` is a list item, and
+    with ``items`` every claim is (the battlecard's profile and proof points are lists whatever the model
+    wrote)."""
     out: list[str] = []
     in_list = False
     for claim in claims:
@@ -62,11 +73,11 @@ def _claims(claims: list[Claim], sources: _Sources) -> str:
         if not text:
             continue
         marks = sources.marks(claim.fact_ids)
-        if _is_item(text):
+        if items or _is_item(text):
             if not in_list:
                 out.append("<ul>")
                 in_list = True
-            out.append(f"<li>{inline(text[2:].lstrip())}{marks}</li>")
+            out.append(f"<li>{inline(_strip_item(text))}{marks}</li>")
             continue
         if in_list:
             out.append("</ul>")
@@ -132,6 +143,101 @@ def _deck_body(draft: DeckDraft, sources: _Sources, theme: Theme) -> tuple[str, 
 def _strip_item(text: str) -> str:
     text = text.strip()
     return text[2:].lstrip() if _is_item(text) else text
+
+
+def _section(heading: str, body: str) -> str:
+    """A titled section, or nothing when it has no content: an empty section is left out."""
+    return f"<section>\n<h2>{escape(heading)}</h2>\n{body}\n</section>" if body.strip() else ""
+
+
+def _competitor(block: CompetitorBlock, sources: _Sources) -> str:
+    name = block.name.strip()
+    compared = block.compared_on.text.strip()
+    lines = ['<article class="competitor">']
+    if name:
+        lines.append(f"<h3>{escape(name)}</h3>")
+    if compared:
+        lines.append(
+            f"<p><strong>Compared on:</strong> {inline(_strip_item(compared))}"
+            f"{sources.marks(block.compared_on.fact_ids)}</p>"
+        )
+    if profile := _claims(block.profile, sources, items=True):
+        lines.append(profile)
+    if len(lines) == 1:  # nothing to show: no grey box for it
+        return ""
+    lines.append("</article>")
+    return "\n".join(lines)
+
+
+def _comparisons(items: list[Comparison], sources: _Sources) -> str:
+    rows = [
+        f"<li><strong>Against {escape(c.competitor.strip())}:</strong> "
+        f"{inline(_strip_item(c.text))}{sources.marks(c.fact_ids)}</li>"
+        for c in items
+        if c.text.strip()
+    ]
+    return "<ul>\n" + "\n".join(rows) + "\n</ul>" if rows else ""
+
+
+def _objections(draft: BattlecardDraft, sources: _Sources) -> str:
+    """Each objection is a question (the heading) and its answer. With no answer from the facts the card says
+    whom to check with, as the Markdown does. An answer with no question is kept, without a heading."""
+    out: list[str] = []
+    for objection in draft.objections:
+        question = objection.objection.strip()
+        answer = _claims(objection.answer, sources)
+        if not answer and objection.check_with.strip():
+            answer = f"<p>Check with {escape(objection.check_with.strip())}.</p>"
+        if not question and not answer:
+            continue
+        lines = ['<article class="objection">']
+        if question:
+            lines.append(f"<h3>{inline(question)}</h3>")
+        if answer:
+            lines.append(answer)
+        lines.append("</article>")
+        out.append("\n".join(lines))
+    return "\n".join(out)
+
+
+def _talk_track(draft: BattlecardDraft, sources: _Sources) -> str:
+    """Each row is the question and what it tests. A row keeps whichever of the two the writer gave."""
+    rows: list[str] = []
+    for item in draft.talk_track:
+        question = item.question.strip()
+        tests = item.tests.text.strip()
+        pieces: list[str] = []
+        if question:
+            pieces.append(inline(question))
+        if tests:
+            pieces.append(f"<em>Tests:</em> {inline(_strip_item(tests))}{sources.marks(item.tests.fact_ids)}")
+        if pieces:
+            rows.append(f"<li>{' '.join(pieces)}</li>")
+    return "<ul>\n" + "\n".join(rows) + "\n</ul>" if rows else ""
+
+
+def _battlecard_body(draft: BattlecardDraft, sources: _Sources) -> tuple[str, str]:
+    """The Markdown's sections in the Markdown's order (``domain.drafting``), each left out when empty.
+    "Where we differ" and "Where they may win" share a grid that is two columns on a wide page and one on a
+    narrow one (and one wide column when only one of them has content). Sources are numbered in page order,
+    so each part is built where it is placed."""
+    parts = [
+        _section("At a glance", _claims(draft.overview, sources)),
+        _section("The competitors", "\n".join(_competitor(b, sources) for b in draft.competitors)),
+    ]
+    columns = [
+        _section("Where we differ", _comparisons(draft.where_we_win, sources)),
+        _section("Where they may win", _comparisons(draft.where_we_lose, sources)),
+    ]
+    if any(columns):
+        parts.append('<div class="compare">\n' + "\n".join(c for c in columns if c) + "\n</div>")
+    parts += [
+        _section("Objections and answers", _objections(draft, sources)),
+        _section("Proof points", _claims(draft.proof_points, sources, items=True)),
+        _section("Questions to ask the customer", _talk_track(draft, sources)),
+        _questions("Missing inputs", draft.missing_inputs),
+    ]
+    return draft.title.strip(), "\n".join(part for part in parts if part)
 
 
 def _classification_body(
@@ -223,6 +329,12 @@ figcaption {{ min-height: 1rem; }}
 .notes {{ color: var(--muted); font-size: .9rem; }}
 .notes h3 {{ font-size: .9rem; margin: .5rem 0 0; }}
 section.slide {{ break-inside: avoid-page; }}
+.competitor {{ margin: 1rem 0; padding: .25rem 1rem .5rem; background: var(--surface); }}
+.competitor h3 {{ margin-top: .5rem; }}
+.compare {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 0 2rem; }}
+.compare > section {{ min-width: 0; }}
+.objection {{ margin: 1rem 0; padding-left: 1rem; border-left: 3px solid var(--primary); }}
+.objection h3 {{ margin: 0 0 .25rem; }}
 section.sources {{ margin-top: 3rem; border-top: 2px solid var(--primary); }}
 section.sources ol {{ color: var(--muted); font-size: .85rem; }}
 footer {{ margin-top: 2rem; color: var(--muted); font-size: .8rem; }}
@@ -231,6 +343,7 @@ footer {{ margin-top: 2rem; color: var(--muted); font-size: .8rem; }}
   main {{ max-width: none; padding: 0; }}
   h2, h3 {{ break-after: avoid; }}
   li, p {{ break-inside: avoid; }}
+  .objection, .competitor {{ break-inside: avoid; }}
   a {{ color: inherit; text-decoration: none; }}
   .status {{ border-color: #000; }}
 }}
@@ -244,6 +357,8 @@ def render_html(item: RenderInput) -> Rendered:
             title, body = _generic_body(GenericDraft.model_validate(item.content), sources)
         elif item.family == "deck":
             title, body = _deck_body(DeckDraft.model_validate(item.content), sources, item.theme)
+        elif item.family == "battlecard":
+            title, body = _battlecard_body(BattlecardDraft.model_validate(item.content), sources)
         elif item.family == "classification":
             title, body = _classification_body(
                 TierRecommendation.model_validate(item.content), item.tier_labels, sources

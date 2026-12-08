@@ -350,6 +350,46 @@ def test_a_release_note_prints_to_pdf_through_edge(theme: Theme) -> None:
     assert "Proactive outreach" in text and "Draft, not reviewed" in text and F in text
 
 
+@pytest.mark.slow
+def test_a_battlecard_pdf_never_splits_an_objection_across_pages(theme: Theme) -> None:
+    """S40e: an objection's question and the last words of its answer are on one page, for every objection."""
+    try:
+        pdf.find_edge()
+    except UnavailableError:
+        pytest.skip("Microsoft Edge is not installed here")
+    count = 24
+    objections = [
+        Objection(
+            objection=f"Objection number {n:02d}?",
+            answer=[
+                _c(f"Answer {n:02d} begins here. " + "A sentence about the customer. " * 12),
+                _c(f"Answer {n:02d} ends here."),
+            ],
+            check_with="",
+        )
+        for n in range(1, count + 1)
+    ]
+    draft = BattlecardDraft(
+        title="Proactive outreach",
+        overview=[_c("It reaches customers first.")],
+        competitors=[],
+        where_we_win=[],
+        where_we_lose=[],
+        objections=objections,
+        proof_points=[],
+        talk_track=[],
+        missing_inputs=[],
+    )
+    reader = PdfReader(BytesIO(render_pdf(_item(draft, "battlecard", theme, "battlecard")).content))
+    pages = [" ".join(page.extract_text().split()) for page in reader.pages]
+
+    assert len(pages) >= 3
+    for n in range(1, count + 1):
+        asked = [i for i, text in enumerate(pages) if f"Objection number {n:02d}?" in text]
+        ended = [i for i, text in enumerate(pages) if f"Answer {n:02d} ends here." in text]
+        assert asked and asked == ended, f"objection {n} is split across pages {asked} and {ended}"
+
+
 # ------------------------------------------------------- every registered pair
 def _tier() -> TierRecommendation:
     return TierRecommendation(

@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -12,13 +13,19 @@ from gtm_studio.catalog.families import KNOWN_FORMATS
 from gtm_studio.catalog.loader import load_catalog
 from gtm_studio.domain.drafting import (
     FAMILIES,
+    BattlecardDraft,
     Claim,
+    Comparison,
+    CompetitorBlock,
     ConditionSuggestion,
     CriterionAssessment,
     GenericDraft,
     NeighbourTier,
+    Objection,
     Section,
+    TalkTrackQuestion,
     TierRecommendation,
+    render_markdown,
 )
 from gtm_studio.domain.errors import InvalidInputError
 from gtm_studio.render.html import inline, render_html
@@ -161,6 +168,192 @@ def test_a_classification_renders_with_tier_labels() -> None:
     assert "Conditions that may apply" in page and page.count('id="source-') == 5
 
 
+# ------------------------------------------------------------ the battlecard page (S40e)
+RIVAL = "F:competitor.rival_a.strengths"
+BATTLECARD_FACTS = {
+    "F:note.1",
+    "F:note.2",
+    "F:note.3",
+    "F:note.4",
+    RIVAL,
+    "F:competitor.rival_a.positioning",
+}
+
+
+def _battlecard() -> BattlecardDraft:
+    return BattlecardDraft(
+        title="Proactive outreach",
+        overview=[_claim("It reaches customers before they call.", "F:note.1")],
+        competitors=[
+            CompetitorBlock(
+                name="Rival A",
+                compared_on=_claim("Outbound messaging.", "F:competitor.rival_a.positioning"),
+                profile=[_claim("Strong in SMS.", RIVAL), _claim("- No agent hand-off.", RIVAL)],
+            )
+        ],
+        where_we_win=[
+            Comparison(
+                text="We hand the chat to an agent.", competitor="Rival A", fact_ids=["F:note.2", RIVAL]
+            )
+        ],
+        where_we_lose=[Comparison(text="They ship more templates.", competitor="Rival A", fact_ids=[RIVAL])],
+        objections=[
+            Objection(
+                objection="We already send SMS alerts.",
+                answer=[_claim("Alerts do not reach an agent.", "F:note.3")],
+                check_with="",
+            ),
+            Objection(objection="Is it compliant?", answer=[], check_with="Legal"),
+        ],
+        proof_points=[_claim("A pilot cut repeat calls.", "F:note.4")],
+        talk_track=[
+            TalkTrackQuestion(
+                question="What happens when a customer replies?",
+                tests=_claim("Replies reach an agent.", "F:note.2"),
+            )
+        ],
+        missing_inputs=["Win-loss data"],
+    )
+
+
+def _battlecard_page(draft: BattlecardDraft | None = None) -> str:
+    draft = draft or _battlecard()
+    return render_html(_item(draft, "battlecard", md=render_markdown(draft))).content.decode()
+
+
+def test_a_battlecard_page_has_the_markdowns_sections_in_the_markdowns_order() -> None:
+    draft = _battlecard()
+    page = _battlecard_page(draft)
+
+    markdown_headings = re.findall(r"^## (.+)$", render_markdown(draft), flags=re.MULTILINE)
+    assert len(markdown_headings) == 7
+    assert re.findall(r"<h2>(.+?)</h2>", page) == [*markdown_headings, "Missing inputs", "Sources"]
+    assert "Draft, not reviewed" in page and "<h1>Proactive outreach</h1>" in page
+    assert page.count('<article class="competitor">') == 1 and "<h3>Rival A</h3>" in page
+    assert "<strong>Compared on:</strong> Outbound messaging." in page
+    # The profile is a list whatever the writer put in front of each line.
+    assert "<li>Strong in SMS.<sup" in page and "<li>No agent hand-off.<sup" in page
+    assert "<strong>Against Rival A:</strong> We hand the chat to an agent." in page
+    assert "What happens when a customer replies? <em>Tests:</em> Replies reach an agent." in page
+
+
+def test_the_two_comparison_sections_share_one_responsive_grid() -> None:
+    page = _battlecard_page()
+
+    grid = re.search(r'<div class="compare">(.*?)</div>', page, flags=re.DOTALL)
+    assert grid is not None
+    assert re.findall(r"<h2>(.+?)</h2>", grid.group(1)) == ["Where we differ", "Where they may win"]
+    assert "repeat(auto-fit, minmax(18rem, 1fr))" in page
+
+
+def test_every_cited_fact_has_a_footnote_anchor_in_the_sources_list() -> None:
+    page = _battlecard_page()
+
+    linked = {int(n) for n in re.findall(r'href="#source-(\d+)"', page)}
+    listed = {int(n): fact for n, fact in re.findall(r'<li id="source-(\d+)"><code>(.+?)</code></li>', page)}
+    assert set(listed.values()) == BATTLECARD_FACTS
+    assert linked == set(listed) == set(range(1, len(BATTLECARD_FACTS) + 1))
+    # Numbers follow the page: the overview's fact is cited first.
+    assert listed[1] == "F:note.1"
+
+
+def test_an_empty_battlecard_section_is_left_out() -> None:
+    draft = _battlecard().model_copy(
+        update={"where_we_lose": [], "proof_points": [], "competitors": [], "missing_inputs": []}
+    )
+    page = _battlecard_page(draft)
+    headings = re.findall(r"<h2>(.+?)</h2>", page)
+
+    for left_out in ("The competitors", "Where they may win", "Proof points", "Missing inputs"):
+        assert left_out not in headings
+    assert "Where we differ" in headings and "Objections and answers" in headings
+    grid = re.search(r'<div class="compare">(.*?)</div>', page, flags=re.DOTALL)
+    assert grid is not None and grid.group(1).count("<section>") == 1
+
+    nothing = draft.model_copy(update={"where_we_win": []})
+    assert 'class="compare"' not in _battlecard_page(nothing)
+
+
+def test_an_objection_is_a_question_and_its_answer_or_who_to_check_with() -> None:
+    page = _battlecard_page()
+
+    assert page.count('<article class="objection">') == 2
+    assert "<h3>We already send SMS alerts.</h3>\n<p>Alerts do not reach an agent.<sup" in page
+    assert "<h3>Is it compliant?</h3>\n<p>Check with Legal.</p>" in page
+
+
+def test_a_blank_competitor_is_left_out_and_a_row_with_a_blank_question_keeps_its_content() -> None:
+    """Odd writer output must neither draw an empty box nor lose a cited claim (the Markdown keeps both)."""
+    blank = CompetitorBlock(name=" ", compared_on=_claim(" ", "F:note.1"), profile=[])
+    draft = _battlecard().model_copy(
+        update={
+            "competitors": [blank],
+            "objections": [
+                Objection(
+                    objection=" ", answer=[_claim("An answer with no question.", "F:note.3")], check_with=""
+                ),
+                Objection(objection=" ", answer=[], check_with=""),
+            ],
+            "talk_track": [
+                TalkTrackQuestion(question=" ", tests=_claim("Only what it tests.", "F:note.2")),
+                TalkTrackQuestion(question="Only a question?", tests=_claim(" ", "F:note.2")),
+                TalkTrackQuestion(question=" ", tests=_claim(" ", "F:note.2")),
+            ],
+        }
+    )
+    page = _battlecard_page(draft)
+
+    assert 'class="competitor"' not in page and "The competitors" not in page
+    assert page.count('<article class="objection">') == 1
+    assert '<article class="objection">\n<p>An answer with no question.<sup' in page
+    assert "<li><em>Tests:</em> Only what it tests.<sup" in page
+    assert "<li>Only a question?</li>" in page
+    assert "<li></li>" not in page  # the row with neither a question nor a test is gone
+
+
+def test_the_print_css_keeps_an_objection_and_a_competitor_block_on_one_page() -> None:
+    page = _battlecard_page()
+
+    print_css = page[page.index("@media print") :]
+    assert ".objection, .competitor { break-inside: avoid; }" in print_css
+
+
+def test_hostile_battlecard_text_stays_text() -> None:
+    evil = "<script>alert(1)</script><img src=x onerror=alert(2)>"
+    draft = BattlecardDraft(
+        title=evil,
+        overview=[_claim(evil, "F:<script>alert(3)</script>")],
+        competitors=[
+            CompetitorBlock(
+                name=evil, compared_on=_claim(evil, "F:note.1"), profile=[_claim(evil, "F:note.1")]
+            )
+        ],
+        where_we_win=[Comparison(text=evil, competitor=evil, fact_ids=["F:note.1"])],
+        where_we_lose=[Comparison(text=evil, competitor=evil, fact_ids=["F:note.1"])],
+        objections=[Objection(objection=evil, answer=[], check_with=evil)],
+        proof_points=[_claim(evil, "F:note.1")],
+        talk_track=[TalkTrackQuestion(question=evil, tests=_claim(evil, "F:note.1"))],
+        missing_inputs=[evil],
+    )
+    page = _battlecard_page(draft)
+
+    assert "<script" not in page and "<img src=x" not in page
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in page
+
+
+def test_a_battlecard_stored_under_another_schema_is_refused_in_plain_words() -> None:
+    with pytest.raises(InvalidInputError, match="older schema"):
+        render_html(_item(_generic(), "battlecard"))
+
+
+def test_the_real_battlecard_offers_html_and_pdf_for_download() -> None:
+    spec = load_catalog(REPO_ROOT / "gtm_catalog").asset_types["battlecard"].spec
+
+    assert {"html", "pdf"} <= set(spec.formats)
+    assert {"html", "pdf"} <= set(renderable_formats(spec.family, spec.formats))
+    assert spec.primary_format == "pptx"  # the deliverable is unchanged
+
+
 def test_a_draft_without_the_theme_still_renders_with_neutral_values() -> None:
     page = render_html(_item(_generic(), "generic_doc", theme=Theme({}, {}))).content.decode()
     assert "#333333" in page and 'class="logo"' not in page
@@ -189,7 +382,7 @@ def test_the_registry_refuses_a_format_the_spec_lacks_or_nobody_renders_yet() ->
     with pytest.raises(InvalidInputError, match="not available yet"):
         render(item, "mp4", ["html", "mp4"])
     with pytest.raises(InvalidInputError, match="no HTML renderer"):
-        render_html(_item(_generic(), "battlecard"))
+        render_html(_item(_generic(), "launch_video"))
     assert renderable_formats("generic_doc", ["mp4", "html", "md"]) == ["html", "md"]
     assert renderable_formats(None, ["md"]) == []
 
@@ -202,7 +395,6 @@ def test_every_registered_pair_is_a_known_family_and_format() -> None:
 # What the real catalog offers that no renderer makes yet. S39b and S40 shrink this: they must edit it as each
 # format lands, so the gap is always listed here.
 NOT_YET = {
-    "battlecard": ["html"],  # no HTML for the battlecard family yet (S40 left it out; its PPTX is primary)
     "internal_launch_video": ["mp4", "srt", "pptx", "html", "md", "json"],  # the launch_video family (S42)
 }
 

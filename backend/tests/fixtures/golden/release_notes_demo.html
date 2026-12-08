@@ -34,6 +34,12 @@ figcaption { min-height: 1rem; }
 .notes { color: var(--muted); font-size: .9rem; }
 .notes h3 { font-size: .9rem; margin: .5rem 0 0; }
 section.slide { break-inside: avoid-page; }
+.competitor { margin: 1rem 0; padding: .25rem 1rem .5rem; background: var(--surface); }
+.competitor h3 { margin-top: .5rem; }
+.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 0 2rem; }
+.compare > section { min-width: 0; }
+.objection { margin: 1rem 0; padding-left: 1rem; border-left: 3px solid var(--primary); }
+.objection h3 { margin: 0 0 .25rem; }
 section.sources { margin-top: 3rem; border-top: 2px solid var(--primary); }
 section.sources ol { color: var(--muted); font-size: .85rem; }
 footer { margin-top: 2rem; color: var(--muted); font-size: .8rem; }
@@ -42,6 +48,7 @@ footer { margin-top: 2rem; color: var(--muted); font-size: .8rem; }
   main { max-width: none; padding: 0; }
   h2, h3 { break-after: avoid; }
   li, p { break-inside: avoid; }
+  .objection, .competitor { break-inside: avoid; }
   a { color: inherit; text-decoration: none; }
   .status { border-color: #000; }
 }

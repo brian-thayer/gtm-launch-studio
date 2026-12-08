@@ -898,3 +898,24 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - backend (from `backend/`): `uv run pytest` 1507 passed (1 deselected, the Bedrock test); `ruff check`, `ruff format --check`, `pyright` (0 errors) and `lint-imports` (5 contracts kept) clean; `uv run gtm openapi` matches `frontend/openapi.json`.
   - frontend: `npm run test` 203 passed in 19 files; `lint`, `typecheck` and `format:check` clean. (One `ActivityPage` test failed once in the reviewer's run under load and passes alone; this diff does not touch it.)
   - Manual: PowerPoint exported the rebuilt deck to PNG and the chart, diagram and comparison slides were checked by eye, before and after the review fix.
+
+## S40e Battlecard HTML and PDF (2026-12-08)
+- Built:
+  - `_battlecard_body` in `render/html.py`: the Markdown's headings in the Markdown's order (a test compares them), an empty section left out, one `article.competitor` per competitor, "Where we differ" and "Where they may win" in one `.compare` grid (two columns on a wide page, one on a narrow page or when only one has content), each objection an `article.objection` (question, then answer, or "Check with <role>."), and every claim's fact IDs as footnote anchors with the usual "Sources" list.
+  - Registered `(battlecard, html)` and `(battlecard, pdf)` (PDF reuses `html_to_pdf`), added `pdf` to the battlecard spec's `formats`, and removed `battlecard` from `NOT_YET`.
+  - Print CSS: `.objection, .competitor { break-inside: avoid; }`. An Edge test prints 24 long objections and checks that each question and the last words of its answer land on one page.
+  - The viewer's Download menu needed no change: it lists the API's `renderable_formats`, which now include HTML and PDF for the battlecard (pinned on the real catalog).
+  - `backend/CLAUDE.md` renderer notes updated.
+- Deviations:
+  - `_claims` gained an `items=` option, because the competitor profile and proof points are lists whatever the model wrote (as in the Markdown).
+  - The shared stylesheet grew by seven lines, so `release_notes_demo.html` (the golden file) was regenerated. Its diff is those seven lines only.
+  - The "no HTML renderer" test case now uses the `launch_video` family, because a battlecard has one now.
+  - Adding `pdf` changed the catalog version hash: a job queued before this change fails until the worker restarts (the existing rule).
+- Follow-ups:
+  - **The user opens `storage/samples/battlecard-v1.html` and `battlecard-v1.pdf` (made by `storage/samples/make_s40e.py`) and signs off the look.** Open.
+  - A bold lead-in ("Against Rival A:", "Compared on:") barely stands out: the page's body weight is 300 and `strong` steps only to 400. The same holds on every HTML page, so a fix belongs in the shared stylesheet, decided with the user.
+- Review: `code-reviewer` gave PASS WITH NITS, no blocking items. Both nits are fixed with a test: an empty competitor block no longer draws a grey box, and an objection or talk-track row with a blank question keeps its cited content.
+- Verification:
+  - backend (from `backend/`): `uv run pytest` 1520 passed (1 deselected, the Bedrock test), the real Edge prints included; `ruff check`, `ruff format --check`, `pyright` (0 errors) and `lint-imports` (5 contracts kept) clean.
+  - frontend: `npm run test` 203 passed in 19 files; `typecheck` clean.
+  - Manual: the sample's HTML was screenshotted in Edge at 1100 px and 520 px (two columns, then one), and the PDF's text layout was read with `pdftotext -layout`. The PDF was not viewed as an image.
