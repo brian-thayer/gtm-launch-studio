@@ -129,6 +129,15 @@ class Terminology(_Model):
     banned_external: list[str] = []
 
 
+class SpellingPair(_Model):
+    """A UK spelling and the US one that replaces it (S40f), as lower-case stems. The check matches the UK
+    stem alone or with a common ending (``colour``: colours, coloured, colourful) and suggests the US stem
+    with the same ending. ``us`` is required: a pair with no US form can't suggest anything."""
+
+    uk: str
+    us: str
+
+
 class VisualUi(_Model):
     """How the app's own screens wear the brand (ADR-0008). ``gradient`` names 2 or 3 ``colors`` keys for
     the brand stripe; ``icons`` maps a UI slot (``documents``, ``empty``, ...) to a pictogram file path
@@ -185,6 +194,7 @@ class Brand(_Model):
     terminology: Terminology
     visual: Visual
     icons: list[IconEntry] = []  # ``brand/icons.yaml``; empty when the catalog has none
+    spelling: list[SpellingPair] = []  # ``brand/spelling.yaml``; empty when the catalog has none
 
     def icon_files(self) -> list[tuple[str, str]]:
         """``(where, path)`` for each icon in the library."""

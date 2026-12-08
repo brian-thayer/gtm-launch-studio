@@ -919,3 +919,28 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - backend (from `backend/`): `uv run pytest` 1520 passed (1 deselected, the Bedrock test), the real Edge prints included; `ruff check`, `ruff format --check`, `pyright` (0 errors) and `lint-imports` (5 contracts kept) clean.
   - frontend: `npm run test` 203 passed in 19 files; `typecheck` clean.
   - Manual: the sample's HTML was screenshotted in Edge at 1100 px and 520 px (two columns, then one), and the PDF's text layout was read with `pdftotext -layout`. The PDF was not viewed as an image.
+
+## S40f US spelling check in the brand lint (2026-12-08)
+- Built:
+  - `gtm_catalog/brand/spelling.yaml` (optional): 66 UK/US stem pairs in seven groups (-our/-or, -re/-er, -ce/-se, 26 -ise verbs, -ogue, doubled l, a few others). The header explains how a stem matches and lists what is left out on purpose (`analyse`, `emphasise`, `utilise`, `cancelled`, `whilst`).
+  - `SpellingPair` and `Brand.spelling`, loaded by `catalog/loader.py` and listed in `loaded_files`, so the file is hashed and its markers counted.
+  - `catalog_rules._check_spelling`: a blank US form, a repeated UK stem, a stem that is not 2 to 40 lower-case letters, a pair that changes nothing and a US stem that is also a UK stem are errors. A pair with no `us` key fails to load and names `spelling.N.us`.
+  - `checks.lint_brand` and `lint_draft` take `spelling=`: a UK stem, alone or with one of `SPELLING_ENDINGS`, is a soft finding (`rule: "spelling"`) that suggests the US stem with the same ending and the written case. It skips product names, fact IDs, double-quoted text and `>` block quotes, and a word an `avoid` or `never` finding already covers. `GenerationService` passes the catalog's list.
+  - The API contract (`frontend/openapi.json`, `src/api/schema.d.ts`) gained `spelling` on `Brand`, and the `catalogBrand` test fixture got `spelling: []`.
+  - `backend/CLAUDE.md` and `gtm_catalog/CLAUDE.md` updated.
+- Deviations:
+  - The card's `catalog validate --strict` check was changed to non-strict. Strict fails on 26 errors that this step did not add (16 "no gold examples", 10 "asset has no asset type folder yet"); S27a made the same change. Non-strict gives 0 errors, and `spelling.yaml` adds no warning.
+  - The endings are a code constant (English word endings, not taxonomy), longer than the card's four, because the `-ise` verbs need `e`, `er` and `ational`. The US stem takes the same ending, so a word whose stem plus an ending is also a US word (`analyse`, `emphasise`) is left out.
+  - The regenerated API contract and the fixture line are outside the card's file list; `Brand` is the response of `GET /api/catalog/brand`, so `test_openapi_contract.py` needs them.
+  - Size: 281 added lines of source and catalog (97 of them the spelling list) and 354 of tests, so inside the card's 150 to 300 lines for code and list, with tests on top.
+- Follow-ups (all in the card):
+  - Add `spelling: "US spelling"` to `BRAND_RULE` in `DraftViewer.tsx` (a finding has no label of its own now).
+  - The writer's prompt does not carry the list, so a model that copies a UK spelling from a fact is caught only afterwards. Decide separately: it changes the cache-stable prefix.
+  - Two UK spellings remain in the catalog's own text: `modelled` (`asset_types/onboarding_guide/spec.yaml`) and `labelled` (`asset_types/tier_classification/rubric.md`).
+  - A bare stem that is a real word ("de minimis" gives "minimiz"); the Brand tab does not show the list.
+- Review: `code-reviewer` gave PASS WITH NITS, no blocking items. Fixed: a stale test docstring, and the block-quote rule (a claim starting "> 50% of organisations" skipped its check; now a `>` before a number, or after four spaces of indent, is not a quote), with a test. The user reviewed the list and kept it as drafted.
+- Verification:
+  - backend (from `backend/`): `uv run pytest` 1577 passed (1 deselected, the Bedrock test), exit status 0; `ruff check`, `ruff format --check`, `pyright` (0 errors) and `lint-imports` (5 contracts kept) clean; `uv run gtm catalog validate` 0 errors.
+  - frontend: `npm run test` 203 passed in 19 files; `typecheck`, `lint` and `format:check` clean.
+  - The first full run failed once, on `test_committed_openapi_matches_the_backend`: a docstring that is also the schema description was re-wrapped after the contract was regenerated. Regenerated again, then the full suite passed.
+  - Sample drafts: all six drafts built by `storage/samples/make.py`, `make_s40.py` and `make_s40e.py` have no spelling findings.

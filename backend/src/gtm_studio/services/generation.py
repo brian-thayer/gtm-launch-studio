@@ -175,7 +175,7 @@ class GenerationService:
 
         hashes = {fact.id: fact.value_hash for fact in facts}
         grounding = check_grounding(draft, hashes)
-        brand = lint_draft(draft, catalog.brand.terminology, spec.audience)
+        brand = lint_draft(draft, catalog.brand.terminology, spec.audience, spelling=catalog.brand.spelling)
         checks: dict[str, Any] = {"grounding": _grounding_json(grounding), "brand": _brand_json(brand)}
         if isinstance(draft, TierRecommendation):
             checks["tier"] = _tier_check(catalog, draft)

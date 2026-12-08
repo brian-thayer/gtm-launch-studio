@@ -932,6 +932,11 @@ export interface components {
             icons: components["schemas"]["IconEntry"][];
             /** Legal Md */
             legal_md: string;
+            /**
+             * Spelling
+             * @default []
+             */
+            spelling: components["schemas"]["SpellingPair"][];
             terminology: components["schemas"]["Terminology"];
             visual: components["schemas"]["Visual"];
             /** Voice Md */
@@ -1613,6 +1618,18 @@ export interface components {
             label: string;
             /** Seq */
             seq: number;
+        };
+        /**
+         * SpellingPair
+         * @description A UK spelling and the US one that replaces it (S40f), as lower-case stems. The check matches the UK
+         *     stem alone or with a common ending (``colour``: colours, coloured, colourful) and suggests the US stem
+         *     with the same ending. ``us`` is required: a pair with no US form can't suggest anything.
+         */
+        SpellingPair: {
+            /** Uk */
+            uk: string;
+            /** Us */
+            us: string;
         };
         /** Terminology */
         Terminology: {

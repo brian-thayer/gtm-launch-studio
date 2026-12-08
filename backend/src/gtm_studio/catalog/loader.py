@@ -21,6 +21,7 @@ from gtm_studio.domain.catalog import (
     IconEntry,
     Lifecycle,
     Rubric,
+    SpellingPair,
     Terminology,
     Tiers,
     Visual,
@@ -54,6 +55,12 @@ class _IconsFile(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     icons: list[IconEntry] = []
+
+
+class _SpellingFile(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    spelling: list[SpellingPair] = []
 
 
 class _RubricFrontmatter(BaseModel):
@@ -90,7 +97,15 @@ def loaded_files(root: Path) -> list[Path]:
     candidates = [root / _LIFECYCLE, root / _TIERS, root / _CONTEXT_KEYS, root / _COMPETITORS]
     candidates += [
         root / _BRAND / name
-        for name in ("voice.md", "claims.md", "legal.md", "terminology.yaml", "visual.yaml", "icons.yaml")
+        for name in (
+            "voice.md",
+            "claims.md",
+            "legal.md",
+            "terminology.yaml",
+            "visual.yaml",
+            "icons.yaml",
+            "spelling.yaml",
+        )
     ]
     for folder in _asset_type_dirs(root):
         candidates += [folder / name for name in ("spec.yaml", "prompt.md", "rubric.md")]
@@ -167,7 +182,15 @@ def _load_brand(folder: Path) -> Brand:
         terminology=_load_yaml_model(Terminology, folder / "terminology.yaml"),
         visual=_load_yaml_model(Visual, folder / "visual.yaml"),
         icons=_load_icons(folder / "icons.yaml"),
+        spelling=_load_spelling(folder / "spelling.yaml"),
     )
+
+
+def _load_spelling(path: Path) -> list[SpellingPair]:
+    """The UK to US spelling pairs (S40f). Optional: a catalog without ``brand/spelling.yaml`` checks none."""
+    if not path.is_file():
+        return []
+    return _validated(_SpellingFile, _read_yaml(path) or {}, path).spelling
 
 
 def _load_icons(path: Path) -> list[IconEntry]:

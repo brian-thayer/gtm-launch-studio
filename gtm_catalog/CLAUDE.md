@@ -11,6 +11,7 @@ This folder is the single source of truth for brand, lifecycle gates, launch tie
 - `brand/`:
   - `voice.md`: tone and dos and don'ts, with short examples.
   - `terminology.yaml`: product names, preferred and avoided terms, and phrases banned in external copy.
+  - `spelling.yaml` (S40f, optional): UK stems and the US stems to suggest (`spelling: [{uk: colour, us: color}, ...]`), checked against every draft as a soft brand finding. A stem matches alone or with a common ending (`s`, `ed`, `ing`, `ation`, ...) and the US stem takes the same ending, so write the stem the two spellings share (`organis` and `organiz`, not `organise`). Leave out a word whose stem plus an ending is also a US word (`analyse`: `analyses`; `emphasise`: `emphasis`). A missing `us`, a duplicate `uk` and a pair that changes nothing are validator errors. The check skips product names from `terminology.yaml`, fact IDs and quoted text. The file is optional.
   - `claims.md`: approved claims and proof rules.
   - `legal.md`: Beta/GA language, forward-looking statements and disclaimers.
   - `visual.yaml`: colours, fonts and logo file paths (relative to the catalog folder), plus an optional `ui` block for the app's own theme (ADR-0008): `gradient` (2 or 3 `colors` keys) and `icons` (UI slot → pictogram path). The validator requires `#RRGGBB` colours, font stacks without CSS syntax, and relative `.svg`/`.png` paths that exist. The app serves the logo and icons on open routes, so put nothing confidential in them.

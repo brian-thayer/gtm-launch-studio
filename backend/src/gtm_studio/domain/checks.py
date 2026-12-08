@@ -7,18 +7,21 @@
 - **Brand lint** over the catalog's ``terminology.yaml`` (invariant 7: no word list in code). As that file
   says, only ``banned_external`` in an external asset is a hard failure; an avoid-term and a ``never``
   spelling of a product name are soft flags. First-use full-name rules are prose, left to the judges (S35).
+- **US spelling** (S40f) over the catalog's ``brand/spelling.yaml``: a UK stem, alone or with a common ending,
+  is a soft flag that suggests the US word. It leaves alone a product name, a fact ID, a quotation and any
+  word a terminology flag already covers.
 
 Matching is case-insensitive on whole words: a term is never found inside a longer word.
 """
 
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Literal, cast
 
 from pydantic import BaseModel
 
-from gtm_studio.domain.catalog import Terminology
+from gtm_studio.domain.catalog import SpellingPair, Terminology
 from gtm_studio.domain.drafting import (
     ChartPoint,
     Comparison,
@@ -31,11 +34,12 @@ from gtm_studio.domain.drafting import (
     iter_cited,
     iter_texts,
 )
+from gtm_studio.domain.llm import FACT_ID_PATTERN
 from gtm_studio.domain.solution import FACT_ID_PREFIX
 
 EXCERPT_MAX_CHARS = 300
 
-BrandRule = Literal["banned_external", "avoid", "product_name"]
+BrandRule = Literal["banned_external", "avoid", "product_name", "spelling"]
 
 
 def normalise_fact_id(fact_id: str) -> str:
@@ -242,38 +246,138 @@ def _pattern(term: str) -> re.Pattern[str]:
     return re.compile(r"(?<!\w)" + r"\s+".join(words) + r"(?!\w)", re.IGNORECASE)
 
 
-def _find(rule: BrandRule, term: str, suggestion: str, text: str, path: str) -> list[BrandFinding]:
+Span = tuple[int, int]
+
+
+def _find(
+    rule: BrandRule, term: str, suggestion: str, text: str, path: str, taken: list[Span] | None = None
+) -> list[BrandFinding]:
+    """Every whole-word match of ``term``. The span of each is added to ``taken`` when given, so a later
+    check can leave that part of the text alone."""
     if not term.strip():
         return []
-    return [
-        BrandFinding(rule, match.group(0), suggestion, _excerpt(text), path)
-        for match in _pattern(term).finditer(text)
-    ]
+    found: list[BrandFinding] = []
+    for match in _pattern(term).finditer(text):
+        found.append(BrandFinding(rule, match.group(0), suggestion, _excerpt(text), path))
+        if taken is not None:
+            taken.append(match.span())
+    return found
 
 
-def lint_brand(text: str, terminology: Terminology, audience: str, *, path: str = "") -> BrandResult:
-    """The terminology findings in one piece of text. ``audience`` is the asset's (``external`` makes a
-    ``banned_external`` phrase a hard failure; in an internal asset it is not reported)."""
+def lint_brand(
+    text: str,
+    terminology: Terminology,
+    audience: str,
+    *,
+    path: str = "",
+    spelling: Sequence[SpellingPair] = (),
+) -> BrandResult:
+    """The terminology and spelling findings in one piece of text. ``audience`` is the asset's (``external``
+    makes a ``banned_external`` phrase a hard failure; in an internal asset it is not reported). ``spelling``
+    is the catalog's UK to US list; with none, there is no spelling check."""
     hard: list[BrandFinding] = []
     soft: list[BrandFinding] = []
+    taken: list[Span] = []
     if audience == "external":
         for phrase in terminology.banned_external:
-            hard += _find("banned_external", phrase, "remove it from an external asset", text, path)
+            hard += _find("banned_external", phrase, "remove it from an external asset", text, path, taken)
     for term in terminology.preferred:
         for avoid in term.avoid:
-            soft += _find("avoid", avoid, term.use, text, path)
+            soft += _find("avoid", avoid, term.use, text, path, taken)
     for product in terminology.product_names:
         for wrong in product.never:
-            soft += _find("product_name", wrong, product.name, text, path)
+            soft += _find("product_name", wrong, product.name, text, path, taken)
+    soft += _spelling_findings(text, terminology, spelling, taken, path)
     return BrandResult(hard, soft)
 
 
-def lint_draft(draft: BaseModel, terminology: Terminology, audience: str) -> BrandResult:
+def lint_draft(
+    draft: BaseModel,
+    terminology: Terminology,
+    audience: str,
+    *,
+    spelling: Sequence[SpellingPair] = (),
+) -> BrandResult:
     """``lint_brand`` over every string a reader of ``draft`` sees, with each finding's path."""
     hard: list[BrandFinding] = []
     soft: list[BrandFinding] = []
     for path, text in iter_texts(draft):
-        result = lint_brand(text, terminology, audience, path=path)
+        result = lint_brand(text, terminology, audience, path=path, spelling=spelling)
         hard += result.hard
         soft += result.soft
     return BrandResult(hard, soft)
+
+
+# ------------------------------------------------------------------ spelling
+# The endings a UK stem may take (S40f). They are English word endings, not GTM taxonomy (invariant 7): the
+# words are in the catalog's ``brand/spelling.yaml``. The US stem takes the same ending, so a stem is chosen
+# for that to hold (``colour`` and ``color`` both take ``s``, ``ed``, ``ing`` and ``ful``).
+SPELLING_ENDINGS = (
+    *("s", "e", "es", "ed", "ing", "ings", "er", "ers"),
+    *("ation", "ations", "ational", "al", "ally", "able", "ably", "ite", "ites", "ful", "less"),
+)
+
+# Text that quotes someone is not ours to correct: a pair of double quotes (straight ones within one line,
+# so a stray inch mark can't swallow a page) and a Markdown block quote line (a ``>`` after at most three
+# spaces, and not one that goes before a number: "> 50% of organisations" says "more than", it quotes nobody).
+_QUOTED = re.compile(r"“[^“”]*”|\"[^\"\n]*\"|^[ \t]{0,3}>(?![ \t]*\d).*$", re.MULTILINE)
+
+
+def _spelling_pattern(pairs: Sequence[SpellingPair]) -> re.Pattern[str]:
+    """One pattern for every UK stem: a whole word that is a stem, alone or with one ending. Longer stems come
+    first, so ``centred`` is tried before ``centre``."""
+    stems = sorted({pair.uk.lower() for pair in pairs if pair.uk.strip()}, key=len, reverse=True)
+    endings = sorted(SPELLING_ENDINGS, key=len, reverse=True)
+    return re.compile(
+        rf"(?<!\w)(?P<stem>{'|'.join(map(re.escape, stems))})(?P<end>{'|'.join(endings)})?(?!\w)",
+        re.IGNORECASE,
+    )
+
+
+def _protected_spans(text: str, terminology: Terminology) -> list[Span]:
+    """Where a spelling is not ours to change: a fact ID (a keypath can hold a UK word), a product name as
+    the catalog writes it (some keep a UK spelling) and a quotation."""
+    spans = [match.span() for match in FACT_ID_PATTERN.finditer(text)]
+    spans += [match.span() for match in _QUOTED.finditer(text)]
+    for product in terminology.product_names:
+        if product.name.strip():
+            spans += [match.span() for match in _pattern(product.name).finditer(text)]
+    return spans
+
+
+def _overlaps(span: Span, others: Iterable[Span]) -> bool:
+    return any(span[0] < end and start < span[1] for start, end in others)
+
+
+def _match_case(written: str, suggestion: str) -> str:
+    """``suggestion`` in the case ``written`` used: all capitals, a capital first letter, or neither."""
+    if len(written) > 1 and written.isupper():
+        return suggestion.upper()
+    if written[:1].isupper():
+        return suggestion[:1].upper() + suggestion[1:]
+    return suggestion
+
+
+def _spelling_findings(
+    text: str,
+    terminology: Terminology,
+    pairs: Sequence[SpellingPair],
+    taken: Sequence[Span],
+    path: str,
+) -> list[BrandFinding]:
+    """A soft finding for each UK spelling in ``text``, with the US word as its suggestion. ``taken`` is what
+    a terminology flag already covers (``contact centre`` is one finding, not two)."""
+    if not any(pair.uk.strip() for pair in pairs):
+        return []
+    skip = [*taken, *_protected_spans(text, terminology)]
+    us_stem = {pair.uk.lower(): pair.us for pair in pairs}
+    found: list[BrandFinding] = []
+    for match in _spelling_pattern(pairs).finditer(text):
+        if _overlaps(match.span(), skip):
+            continue
+        written = match.group(0)
+        suggestion = us_stem[match.group("stem").lower()] + (match.group("end") or "").lower()
+        found.append(
+            BrandFinding("spelling", written, _match_case(written, suggestion), _excerpt(text), path)
+        )
+    return found

@@ -1,0 +1,97 @@
+# US English spelling: UK stems the draft check flags, and the US stem it suggests (S40f).
+# source: voice.md ("Use US English spelling") and the UX guide 5.1. The word list itself is drafted from the common
+# UK/US differences, not from a source document. The user reviewed it and kept it as drafted, 2026-12-08.
+# Add the UK spellings you see in drafts, and remove any you want to keep.
+#
+# How it works: a UK stem matches as a whole word, alone or with one common ending (s, e, es, ed, ing, ings, er, ers,
+# ation, ations, ational, al, ally, able, ably, ite, ites, ful, less). The suggestion is the US stem with the same ending:
+# "colours" gives "colors", "organisations" gives "organizations". So pick a stem that the US stem can share. When that
+# is not possible, list the exact words as separate pairs (centred and centring below).
+# The finding is a soft flag. It skips product names (terminology.yaml), fact IDs, text in double quotes and block quotes.
+#
+# Left out on purpose:
+#   analyse, emphasise: their -es form is also a US word (analyses, emphasis), so a stem would flag correct text.
+#   utilise: terminology.yaml already says to write "use" instead of "utilize".
+#   cancelled, cancellation: standard in US English too.
+#   advertise, exercise, compromise, promise and similar: written with -ise in the US as well.
+#   whilst, amongst, learnt: word choices, not spellings.
+spelling:
+  # -our to -or
+  - { uk: colour, us: color }
+  - { uk: behaviour, us: behavior }
+  - { uk: favour, us: favor }
+  - { uk: honour, us: honor }
+  - { uk: labour, us: labor }
+  - { uk: neighbour, us: neighbor }
+  - { uk: flavour, us: flavor }
+
+  # -re to -er
+  - { uk: centre, us: center }
+  - { uk: centred, us: centered }
+  - { uk: centring, us: centering }
+  - { uk: metre, us: meter }
+  - { uk: litre, us: liter }
+  - { uk: fibre, us: fiber }
+  - { uk: theatre, us: theater }
+
+  # -ce to -se (the noun licence; the verb license is the same in both)
+  - { uk: licence, us: license }
+  - { uk: defence, us: defense }
+  - { uk: offence, us: offense }
+
+  # -ise to -ize
+  - { uk: organis, us: organiz }
+  - { uk: recognis, us: recogniz }
+  - { uk: realis, us: realiz }
+  - { uk: optimis, us: optimiz }
+  - { uk: minimis, us: minimiz }
+  - { uk: maximis, us: maximiz }
+  - { uk: customis, us: customiz }
+  - { uk: personalis, us: personaliz }
+  - { uk: prioritis, us: prioritiz }
+  - { uk: summaris, us: summariz }
+  - { uk: standardis, us: standardiz }
+  - { uk: synchronis, us: synchroniz }
+  - { uk: authoris, us: authoriz }
+  - { uk: categoris, us: categoriz }
+  - { uk: centralis, us: centraliz }
+  - { uk: finalis, us: finaliz }
+  - { uk: initialis, us: initializ }
+  - { uk: localis, us: localiz }
+  - { uk: normalis, us: normaliz }
+  - { uk: specialis, us: specializ }
+  - { uk: virtualis, us: virtualiz }
+  - { uk: visualis, us: visualiz }
+  - { uk: capitalis, us: capitaliz }
+  - { uk: monetis, us: monetiz }
+  - { uk: digitis, us: digitiz }
+  - { uk: modernis, us: moderniz }
+
+  # -ogue to -og
+  - { uk: catalogue, us: catalog }
+  - { uk: catalogued, us: cataloged }
+  - { uk: cataloguing, us: cataloging }
+  - { uk: analogue, us: analog }
+
+  # a doubled l that the US writes once, and the reverse
+  - { uk: modell, us: model }
+  - { uk: labell, us: label }
+  - { uk: travell, us: travel }
+  - { uk: diall, us: dial }
+  - { uk: signall, us: signal }
+  - { uk: channell, us: channel }
+  - { uk: fulfil, us: fulfill }
+  - { uk: fulfilment, us: fulfillment }
+  - { uk: instalment, us: installment }
+
+  # other differences
+  - { uk: programme, us: program }
+  - { uk: cheque, us: check }
+  - { uk: grey, us: gray }
+  - { uk: judgement, us: judgment }
+  - { uk: acknowledgement, us: acknowledgment }
+  - { uk: enquir, us: inquir }
+  - { uk: enquiry, us: inquiry }
+  - { uk: enquiries, us: inquiries }
+  - { uk: practis, us: practic }
+  - { uk: artefact, us: artifact }

@@ -270,6 +270,7 @@ export const catalogBrand: Brand = {
   claims_md: "Only claim what is true.",
   legal_md: "Ask legal first.",
   icons: [],
+  spelling: [],
   terminology: {
     product_names: [{ name: "Widget", rules: "Always capitalised", never: ["widgit"] }],
     preferred: [{ use: "customer", avoid: ["user"] }],

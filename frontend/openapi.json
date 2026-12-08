@@ -641,6 +641,14 @@
             "title": "Legal Md",
             "type": "string"
           },
+          "spelling": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SpellingPair"
+            },
+            "title": "Spelling",
+            "type": "array"
+          },
           "terminology": {
             "$ref": "#/components/schemas/Terminology"
           },
@@ -2528,6 +2536,26 @@
           "seq"
         ],
         "title": "SourceResponse",
+        "type": "object"
+      },
+      "SpellingPair": {
+        "additionalProperties": false,
+        "description": "A UK spelling and the US one that replaces it (S40f), as lower-case stems. The check matches the UK\nstem alone or with a common ending (``colour``: colours, coloured, colourful) and suggests the US stem\nwith the same ending. ``us`` is required: a pair with no US form can't suggest anything.",
+        "properties": {
+          "uk": {
+            "title": "Uk",
+            "type": "string"
+          },
+          "us": {
+            "title": "Us",
+            "type": "string"
+          }
+        },
+        "required": [
+          "uk",
+          "us"
+        ],
+        "title": "SpellingPair",
         "type": "object"
       },
       "Terminology": {

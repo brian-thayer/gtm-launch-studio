@@ -342,6 +342,33 @@ def _check_brand(catalog: Catalog, out: _Issues) -> None:
             out.error(f"brand/{name}", "the file is empty")
     _check_visual(catalog, out)
     _check_icons(catalog, out)
+    _check_spelling(catalog, out)
+
+
+_SPELLING = "brand/spelling.yaml"
+SPELLING_STEM = re.compile(r"[a-z]{2,40}")
+
+
+def _check_spelling(catalog: Catalog, out: _Issues) -> None:
+    """Each pair must be able to flag something and suggest something (S40f): both stems are plain lower-case
+    letters, the US one is present, the two differ (or correct text would be flagged), no UK stem is listed
+    twice (two entries would give two findings for one word), and no US stem is also a UK stem."""
+    pairs = catalog.brand.spelling
+    uk_stems = {pair.uk for pair in pairs}
+    for stem in _duplicates(pair.uk for pair in pairs):
+        out.error(f"{_SPELLING}: {stem}", "the UK stem is listed twice")
+    for pair in pairs:
+        where = f"{_SPELLING}: {pair.uk or '(blank)'}"
+        if not pair.us.strip():
+            out.error(where, "missing the US form: give the spelling to suggest")
+        elif not SPELLING_STEM.fullmatch(pair.us):
+            out.error(where, f"US stem {pair.us!r} must be 2 to 40 lower-case letters")
+        if not SPELLING_STEM.fullmatch(pair.uk):
+            out.error(where, f"UK stem {pair.uk!r} must be 2 to 40 lower-case letters")
+        if pair.uk == pair.us:
+            out.error(where, "the UK and US stems are the same, so correct text would be flagged")
+        elif pair.us in uk_stems:
+            out.error(where, f"the US stem {pair.us!r} is also listed as a UK stem")
 
 
 _VISUAL = "brand/visual.yaml"

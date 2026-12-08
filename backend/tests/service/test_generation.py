@@ -341,6 +341,37 @@ def test_a_draft_citing_an_unknown_id_is_stored_but_flagged(
     assert [fact_id for fact_id, _ in version.manifest] == ["F:note.1"]  # only cited facts that exist
 
 
+def test_a_uk_spelling_in_a_draft_is_a_soft_brand_finding_with_the_us_word(
+    make_solution: Callable[..., Solution],
+    context: ContextService,
+    build: Callable[[MockLLM], GenerationService],
+    uow_factory: UnitOfWorkFactory,
+) -> None:
+    solution = make_solution(REAL.tiers_by_rank()[-1].key)
+    snapshot_id = context.build_snapshot(None, solution.id).snapshot.id
+    draft = GenericDraft(
+        title="T",
+        sections=[
+            Section(
+                heading="H",
+                claims=[Claim(text="Contact centres and organised teams.", fact_ids=["F:note.1"])],
+            )
+        ],
+        missing_inputs=[],
+    )
+    result = build(MockLLM([draft])).generate_asset(None, solution.id, A_GENERIC, snapshot_id)
+
+    brand = result.version.checks["brand"]
+    assert brand["ok"] is True and brand["hard"] == []  # a soft flag never fails the draft
+    found = [(f["rule"], f["matched"], f["suggestion"], f["path"]) for f in brand["soft"]]
+    assert found == [
+        ("spelling", "centres", "centers", "sections[0].claims[0].text"),
+        ("spelling", "organised", "organized", "sections[0].claims[0].text"),
+    ]
+    (details,) = _events(uow_factory, solution.id)
+    assert details["brand_soft"] == 2 and "centres" not in json.dumps(details)  # counts only
+
+
 def test_the_audit_event_holds_ids_and_counts_and_no_draft_text(
     make_solution: Callable[..., Solution],
     context: ContextService,
