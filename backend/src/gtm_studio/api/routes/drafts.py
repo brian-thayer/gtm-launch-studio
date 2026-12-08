@@ -14,8 +14,9 @@ from gtm_studio.api.deps import CatalogServiceDep, DraftServiceDep
 from gtm_studio.auth.deps import require
 from gtm_studio.domain.errors import NotFoundError
 from gtm_studio.domain.identity import Actor, Permission
-from gtm_studio.render.model import OfficeTheme, RenderInput, Theme
+from gtm_studio.render.model import RenderInput, Theme
 from gtm_studio.render.registry import render
+from gtm_studio.render.theme import office_theme
 
 router = APIRouter(tags=["drafts"])
 
@@ -62,14 +63,13 @@ def render_draft(
         raise NotFoundError("this asset type is no longer in the catalog")
     branding = catalog.branding_view()
     logo = _logo(catalog) if branding.has_logo else None
-    office = catalog.office_branding()
     theme = Theme(
         colors=branding.colors,
         fonts=branding.fonts,
         logo=logo[0] if logo else None,
         logo_media_type=logo[1] if logo else None,
         icons=catalog.writer_icons(),
-        office=OfficeTheme(office.fonts, office.deck_template, office.layouts, office.theme_colors),
+        office=office_theme(catalog),
     )
     version = found.version
     item = RenderInput(
@@ -88,6 +88,7 @@ def render_draft(
         snapshot_hash=version.snapshot_hash,
         catalog_version_hash=version.catalog_version_hash,
         theme=theme,
+        max_slides=found.max_slides,
     )
     rendered = render(item, format, found.formats)
     headers = {**HEADERS, "Content-Disposition": f'attachment; filename="{_safe_name(rendered.file_name)}"'}

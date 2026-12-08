@@ -92,6 +92,7 @@ def test_files_lists_the_logo_then_icons_by_slot() -> None:
 def test_a_full_office_block_is_clean(catalog_min: Catalog) -> None:
     office = VisualOffice(
         fonts={"heading": "Montserrat Medium", "body": "Roboto Light"},
+        font_files={"Montserrat Medium": "brand/fonts/Montserrat-Medium.ttf", "Roboto Light": "r.otf"},
         deck_template="brand/templates/deck.pptx",
         layouts={"title": "Cover", "section": "One column"},
         theme_colors={"accent1": "primary", "dk1": "accent"},
@@ -113,4 +114,29 @@ def test_office_values_are_checked(catalog_min: Catalog) -> None:
         (f"{WHERE}: office.layouts", "'agenda' is not a slide layout hint or 'section'"),
         (f"{WHERE}: office.theme_colors", "'accent9' is not a theme colour slot"),
         (f"{WHERE}: office.theme_colors.dk1", "'no_such_role' is not a key of colors"),
+    ]
+
+
+def test_a_font_file_names_a_family_the_catalog_uses_and_a_ttf_or_otf_inside_the_folder(
+    catalog_min: Catalog,
+) -> None:
+    office = VisualOffice(
+        fonts={"heading": "Montserrat Medium"},
+        font_files={
+            "Montserrat Medium": "brand/fonts/m.woff2",
+            "Other Family": "brand/fonts/o.ttf",
+            "Roboto": "../outside/r.ttf",
+        },
+    )
+    assert _errors(_visual(catalog_min, office=office)) == [
+        (
+            f"{WHERE}: office.font_files.Montserrat Medium",
+            "'brand/fonts/m.woff2' must be a .ttf or .otf file",
+        ),
+        (f"{WHERE}: office.font_files.Other Family", "name a family that office.fonts uses"),
+        (
+            f"{WHERE}: office.font_files.Roboto",
+            "'../outside/r.ttf' must be a relative path inside the catalog folder",
+        ),
+        (f"{WHERE}: office.font_files.Roboto", "name a family that office.fonts uses"),
     ]

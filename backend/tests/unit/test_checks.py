@@ -4,7 +4,9 @@ brand lint over the catalog's terminology."""
 from gtm_studio.catalog.loader import load_catalog
 from gtm_studio.domain.catalog import PreferredTerm, ProductName, Terminology
 from gtm_studio.domain.checks import (
+    LengthResult,
     check_grounding,
+    check_slides,
     check_structure,
     lint_brand,
     lint_draft,
@@ -231,3 +233,8 @@ def test_grounding_covers_chart_values_and_diagram_parts() -> None:
     ]
     assert [u.path for u in result.uncited_claims] == ["slides[0].diagram.edges[0]"]
     assert result.cited == ["F:note.1"]
+
+
+def test_a_deck_at_its_slide_limit_is_ok_and_one_over_it_is_not() -> None:
+    assert check_slides(10, 10) == LengthResult(ok=True, slides=10, max_slides=10)
+    assert check_slides(11, 10) == LengthResult(ok=False, slides=11, max_slides=10)

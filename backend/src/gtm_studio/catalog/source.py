@@ -8,7 +8,13 @@ from gtm_studio.catalog.families import KNOWN_FAMILIES, KNOWN_FORMATS
 from gtm_studio.catalog.loader import CatalogLoadError, catalog_present, load_catalog
 from gtm_studio.catalog.todos import MARKER, count_todos
 from gtm_studio.domain.catalog import Catalog, Issue
-from gtm_studio.domain.catalog_rules import SERVED_SUFFIXES, TEMPLATE_SUFFIXES, served_path_problem, validate
+from gtm_studio.domain.catalog_rules import (
+    FONT_SUFFIXES,
+    SERVED_SUFFIXES,
+    TEMPLATE_SUFFIXES,
+    served_path_problem,
+    validate,
+)
 
 
 def _relative(root: Path, path: Path) -> str:
@@ -63,7 +69,8 @@ def _missing_files(root: Path, catalog: Catalog) -> list[Issue]:
         for where, path in named
         if not served_path_problem(path) and resolve_asset(root, path) is None
     ]
-    template = catalog.brand.visual.office.deck_template
+    office = catalog.brand.visual.office
+    template = office.deck_template
     if (
         template
         and not served_path_problem(template, TEMPLATE_SUFFIXES)
@@ -71,6 +78,10 @@ def _missing_files(root: Path, catalog: Catalog) -> list[Issue]:
     ):
         where = "brand/visual.yaml: office.deck_template"
         missing.append(Issue(level="error", where=where, message=f"file not found: {template}"))
+    for family, path in sorted(office.font_files.items()):
+        if not served_path_problem(path, FONT_SUFFIXES) and resolve_asset(root, path, FONT_SUFFIXES) is None:
+            where = f"brand/visual.yaml: office.font_files.{family}"
+            missing.append(Issue(level="error", where=where, message=f"file not found: {path}"))
     return missing
 
 

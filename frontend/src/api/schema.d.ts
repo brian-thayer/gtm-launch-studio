@@ -1784,6 +1784,7 @@ export interface components {
             logo?: string | null;
             /**
              * @default {
+             *       "font_files": {},
              *       "fonts": {},
              *       "layouts": {},
              *       "theme_colors": {}
@@ -1811,11 +1812,20 @@ export interface components {
          *     (``heading``, ``body``), because Office takes a family, not a CSS stack. ``deck_template`` is a PPTX
          *     whose master and layouts every deck builds on; ``layouts`` maps a slide layout hint (and ``section``) to
          *     one of its layout names; ``theme_colors`` maps a theme slot (``accent1``, ``dk1``, ...) to a ``colors``
-         *     key, so the template's own colour scheme is replaced by the catalog's.
+         *     key, so the template's own colour scheme is replaced by the catalog's. ``font_files`` maps a family
+         *     named in ``fonts`` to a font file (``.ttf`` or ``.otf``) that text is measured with (S40b); a family with
+         *     no file is estimated from character counts.
          */
         VisualOffice: {
             /** Deck Template */
             deck_template?: string | null;
+            /**
+             * Font Files
+             * @default {}
+             */
+            font_files: {
+                [key: string]: string;
+            };
             /**
              * Fonts
              * @default {}

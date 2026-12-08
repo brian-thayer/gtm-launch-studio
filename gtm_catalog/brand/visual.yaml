@@ -85,6 +85,12 @@ office:
     heading: Montserrat Medium
     body: Roboto Light
     mono: Roboto Mono
+  # Font files the PowerPoint renderer measures text with (S40b), by the family name above. Both are open-licence
+  # files kept in brand/fonts/ (see LICENSES.md there). A family with no file is estimated from character counts.
+  # User decision, 2026-12-08: commit the files rather than read the machine's installed fonts.
+  font_files:
+    Montserrat Medium: brand/fonts/Montserrat-Medium.ttf
+    Roboto Light: brand/fonts/Roboto-Light.ttf
   # The master and layouts every deck builds on: "Operator Connect Pitch Deck R1.pptx" with its slides, revision
   # history, authors and SharePoint metadata removed (scripts/make_deck_template.py). User decision, 2026-12-07.
   deck_template: brand/templates/deck.pptx

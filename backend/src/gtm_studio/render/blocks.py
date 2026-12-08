@@ -40,9 +40,13 @@ class Line:
 
 @dataclass(frozen=True)
 class Visual:
+    """A chart or diagram. ``svg`` has its own title (a DOCX has no slide title to carry it); ``slide_svg`` is
+    the same drawing without it, for a slide whose title is the message (S40b)."""
+
     svg: str
     title: str
     fact_ids: tuple[str, ...]
+    slide_svg: str = ""
 
 
 @dataclass(frozen=True)
@@ -210,12 +214,14 @@ def _deck(draft: DeckDraft, theme: Theme) -> Blocks:
         if (chart := slide.chart) is not None:
             ids = (i for s in chart.series for p in s.points for i in p.fact_ids)
             svg = chart_svg(chart, theme, f"slide{number}-chart")
-            visuals.append(Visual(svg, chart.title.strip(), tuple(dict.fromkeys(ids))))
+            bare = chart_svg(chart, theme, f"slide{number}-chart", heading=False)
+            visuals.append(Visual(svg, chart.title.strip(), tuple(dict.fromkeys(ids)), bare))
         if (diagram := slide.diagram) is not None:
             ids = [i for n in diagram.nodes for i in n.fact_ids]
             ids += [i for e in diagram.edges for i in e.fact_ids]
             svg = diagram_svg(diagram, theme, f"slide{number}-diagram")
-            visuals.append(Visual(svg, diagram.title.strip(), tuple(dict.fromkeys(ids))))
+            bare = diagram_svg(diagram, theme, f"slide{number}-diagram", heading=False)
+            visuals.append(Visual(svg, diagram.title.strip(), tuple(dict.fromkeys(ids)), bare))
         notes = claim_lines(slide.speaker_notes)
         title = slide.title
         parts.append(

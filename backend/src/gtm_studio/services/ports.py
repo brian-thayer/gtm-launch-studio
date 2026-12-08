@@ -402,3 +402,8 @@ class UnitOfWork(Protocol):
 
 
 UnitOfWorkFactory = Callable[[], UnitOfWork]
+
+SlideCounter = Callable[[str, dict[str, Any]], int | None]
+"""How many slides a draft renders to as a PPTX, from its family and stored content (S40b); None when
+the family has no PPTX renderer. Only the renderer knows (a long section continues on another slide), so
+it is built in ``render`` and handed to the generation service."""

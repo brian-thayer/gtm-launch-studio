@@ -27,6 +27,7 @@ from gtm_studio.domain.catalog import Catalog, IssueSummary
 from gtm_studio.domain.errors import DomainError
 from gtm_studio.domain.identity import SYSTEM_ROLES
 from gtm_studio.domain.llm import LLMError
+from gtm_studio.render.theme import slide_counter
 from gtm_studio.services.catalog import CatalogService, CatalogStartupError
 from gtm_studio.services.context import ContextService
 from gtm_studio.services.generation import (
@@ -466,6 +467,7 @@ def solution_generate(
                 max_context_chars=settings.max_context_chars,
                 route_max_tokens={name: route.max_tokens for name, route in routes.routes.items()},
             ),
+            slide_counter=slide_counter(catalog),
         )
         snapshot = ContextService(uow_factory, catalog=catalog).build_snapshot(None, solution_id)
         result = service.generate_asset(None, solution_id, asset, snapshot.snapshot.id)

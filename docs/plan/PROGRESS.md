@@ -875,3 +875,26 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - backend (from `backend/`): `uv run pytest -q` 1475 passed (1 deselected, the Bedrock test), the real Edge print included; `ruff check`, `ruff format --check`, `pyright` (0 errors) and `lint-imports` (5 contracts kept) clean.
   - frontend: `npm run test` 203 passed in 19 files; `lint`, `typecheck` and `format:check` clean.
   - Manual: PowerPoint and Word exported the samples to PNG, and they were checked by eye before the user's review.
+
+## S40b Renderer layout fixes (2026-12-08)
+- Built:
+  - `render/measure.py`: `FontFace` (Pillow, basic layout engine) and `measure_text` (greedy word wrap; an estimate from character counts without a font file). The PPTX renderer measures with them to pick a body size, a title size and where a section continues. `render/theme.py` holds `office_theme` and `slide_counter`.
+  - Every visual of a slide is drawn (`_cells`: side by side or stacked, whichever leaves the pictures larger). A comparison slide's columns take what their text needs (at most 45%) and the visuals go below; a text box over wide visuals takes what it needs (at most 30%). A slide's chart and diagram are drawn without their own title (`heading=False`, `Visual.slide_svg`); the DOCX keeps it.
+  - `max_slides`: `check_slides` in `domain/checks.py`, stored as `checks["length"]` (`ok`, `slides`, `max_slides`) and `length_ok` in the audit details, plus a note on the PPTX's first slide. `GenerationService` takes a `SlideCounter` port; `render.theme.slide_counter` builds it and the worker and `gtm solution generate` wire it.
+  - Catalog: `office.font_files` (schema, validator, missing-file error, `office_branding().font_files`), `gtm_catalog/brand/fonts/` with Montserrat Medium (OFL 1.1) and Roboto Light (Apache 2.0) and their licence texts. OpenAPI client regenerated.
+- User decisions (2026-12-08): `max_slides` only warns; the measured fonts are a committed folder (not the machine's installed fonts); approved `uv add pillow`.
+- Deviations:
+  - The slide-count check needed a port, because only the PPTX renderer knows the count.
+  - The diagram's own title is dropped on a slide too, not just the chart's.
+  - Text boxes and columns are sized to their measured text, which the card did not ask for.
+  - Roboto Mono was left out of the fonts folder: nothing measures with it.
+  - About 450 changed source lines and 330 of tests, over the 300 to 500 budget once tests and catalog wiring count.
+- Follow-ups (all in the card):
+  - `internal_briefing_training`: "at most 10 sections" renders to 12 or more slides (title slide, continuations, missing inputs), so its check will warn. The user decides: shorten the prompt's limit or raise `max_slides`.
+  - Show `checks.length` in the draft viewer; report a deck body that overflows at 12 pt; measure bold text in its own face; add Roboto Mono if drafts use code spans; cache the template and fonts (S40c).
+  - **The user opens the rebuilt `storage/samples/pitch_deck-v1.pptx` in PowerPoint and signs it off.** Slides 5, 7 and 8 show the fixes; slide 1's notes show the `max_slides` warning.
+- Review: `code-reviewer` BLOCKED the first pass on one defect: a comparison slide with a visual sized both columns to the shorter column's text, so a taller column ran into the chart (`min` where `max` was meant; the old test could not see it). Fixed, with a test that fails on the old code. It also found `_need` truncating to whole EMU (now rounded up) and the slide counter building its theme outside its `try` (moved in). The second pass: PASS WITH NITS; the `min`/`max` on the visual's top (`below`) and a licence note are fixed, and the rest are follow-ups.
+- Verification:
+  - backend (from `backend/`): `uv run pytest` 1507 passed (1 deselected, the Bedrock test); `ruff check`, `ruff format --check`, `pyright` (0 errors) and `lint-imports` (5 contracts kept) clean; `uv run gtm openapi` matches `frontend/openapi.json`.
+  - frontend: `npm run test` 203 passed in 19 files; `lint`, `typecheck` and `format:check` clean. (One `ActivityPage` test failed once in the reviewer's run under load and passes alone; this diff does not touch it.)
+  - Manual: PowerPoint exported the rebuilt deck to PNG and the chart, diagram and comparison slides were checked by eye, before and after the review fix.

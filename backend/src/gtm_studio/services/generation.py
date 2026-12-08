@@ -15,14 +15,17 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import Any
 
+from pydantic import BaseModel
+
 from gtm_studio.domain.asset import AssetVersionView, NewAssetVersion
 from gtm_studio.domain.audit import AuditAction
-from gtm_studio.domain.catalog import AssetType, Catalog
+from gtm_studio.domain.catalog import AssetType, AssetTypeSpec, Catalog
 from gtm_studio.domain.checks import (
     BrandResult,
     GroundingResult,
     StructureResult,
     check_grounding,
+    check_slides,
     check_structure,
     check_visuals,
     lint_draft,
@@ -49,7 +52,7 @@ from gtm_studio.domain.prompting import FactForPrompt, assemble
 from gtm_studio.domain.solution import FactView
 from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.llm import LlmService
-from gtm_studio.services.ports import UnitOfWorkFactory
+from gtm_studio.services.ports import SlideCounter, UnitOfWorkFactory
 from gtm_studio.services.solutions import SOLUTION_ENTITY
 
 _EFFORTS: dict[str, Effort] = {"low": "low", "medium": "medium", "high": "high"}
@@ -85,6 +88,7 @@ class GenerationService:
         policy_text: str,
         settings: GenerationSettings,
         clock: Callable[[], datetime] = utcnow,
+        slide_counter: SlideCounter | None = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._llm = llm
@@ -92,6 +96,7 @@ class GenerationService:
         self._policy_text = policy_text
         self._settings = settings
         self._clock = clock
+        self._slide_counter = slide_counter
 
     def generate_asset(
         self,
@@ -179,6 +184,9 @@ class GenerationService:
             checks["structure"] = _structure_json(structure)
             visuals = check_visuals(draft, [icon.key for icon in catalog.brand.icons])
             checks["visuals"] = {"ok": visuals.ok, "findings": [asdict(item) for item in visuals.findings]}
+        length = self._length_check(spec, draft)
+        if length is not None:
+            checks["length"] = length
         new = NewAssetVersion(
             snapshot_id=snapshot.id,
             snapshot_hash=snapshot.content_hash,
@@ -204,6 +212,16 @@ class GenerationService:
                 details=_audit_details(asset, version, usage, grounding, brand, checks, job_id),
             )
         return GenerationResult(version, usage, recorded.result.model)
+
+    def _length_check(self, spec: AssetTypeSpec, draft: BaseModel) -> dict[str, Any] | None:
+        """The rendered slide count against ``length.max_slides`` (S40b), for an asset that is offered as a
+        PPTX and sets a limit. A warning, never a failure: nothing is cut or redrafted. None when there is no
+        limit, no PPTX, no counter wired in, or the family has no PPTX renderer."""
+        limit = (spec.length or {}).get("max_slides")
+        if limit is None or "pptx" not in spec.formats or self._slide_counter is None:
+            return None
+        slides = self._slide_counter(spec.family, draft.model_dump(mode="json"))
+        return None if slides is None else asdict(check_slides(slides, limit))
 
 
 class AssetService:
@@ -318,6 +336,8 @@ def _audit_details(
         details["structure_findings"] = len(checks["structure"]["findings"])
     if "visuals" in checks:
         details["visuals_findings"] = len(checks["visuals"]["findings"])
+    if "length" in checks:
+        details["length_ok"] = checks["length"]["ok"]
     if job_id is not None:
         details["job_id"] = job_id
     return details

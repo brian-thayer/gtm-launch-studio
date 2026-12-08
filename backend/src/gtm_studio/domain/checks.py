@@ -136,6 +136,23 @@ def check_structure(draft: BaseModel, competitor_fact_ids: Iterable[str]) -> Str
     return StructureResult(findings)
 
 
+# -------------------------------------------------------------------- length
+@dataclass(frozen=True)
+class LengthResult:
+    """``ok`` is False when the rendered file runs past its asset type's ``length.max_slides``. It is a
+    warning for a person, never a reason to fail the draft or to cut anything."""
+
+    ok: bool
+    slides: int
+    max_slides: int
+
+
+def check_slides(slides: int, max_slides: int) -> LengthResult:
+    """Compare the slides a draft renders to (S40b, counted by the PPTX renderer: a section that is too long
+    continues on another slide, so the count is not the number of sections) with the asset type's limit."""
+    return LengthResult(slides <= max_slides, slides, max_slides)
+
+
 # ------------------------------------------------------------------- visuals
 VisualsRule = Literal[
     "unknown_icon", "unknown_node", "duplicate_node", "chart_value_without_fact", "layout_slot_mismatch"

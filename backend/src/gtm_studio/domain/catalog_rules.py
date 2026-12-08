@@ -382,6 +382,7 @@ THEME_SLOTS = frozenset(
 )  # the OOXML colour-scheme slots
 OFFICE_LAYOUT_KEYS = frozenset(get_args(SlideLayout)) | {"section"}
 TEMPLATE_SUFFIXES = (".pptx",)
+FONT_SUFFIXES = (".ttf", ".otf")
 
 
 def _check_office(visual: Visual, out: _Issues) -> None:
@@ -403,6 +404,14 @@ def _check_office(visual: Visual, out: _Issues) -> None:
         problem = served_path_problem(office.deck_template, TEMPLATE_SUFFIXES)
         if problem:
             out.error(f"{_VISUAL}: office.deck_template", problem)
+    families = set(office.fonts.values())
+    for family, path in sorted(office.font_files.items()):
+        where = f"{_VISUAL}: office.font_files.{family}"
+        if family not in families:  # a typo would silently fall back to the estimate
+            out.error(where, "name a family that office.fonts uses")
+        problem = served_path_problem(path, FONT_SUFFIXES)
+        if problem:
+            out.error(where, problem)
 
 
 ICON_KEY = re.compile(r"[a-z0-9_]{1,40}")

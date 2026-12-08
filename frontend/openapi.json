@@ -2969,6 +2969,7 @@
           "office": {
             "$ref": "#/components/schemas/VisualOffice",
             "default": {
+              "font_files": {},
               "fonts": {},
               "layouts": {},
               "theme_colors": {}
@@ -2996,7 +2997,7 @@
       },
       "VisualOffice": {
         "additionalProperties": false,
-        "description": "How Word and PowerPoint files wear the brand (S40). ``fonts`` names one installed family per role\n(``heading``, ``body``), because Office takes a family, not a CSS stack. ``deck_template`` is a PPTX\nwhose master and layouts every deck builds on; ``layouts`` maps a slide layout hint (and ``section``) to\none of its layout names; ``theme_colors`` maps a theme slot (``accent1``, ``dk1``, ...) to a ``colors``\nkey, so the template's own colour scheme is replaced by the catalog's.",
+        "description": "How Word and PowerPoint files wear the brand (S40). ``fonts`` names one installed family per role\n(``heading``, ``body``), because Office takes a family, not a CSS stack. ``deck_template`` is a PPTX\nwhose master and layouts every deck builds on; ``layouts`` maps a slide layout hint (and ``section``) to\none of its layout names; ``theme_colors`` maps a theme slot (``accent1``, ``dk1``, ...) to a ``colors``\nkey, so the template's own colour scheme is replaced by the catalog's. ``font_files`` maps a family\nnamed in ``fonts`` to a font file (``.ttf`` or ``.otf``) that text is measured with (S40b); a family with\nno file is estimated from character counts.",
         "properties": {
           "deck_template": {
             "anyOf": [
@@ -3008,6 +3009,14 @@
               }
             ],
             "title": "Deck Template"
+          },
+          "font_files": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "title": "Font Files",
+            "type": "object"
           },
           "fonts": {
             "additionalProperties": {

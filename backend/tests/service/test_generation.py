@@ -38,6 +38,7 @@ from gtm_studio.domain.solution import Solution
 from gtm_studio.services.activity import ActivityService
 from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.context import ContextService
+from gtm_studio.services.drafts import DraftService
 from gtm_studio.services.generation import (
     AssetService,
     GenerationFailedError,
@@ -46,7 +47,7 @@ from gtm_studio.services.generation import (
 )
 from gtm_studio.services.identity import IdentityService, SeedSummary
 from gtm_studio.services.llm import LlmService
-from gtm_studio.services.ports import UnitOfWorkFactory
+from gtm_studio.services.ports import SlideCounter, UnitOfWorkFactory
 from gtm_studio.services.solutions import SolutionService
 from gtm_studio.settings import REPO_ROOT
 
@@ -121,6 +122,26 @@ def build(uow_factory: UnitOfWorkFactory, catalog: CatalogService) -> Callable[[
             catalog,
             policy,
             GenerationSettings(max_context_chars=120_000, route_max_tokens={"writer": 16_000}),
+        )
+
+    return make
+
+
+@pytest.fixture
+def build_counted(
+    uow_factory: UnitOfWorkFactory, catalog: CatalogService
+) -> Callable[[SlideCounter], GenerationService]:
+    """A writer with a slide counter wired in, as the worker wires it."""
+    policy = load_writer_policy(REPO_ROOT / "config" / "prompts")
+
+    def make(counter: SlideCounter) -> GenerationService:
+        return GenerationService(
+            uow_factory,
+            LlmService(MockLLM(), uow_factory),
+            catalog,
+            policy,
+            GenerationSettings(max_context_chars=120_000, route_max_tokens={"writer": 16_000}),
+            slide_counter=counter,
         )
 
     return make
@@ -491,3 +512,85 @@ def test_a_generic_draft_has_no_structure_check(
     snapshot_id = context.build_snapshot(None, solution.id).snapshot.id
     version = build(MockLLM()).generate_asset(None, solution.id, A_GENERIC, snapshot_id).version
     assert "structure" not in version.checks
+
+
+# --------------------------------------------------------------- slide limit (S40b)
+A_LIMITED = next(
+    key
+    for key, asset in REAL.asset_types.items()
+    if (asset.spec.length or {}).get("max_slides") and "pptx" in asset.spec.formats
+)
+A_UNLIMITED = next(
+    key
+    for key, asset in REAL.asset_types.items()
+    if not asset.spec.length and asset.spec.family == "generic_doc"
+)
+
+
+@pytest.mark.parametrize(("slides", "ok"), [(12, False), (10, True), (3, True)])
+def test_the_rendered_slide_count_is_checked_against_the_limit_and_never_fails_the_draft(
+    make_solution: Callable[..., Solution],
+    context: ContextService,
+    build_counted: Callable[[SlideCounter], GenerationService],
+    uow_factory: UnitOfWorkFactory,
+    slides: int,
+    ok: bool,
+) -> None:
+    solution = make_solution(REAL.tiers_by_rank()[-1].key)
+    snapshot_id = context.build_snapshot(None, solution.id).snapshot.id
+    limit = (REAL.asset_types[A_LIMITED].spec.length or {})["max_slides"]
+    asked: list[tuple[str, dict[str, object]]] = []
+
+    def counter(family: str, content: dict[str, object]) -> int | None:
+        asked.append((family, content))
+        return slides
+
+    version = build_counted(counter).generate_asset(None, solution.id, A_LIMITED, snapshot_id).version
+
+    assert version.checks["length"] == {"ok": ok, "slides": slides, "max_slides": limit}
+    assert [family for family, _ in asked] == [REAL.asset_types[A_LIMITED].spec.family]
+    assert asked[0][1]["title"] == version.content["title"]  # it is asked about the stored draft
+    assert [event["length_ok"] for event in _events(uow_factory, solution.id)] == [ok]
+
+
+def test_no_slide_check_without_a_limit_a_count_or_a_counter(
+    make_solution: Callable[..., Solution],
+    context: ContextService,
+    build_counted: Callable[[SlideCounter], GenerationService],
+    build: Callable[[MockLLM], GenerationService],
+) -> None:
+    solution = make_solution(REAL.tiers_by_rank()[-1].key)
+    snapshot_id = context.build_snapshot(None, solution.id).snapshot.id
+    calls: list[str] = []
+
+    def counter(family: str, content: dict[str, object]) -> int | None:
+        calls.append(family)
+        return None  # a family with no PPTX renderer
+
+    no_limit = build_counted(counter).generate_asset(None, solution.id, A_UNLIMITED, snapshot_id).version
+    no_count = build_counted(counter).generate_asset(None, solution.id, A_LIMITED, snapshot_id).version
+    no_counter = build(MockLLM()).generate_asset(None, solution.id, A_LIMITED, snapshot_id).version
+
+    assert calls == [REAL.asset_types[A_LIMITED].spec.family]  # the unlimited asset is never counted
+    assert all("length" not in version.checks for version in (no_limit, no_count, no_counter))
+
+
+def test_a_renderable_version_carries_the_asset_types_slide_limit(
+    make_solution: Callable[..., Solution],
+    context: ContextService,
+    catalog: CatalogService,
+    build: Callable[[MockLLM], GenerationService],
+    uow_factory: UnitOfWorkFactory,
+) -> None:
+    """The render route hands this to the PPTX renderer, which flags a deck over it in the notes."""
+    solution = make_solution(REAL.tiers_by_rank()[-1].key)
+    snapshot_id = context.build_snapshot(None, solution.id).snapshot.id
+    limited = build(MockLLM()).generate_asset(None, solution.id, A_LIMITED, snapshot_id).version
+    unlimited = build(MockLLM()).generate_asset(None, solution.id, A_UNLIMITED, snapshot_id).version
+    drafts = DraftService(uow_factory, catalog, context)
+
+    assert (
+        drafts.get_version(limited.id).max_slides
+        == (REAL.asset_types[A_LIMITED].spec.length or {})["max_slides"]
+    )
+    assert drafts.get_version(unlimited.id).max_slides is None

@@ -17,6 +17,7 @@ from gtm_studio.adapters.llm.routes import load_model_routes
 from gtm_studio.catalog.source import FileCatalogSource
 from gtm_studio.db.engine import make_engine, make_session_factory
 from gtm_studio.db.uow import SqlUnitOfWork
+from gtm_studio.render.theme import slide_counter
 from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.generation import GenerationService, GenerationSettings
 from gtm_studio.services.job_runner import JobRunner
@@ -52,6 +53,7 @@ def build_job_runner(
             max_context_chars=settings.max_context_chars,
             route_max_tokens={name: route.max_tokens for name, route in routes.routes.items()},
         ),
+        slide_counter=slide_counter(catalog),
     )
     return JobRunner(uow_factory, generation, catalog)
 

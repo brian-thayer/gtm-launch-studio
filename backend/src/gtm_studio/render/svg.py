@@ -26,6 +26,7 @@ YScale = Callable[[float], float]
 WIDTH = 640
 HEIGHT = 360
 _MAX_LABEL = 22
+HEAD_BAND = 40  # the height of the title's band; a visual drawn for a slide leaves it out (S40b)
 
 
 def _fmt(value: float) -> str:
@@ -100,17 +101,21 @@ def _chart_description(chart: Chart) -> str:
     return f"{chart.kind} chart. " + ". ".join(parts)
 
 
-def chart_svg(chart: Chart, theme: Theme, uid: str = "chart") -> str:
-    """A bar, line or pie chart. A pie shows the first series only and skips values at or below zero."""
+def chart_svg(chart: Chart, theme: Theme, uid: str = "chart", *, heading: bool = True) -> str:
+    """A bar, line or pie chart. A pie shows the first series only and skips values at or below zero.
+    ``heading=False`` leaves out the visible title and its band, for a slide whose own title is the message
+    (the SVG's ``<title>`` and ``<desc>`` stay)."""
     title = chart.title.strip() or "Chart"
-    head = _open(theme, WIDTH, HEIGHT, title, _chart_description(chart), uid)
+    head = _open(theme, WIDTH, HEIGHT - (0 if heading else HEAD_BAND), title, _chart_description(chart), uid)
+    body = _pie(chart, theme) if chart.kind == "pie" else _axes_chart(chart, theme)
+    if not heading:
+        return f'{head}<g transform="translate(0,-{HEAD_BAND})">{body}</g></svg>'
     text = color(theme, "text")
-    heading = (
+    visible = (
         f'<text x="24" y="30" font-size="18" font-weight="500" fill="{text}" '
         f'font-family="{font(theme, "heading")}">{escape(_short(title, 70))}</text>'
     )
-    body = _pie(chart, theme) if chart.kind == "pie" else _axes_chart(chart, theme)
-    return f"{head}{heading}{body}</svg>"
+    return f"{head}{visible}{body}</svg>"
 
 
 def _legend(chart: Chart, theme: Theme, x: float, y: float) -> str:
@@ -343,9 +348,10 @@ def _node(theme: Theme, node: DiagramNode, centre: tuple[float, float]) -> str:
     return box + icon + spans
 
 
-def diagram_svg(diagram: Diagram, theme: Theme, uid: str = "diagram") -> str:
+def diagram_svg(diagram: Diagram, theme: Theme, uid: str = "diagram", *, heading: bool = True) -> str:
     """A flow, hierarchy or cycle: boxes and arrows laid out by code. Nodes or edges that refer to an
-    unknown node are skipped (the visuals check reports them)."""
+    unknown node are skipped (the visuals check reports them). ``heading=False`` leaves out the visible
+    title and its band, as in ``chart_svg``."""
     title = diagram.title.strip() or "Diagram"
     spots, width, height = _positions(diagram)
     names = {n.id: n.label.strip() for n in diagram.nodes}
@@ -356,16 +362,21 @@ def diagram_svg(diagram: Diagram, theme: Theme, uid: str = "diagram") -> str:
         + "."
         for e in links
     )
-    height = max(height + 30, 140)
+    height = max(height + 30, 140) - (0 if heading else HEAD_BAND)
     marker = f"{uid}-arrow"
     muted = color(theme, "text_muted")
     out = [
         _open(theme, width, height, title, description, uid),
         f'<defs><marker id="{marker}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" '
         f'orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="{muted}"/></marker></defs>',
-        f'<text x="24" y="30" font-size="18" font-weight="500" fill="{color(theme, "text")}" '
-        f'font-family="{font(theme, "heading")}">{escape(_short(title, 70))}</text>',
     ]
+    if heading:
+        out.append(
+            f'<text x="24" y="30" font-size="18" font-weight="500" fill="{color(theme, "text")}" '
+            f'font-family="{font(theme, "heading")}">{escape(_short(title, 70))}</text>'
+        )
+    else:
+        out.append(f'<g transform="translate(0,-{HEAD_BAND})">')
     for edge in links:
         start, end = spots[edge.source], spots[edge.target]
         if start == end:
@@ -383,5 +394,7 @@ def diagram_svg(diagram: Diagram, theme: Theme, uid: str = "diagram") -> str:
                 f'stroke-width="3" paint-order="stroke">{escape(_short(edge.label, 20))}</text>'
             )
     out += [_node(theme, node, spots[node.id]) for node in diagram.nodes if node.id in spots]
+    if not heading:
+        out.append("</g>")
     out.append("</svg>")
     return "".join(out)

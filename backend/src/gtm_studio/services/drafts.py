@@ -58,6 +58,7 @@ class RenderableVersion:
     family: str | None  # None when the catalog no longer defines the type
     formats: list[str]
     tier_labels: dict[str, str]
+    max_slides: int | None = None  # the asset type's ``length.max_slides``, for the PPTX renderer's warning
 
 
 class DraftService:
@@ -104,6 +105,7 @@ class DraftService:
             family=asset.spec.family if asset else None,
             formats=list(asset.spec.formats) if asset else [],
             tier_labels={tier.key: tier.label for tier in catalog.tiers.tiers},
+            max_slides=(asset.spec.length or {}).get("max_slides") if asset else None,
         )
 
     def _read(self, solution_id: str) -> tuple[list[AssetVersionView], str]:

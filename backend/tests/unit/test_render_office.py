@@ -40,11 +40,12 @@ from gtm_studio.domain.drafting import (
     TierRecommendation,
 )
 from gtm_studio.domain.errors import InvalidInputError, UnavailableError
-from gtm_studio.render import pdf
+from gtm_studio.render import pdf, powerpoint, word
 from gtm_studio.render.blocks import spans
+from gtm_studio.render.measure import FontFace, measure_text
 from gtm_studio.render.model import OfficeTheme, RenderInput, Theme
 from gtm_studio.render.pdf import render_pdf
-from gtm_studio.render.powerpoint import render_pptx
+from gtm_studio.render.powerpoint import render_pptx, slide_count
 from gtm_studio.render.registry import REGISTRY
 from gtm_studio.render.word import render_docx
 from gtm_studio.settings import REPO_ROOT
@@ -74,6 +75,7 @@ def theme(real: Catalog) -> Theme:
             (ROOT / office.deck_template).read_bytes(),
             dict(office.layouts),
             dict(office.theme_colors),
+            {family: (ROOT / path).read_bytes() for family, path in office.font_files.items()},
         ),
     )
 
@@ -427,3 +429,193 @@ def test_a_tier_recommendation_renders_to_docx(theme: Theme) -> None:
     assert any(t.startswith("Partner involved: A partner resells it.") for t in texts)
     assert "Expected revenue" in texts
     assert [row.cells[1].text for row in doc.tables[-1].rows] == ["Fact ID", F, G]
+
+
+# ------------------------------------------- PPTX layout and measured text (S40b)
+def _chart() -> Chart:
+    points = [
+        ChartPoint(label=month, value=value, fact_ids=[G]) for month, value in (("Jan", 240), ("Feb", 310))
+    ]
+    return Chart(
+        kind="bar", title="Calls handled", unit="calls", series=[ChartSeries(name="2026", points=points)]
+    )
+
+
+def _flow() -> Diagram:
+    nodes = [DiagramNode(id=i, label=i.upper(), icon="", fact_ids=[F]) for i in ("a", "b", "c")]
+    edges = [DiagramEdge(source=a, target=b, label="", fact_ids=[F]) for a, b in (("a", "b"), ("b", "c"))]
+    return Diagram(kind="flow", title="Flow", nodes=nodes, edges=edges)
+
+
+def _pictures(slide: Any) -> list[Any]:
+    return [shape for shape in slide.shapes if shape.shape_type == 13]
+
+
+def _overlaps(slide: Any) -> list[tuple[str, str]]:
+    """Every pair of shapes on ``slide`` whose boxes share some area."""
+    boxes = [
+        (s.name, int(s.left), int(s.top), int(s.left) + int(s.width), int(s.top) + int(s.height))
+        for s in slide.shapes
+    ]
+    return [
+        (a[0], b[0])
+        for index, a in enumerate(boxes)
+        for b in boxes[index + 1 :]
+        if a[1] < b[3] and b[1] < a[3] and a[2] < b[4] and b[2] < a[4]
+    ]
+
+
+def _render_slides(theme: Theme, *slides: Slide) -> Any:
+    draft = DeckDraft(title="Deck", slides=list(slides), missing_inputs=[])
+    return _open_pptx(render_pptx(_item(draft, "deck", theme)).content)
+
+
+def test_a_slide_with_a_chart_and_a_diagram_draws_both_without_overlap(theme: Theme) -> None:
+    both = _slide(
+        "Calls move to an agent", "diagram", ["The AI hands over."], chart=_chart(), diagram=_flow()
+    )
+    slide = _render_slides(theme, both).slides[0]
+
+    assert len(_pictures(slide)) == 2
+    assert _overlaps(slide) == []
+
+
+@pytest.mark.parametrize(
+    "visuals", [{"chart": _chart()}, {"diagram": _flow()}, {"chart": _chart(), "diagram": _flow()}]
+)
+def test_a_comparison_slide_keeps_its_visuals_clear_of_the_two_columns(
+    theme: Theme, visuals: dict[str, Any]
+) -> None:
+    slide = _render_slides(
+        theme,
+        _slide("Before and after", "comparison", ["Before: they call", "After: they hear first"], **visuals),
+    ).slides[0]
+    columns = [s for s in slide.placeholders if s.text_frame.text.startswith(("Before:", "After:"))]
+
+    assert len(columns) == 2 and len(_pictures(slide)) == len(visuals)
+    assert _overlaps(slide) == []
+    columns_end = max(int(c.top) + int(c.height) for c in columns)
+    assert all(int(p.top) >= columns_end for p in _pictures(slide))  # the visuals sit below the columns
+
+
+def test_a_chart_slide_shows_the_charts_title_once_and_a_document_keeps_it(
+    theme: Theme, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: dict[str, list[str]] = {"pptx": [], "docx": []}
+    for name, module in (("pptx", powerpoint), ("docx", word)):
+        original = module.svg_to_png
+
+        def record(svg: str, *, key: str = name, real: Any = original, **kwargs: Any) -> bytes:
+            seen[key].append(svg)
+            return real(svg, **kwargs)  # type: ignore[no-any-return]
+
+        monkeypatch.setattr(module, "svg_to_png", record)
+    chart_slide = _slide("Calls handled doubled", "chart", [], chart=_chart())
+    item = _item(DeckDraft(title="Deck", slides=[chart_slide], missing_inputs=[]), "deck", theme)
+    render_pptx(item)
+    render_docx(item)
+
+    visible = ">Calls handled</text>"  # the chart's own heading, as drawn on the picture
+    pptx = [svg for svg in seen["pptx"] if "Calls handled" in svg]  # (the DOCX header also draws the logo)
+    docx = [svg for svg in seen["docx"] if "Calls handled" in svg]
+    assert len(pptx) == 1 and visible not in pptx[0]
+    assert "<title" in pptx[0]  # the accessible name stays
+    assert len(docx) == 1 and visible in docx[0]  # a document has no slide title
+
+
+def _body_sizes(slide: Any, starts: str) -> set[float]:
+    return {
+        run.font.size.pt
+        for shape in slide.placeholders
+        if shape.text_frame.text.startswith(starts)
+        for paragraph in shape.text_frame.paragraphs
+        for run in paragraph.runs
+        if run.font.size
+    }
+
+
+def _without_fonts(theme: Theme) -> Theme:
+    office = replace(theme.office, font_files={})
+    return replace(theme, office=office)
+
+
+def test_text_the_estimate_called_fitting_shrinks_once_it_is_measured(theme: Theme) -> None:
+    wide = " ".join(["WWWWWWW MMMMMM"] * 6)  # capitals are about twice the glyph width the estimate assumes
+    slide = _slide("Wide words", "bullets", [wide] * 5)
+    measured = _body_sizes(_render_slides(theme, slide).slides[0], "WWWW")
+    estimated = _body_sizes(_render_slides(_without_fonts(theme), slide).slides[0], "WWWW")
+
+    assert measured and estimated
+    assert max(measured) < max(estimated)
+
+
+def test_a_section_the_estimate_called_fitting_continues_once_it_is_measured(theme: Theme) -> None:
+    claims = [_c(f"Point {n}: " + " ".join(["WWWWWWW MMMMMM"] * 5)) for n in range(14)]
+    draft = GenericDraft(title="Brief", sections=[Section(heading="Who", claims=claims)], missing_inputs=[])
+    measured = _item(draft, "generic_doc", theme, "customer_value_positioning")
+    estimated = _item(draft, "generic_doc", _without_fonts(theme), "customer_value_positioning")
+
+    assert slide_count(measured) > slide_count(estimated)
+    text = "\n".join(
+        s.text_frame.text
+        for slide in list(_open_pptx(render_pptx(measured).content).slides)[1:]
+        for s in slide.placeholders
+    )
+    assert all(f"Point {n}:" in text for n in range(14))  # continued, never cut
+
+
+def test_a_deck_over_its_slide_limit_is_flagged_in_the_notes_and_nothing_is_cut(theme: Theme) -> None:
+    item = replace(_item(_deck(), "deck", theme), max_slides=3)
+    deck = _open_pptx(render_pptx(item).content)
+
+    assert len(deck.slides) == len(_deck().slides) == 7
+    first = deck.slides[0].notes_slide.notes_text_frame.text
+    assert "7 slides, over the limit of 3" in first and "Missing inputs" in first
+    assert all("over the limit" not in s.notes_slide.notes_text_frame.text for s in list(deck.slides)[1:])
+
+
+@pytest.mark.parametrize("limit", [None, 7, 20])
+def test_a_deck_within_its_limit_has_no_warning(theme: Theme, limit: int | None) -> None:
+    deck = _open_pptx(render_pptx(replace(_item(_deck(), "deck", theme), max_slides=limit)).content)
+    assert all("over the limit" not in s.notes_slide.notes_text_frame.text for s in deck.slides)
+
+
+def test_the_slide_count_is_the_number_of_slides_the_file_has(theme: Theme) -> None:
+    long = [
+        _c(f"Point {n}: a sentence long enough to wrap across most of the slide, twice over.")
+        for n in range(30)
+    ]
+    cases = [
+        _item(_deck(), "deck", theme),
+        _item(_generic(), "generic_doc", theme, "customer_value_positioning"),
+        _item(
+            GenericDraft(title="B", sections=[Section(heading="Long", claims=long)], missing_inputs=["Q?"]),
+            "generic_doc",
+            theme,
+            "customer_value_positioning",
+        ),
+    ]
+    for item in cases:
+        assert slide_count(item) == len(_open_pptx(render_pptx(item).content).slides)
+    assert slide_count(cases[2]) > 4  # the long section continues
+
+
+def test_a_comparison_column_with_more_text_stays_inside_its_box_above_the_visual(theme: Theme) -> None:
+    """Both columns share one height, so it must be the taller column's, not the shorter's."""
+    long = "Before: the customer finds the problem and has to call, then explains it again. " * 2
+    lines = [long, long, "After: they hear first"]  # three lines split two and one
+    slide = _render_slides(theme, _slide("Before and after", "comparison", lines, chart=_chart())).slides[0]
+    columns = [s for s in slide.placeholders if s.text_frame.text.startswith(("Before:", "After:"))]
+    face = FontFace.load(theme.office.font_files[theme.office.fonts["body"]])
+    assert face is not None and len(columns) == 2
+
+    for column in columns:  # the box holds its own text, measured from what the file says
+        needed = 7.2  # the vertical insets
+        for paragraph in column.text_frame.paragraphs:
+            size = paragraph.runs[0].font.size.pt
+            wrapped = measure_text(paragraph.text, face, size, int(column.width) / 12700 - 14.4)
+            needed += wrapped * size * 1.2 + 6
+        assert int(column.height) / 12700 >= needed, column.text_frame.text[:20]
+    assert _overlaps(slide) == []
+    columns_end = max(int(c.top) + int(c.height) for c in columns)
+    assert all(int(p.top) >= columns_end for p in _pictures(slide))

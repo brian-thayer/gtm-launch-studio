@@ -19,7 +19,7 @@ import structlog
 
 from gtm_studio.domain.audit import AuditAction
 from gtm_studio.domain.catalog import AssetType, Brand, Catalog, Gate, Issue, IssueSummary, Tier
-from gtm_studio.domain.catalog_rules import TEMPLATE_SUFFIXES
+from gtm_studio.domain.catalog_rules import FONT_SUFFIXES, TEMPLATE_SUFFIXES
 from gtm_studio.domain.clock import utcnow
 from gtm_studio.domain.errors import NotFoundError
 from gtm_studio.domain.identity import SYSTEM_ROLES, Actor
@@ -133,6 +133,7 @@ class OfficeBranding:
     layouts: dict[str, str]
     theme_colors: dict[str, str]
     deck_template: bytes | None
+    font_files: dict[str, bytes]  # family name to the font file's bytes, for measuring text (S40b)
 
 
 @dataclass(frozen=True)
@@ -389,14 +390,23 @@ class CatalogService:
     def office_branding(self) -> OfficeBranding:
         """``visual.yaml``'s ``office`` block for the DOCX and PPTX renderers (S40), with the deck template's
         bytes. ``deck_template`` is None when the catalog names none or the file is gone (the renderer then
-        uses a plain master); everything is empty when no catalog is loaded."""
+        uses a plain master); everything is empty when no catalog is loaded. A font file that is gone is left
+        out (the renderer then estimates that family's text)."""
         loaded = self._loaded
         if loaded is None:
-            return OfficeBranding({}, {}, {}, None)
+            return OfficeBranding({}, {}, {}, None, {})
         office = loaded.catalog.brand.visual.office
         relative = office.deck_template
         template = self._source.read_asset(relative, TEMPLATE_SUFFIXES) if relative else None
-        return OfficeBranding(dict(office.fonts), dict(office.layouts), dict(office.theme_colors), template)
+        files = office.font_files.items()
+        fonts = {family: self._source.read_asset(path, FONT_SUFFIXES) for family, path in files}
+        return OfficeBranding(
+            dict(office.fonts),
+            dict(office.layouts),
+            dict(office.theme_colors),
+            template,
+            {family: content for family, content in fonts.items() if content is not None},
+        )
 
     def icon_file(self, slot: str) -> BrandingFile:
         """A UI pictogram by slot, never by path. ``NotFoundError`` for an unknown slot."""
