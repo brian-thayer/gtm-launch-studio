@@ -84,6 +84,12 @@ class Settings(BaseSettings):
     aha_max_rows: int = Field(default=5_000, gt=0)  # data rows in one sheet
     aha_max_columns: int = Field(default=200, gt=0)
     aha_max_row_facts: int = Field(default=400, gt=0)  # the facts one imported row may produce
+    # PDF printing (S40d): each print holds a worker thread and a headless Edge for up to a minute, so at
+    # most ``pdf_max_concurrent`` run at once per API process. A request that finds them all busy waits up
+    # to ``pdf_wait_seconds`` and then gets a 503 with a Retry-After header. The defaults are the renderer's
+    # own (``render.pdf``): a test keeps them equal.
+    pdf_max_concurrent: int = Field(default=2, gt=0)
+    pdf_wait_seconds: float = Field(default=5.0, gt=0)
     # Browser origins allowed to call the API cross-origin. Empty (the default) adds no CORS middleware:
     # the Vite dev proxy and a same-origin deployment don't need it. Set as a comma-separated list.
     # NoDecode: pydantic-settings would otherwise insist on a JSON array for a list field.

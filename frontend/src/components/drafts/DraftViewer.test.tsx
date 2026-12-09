@@ -41,8 +41,28 @@ async function openDrafts(world: SolutionWorld, me = adminMe) {
   return { ...rendered, calls };
 }
 
+/**
+ * jsdom saves nothing: record what the page hands to the browser as a download (the file name and the blob
+ * URL it clicked on) instead.
+ */
+function captureDownloads() {
+  const saved: { fileName: string; href: string }[] = [];
+  Object.assign(URL, { createObjectURL: vi.fn(() => "blob:draft"), revokeObjectURL: vi.fn() });
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    saved.push({ fileName: this.download, href: this.href });
+  });
+  return saved;
+}
+
+const pdfBrief = draftSummary("brief", "Brief", { renderable_formats: ["html", "pdf"] });
+const PDF_URL = "*/api/drafts/version-brief/render";
+
 afterEach(() => {
   vi.restoreAllMocks();
+  Reflect.deleteProperty(URL, "createObjectURL");
+  Reflect.deleteProperty(URL, "revokeObjectURL");
 });
 
 describe("Draft viewer", () => {
@@ -308,6 +328,69 @@ describe("Draft viewer", () => {
     expect(items[0]).toHaveAttribute("href", "/api/drafts/version-brief/render?format=html");
     expect(items[0]).toHaveAttribute("download");
     expect(items[1]).toHaveAttribute("href", "/api/drafts/version-brief/render?format=md");
+  });
+
+  it("fetches a PDF first and saves it under the name the server chose", async () => {
+    const saved = captureDownloads();
+    const asked: (string | null)[] = [];
+    server.use(
+      http.get(PDF_URL, ({ request }) => {
+        asked.push(new URL(request.url).searchParams.get("format"));
+        return new HttpResponse(new Uint8Array([0x25, 0x50, 0x44, 0x46]), {
+          headers: {
+            "Content-Type": "application/pdf",
+            "Content-Disposition": 'attachment; filename="brief-v1.pdf"',
+          },
+        });
+      }),
+    );
+    const { user } = await openDrafts(solutionWorld({ assets: [pdfBrief] }));
+
+    await user.click(screen.getByRole("button", { name: "Download" }));
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map((item) => item.textContent)).toEqual([
+      "HTML (.html), main format",
+      "PDF (.pdf)",
+    ]);
+    expect(items[0]).toHaveAttribute("href"); // HTML is still a plain link
+    expect(items[1]).not.toHaveAttribute("href"); // PDF is an action: the page fetches it
+    await user.click(screen.getByRole("menuitem", { name: "PDF (.pdf)" }));
+
+    await waitFor(() => expect(saved).toEqual([{ fileName: "brief-v1.pdf", href: "blob:draft" }]));
+    expect(asked).toEqual(["pdf"]);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("says so in the page when the server is too busy to print a PDF, and lets the user try again", async () => {
+    const saved = captureDownloads();
+    let busy = true;
+    server.use(
+      http.get(PDF_URL, () =>
+        busy
+          ? HttpResponse.json(
+              { detail: "PDF printing is busy, try again in a moment" },
+              { status: 503, headers: { "Retry-After": "5" } },
+            )
+          : new HttpResponse(new Uint8Array([0x25, 0x50, 0x44, 0x46]), {
+              headers: { "Content-Disposition": 'attachment; filename="brief-v1.pdf"' },
+            }),
+      ),
+    );
+    const { user } = await openDrafts(solutionWorld({ assets: [pdfBrief] }));
+
+    await user.click(screen.getByRole("button", { name: "Download" }));
+    await user.click(await screen.findByRole("menuitem", { name: "PDF (.pdf)" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not download PDF. Try again.",
+    );
+    expect(saved).toEqual([]); // not the browser's failed download, and nothing saved
+
+    busy = false;
+    await user.click(screen.getByRole("button", { name: "Download" }));
+    await user.click(await screen.findByRole("menuitem", { name: "PDF (.pdf)" }));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument(); // the old error is gone
   });
 
   it("shows no Download menu when no format can be rendered", async () => {

@@ -9,6 +9,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
 from gtm_studio.domain.errors import (
+    BusyError,
     ConflictError,
     DomainError,
     InvalidInputError,
@@ -33,7 +34,9 @@ async def _domain_error(_request: Request, exc: Exception) -> JSONResponse:
     # error, say) lands on its base class's entry here.
     assert isinstance(exc, DomainError)  # noqa: S101  (registered only for DomainError subclasses)
     code = next(code for kind, code in STATUS_FOR.items() if isinstance(exc, kind))
-    return JSONResponse({"detail": exc.detail}, status_code=code)
+    # A busy tool is the one 503 that says when to come back.
+    headers = {"Retry-After": str(exc.retry_after_seconds)} if isinstance(exc, BusyError) else None
+    return JSONResponse({"detail": exc.detail}, status_code=code, headers=headers)
 
 
 def register_exception_handlers(app: FastAPI) -> None:

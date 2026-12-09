@@ -42,6 +42,7 @@ from gtm_studio.auth.session import SESSION_COOKIE, SESSION_MAX_AGE
 from gtm_studio.catalog.source import FileCatalogSource
 from gtm_studio.db.engine import make_engine, make_session_factory
 from gtm_studio.db.uow import SqlUnitOfWork
+from gtm_studio.render.pdf import configure_pdf_gate
 from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.identity import IdentityService
 from gtm_studio.services.ports import UnitOfWorkFactory
@@ -64,6 +65,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Here and not in create_app: it changes process-wide logging, and building the app must stay silent.
     # uvicorn starts without going through the `gtm` CLI, so this is where the served API gets JSON logs.
     configure_logging(settings)
+    configure_pdf_gate(settings.pdf_max_concurrent, settings.pdf_wait_seconds)
     if settings.env == "dev" and settings.session_secret.get_secret_value() == DEV_SESSION_SECRET:
         # Here and not in create_app: building the app must stay silent (`gtm openapi` prints to stdout).
         log.warning("using the built-in session secret: set GTM_SESSION_SECRET before sharing this instance")

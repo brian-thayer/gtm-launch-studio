@@ -37,3 +37,12 @@ class PayloadTooLargeError(DomainError):
 
 class UnavailableError(DomainError):
     """A tool the server needs for this request is missing or failed (503): a browser to print a PDF."""
+
+
+class BusyError(UnavailableError):
+    """The tool is there but every slot is taken (503 with a ``Retry-After`` header): the same request will
+    probably work in ``retry_after_seconds``."""
+
+    def __init__(self, detail: str, *, retry_after_seconds: int) -> None:
+        super().__init__(detail)
+        self.retry_after_seconds = retry_after_seconds

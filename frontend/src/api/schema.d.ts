@@ -383,7 +383,8 @@ export interface paths {
          * @description The draft as a file in one of its asset type's formats (``html``, ``md``, ``json``, ``docx``,
          *     ``pptx``, ``pdf``), in the catalog's brand, as a download named ``<asset>-v<version>.<format>``. Every
          *     format but Markdown says it is a draft that nobody has approved. A PDF needs Microsoft Edge on the server
-         *     (503 without it).
+         *     (503 without it), and only a few print at once: a busy server waits a few seconds, then answers 503 with
+         *     `Retry-After`.
          */
         get: operations["drafts_render_draft"];
         put?: never;
@@ -2576,9 +2577,11 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The server lacks a tool the format needs: Microsoft Edge for PDF. */
+            /** @description The server lacks a tool the format needs (Microsoft Edge for PDF), or PDF printing is busy. A busy answer carries a `Retry-After` header: the seconds to wait. */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again. Only on the busy answer. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content?: never;

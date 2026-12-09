@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, unwrap } from "@/api/client";
 import type { Job } from "@/api/types";
+import { fileNameFrom, saveFile } from "@/lib/download";
 import { JOBS_POLL_MS } from "@/lib/polling";
 import { solutionKey, useRefreshSolutions } from "./useSolutions";
 
@@ -127,5 +128,24 @@ export function useGenerate(id: string) {
         }),
       ),
     onSuccess: refresh,
+  });
+}
+
+/**
+ * Fetch one draft in a format the server may refuse to make right now, and hand it to the browser (S40d).
+ * Only a few PDFs print at once, so a busy server answers 503. A plain link would then show the browser's own
+ * failed download, so the file is fetched first and a failure is shown in the page. It reads and changes
+ * nothing on the server.
+ */
+export function useDownloadDraft() {
+  return useMutation({
+    mutationFn: async ({ versionId, format }: { versionId: string; format: string }) => {
+      const result = await api.GET("/api/drafts/{version_id}/render", {
+        params: { path: { version_id: versionId }, query: { format } },
+        parseAs: "blob",
+      });
+      const file = unwrap(result);
+      saveFile(file, fileNameFrom(result.response, `draft.${format}`));
+    },
   });
 }

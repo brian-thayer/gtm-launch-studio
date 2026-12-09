@@ -42,7 +42,16 @@ RENDER_RESPONSES: dict[int | str, dict[str, Any]] = {
     },
     404: {"description": "No such draft."},
     422: {"description": "The asset type does not offer that format, or it cannot be rendered yet."},
-    503: {"description": "The server lacks a tool the format needs: Microsoft Edge for PDF."},
+    503: {
+        "description": "The server lacks a tool the format needs (Microsoft Edge for PDF), or PDF "
+        "printing is busy. A busy answer carries a `Retry-After` header: the seconds to wait.",
+        "headers": {
+            "Retry-After": {
+                "description": "Seconds to wait before asking again. Only on the busy answer.",
+                "schema": {"type": "integer"},
+            }
+        },
+    },
 }
 
 
@@ -57,7 +66,8 @@ def render_draft(
     """The draft as a file in one of its asset type's formats (``html``, ``md``, ``json``, ``docx``,
     ``pptx``, ``pdf``), in the catalog's brand, as a download named ``<asset>-v<version>.<format>``. Every
     format but Markdown says it is a draft that nobody has approved. A PDF needs Microsoft Edge on the server
-    (503 without it)."""
+    (503 without it), and only a few print at once: a busy server waits a few seconds, then answers 503 with
+    `Retry-After`."""
     found = drafts.get_version(version_id)
     if found.family is None:
         raise NotFoundError("this asset type is no longer in the catalog")

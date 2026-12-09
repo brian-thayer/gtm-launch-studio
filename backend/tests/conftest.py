@@ -30,6 +30,7 @@ from gtm_studio.db.engine import make_engine, make_session_factory, sqlite_file
 from gtm_studio.db.migrate import upgrade
 from gtm_studio.db.uow import SqlUnitOfWork
 from gtm_studio.domain.catalog import Catalog
+from gtm_studio.render import pdf as render_pdf_module
 from gtm_studio.services.identity import IdentityService, SeedSummary
 from gtm_studio.services.ports import UnitOfWork, UnitOfWorkFactory
 from gtm_studio.settings import REPO_ROOT, Settings
@@ -74,6 +75,15 @@ def _restore_logging() -> Iterator[None]:
         logging.getLogger(name).propagate = propagate
     for name, library_level in library_levels.items():
         logging.getLogger(name).setLevel(library_level)
+
+
+@pytest.fixture(autouse=True)
+def _restore_pdf_gate() -> Iterator[None]:
+    """App start-up sets the process's PDF gate from its settings (S40d), and a test may set its own. Put the
+    gate back after every test, so a cap of 1 in one test never reaches the next."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(render_pdf_module, "_gate", render_pdf_module._gate)  # pyright: ignore[reportPrivateUsage]
+        yield
 
 
 @pytest.fixture

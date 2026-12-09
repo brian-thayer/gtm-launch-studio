@@ -978,3 +978,20 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - `uv run pytest` 1660 passed, 1 deselected (the Bedrock test); 35 of them are new: 34 in `test_deck_template_check.py`, `test_catalog_files.py` and `test_render_files_api.py`, and one more in `test_office_fonts.py`, where the font test was rewritten for the new cache and split in two.
   - `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright` (0 errors) and `uv run lint-imports` (5 contracts kept) clean; `uv run gtm catalog validate` 0 errors.
   - A mutation check (the draft route asking for every format) failed the Markdown test, so the read counter does bite.
+
+
+## S40d Cap concurrent PDF prints (2026-12-09)
+- Built:
+  - `PrintGate` in `render/pdf.py`: at most `GTM_PDF_MAX_CONCURRENT` (2) prints at once per API process. A request that finds them all taken waits `GTM_PDF_WAIT_SECONDS` (5), then gets `BusyError` (503 with `Retry-After`, mapped in `api/errors.py`). The place is given back on a failure, a timeout and a cancellation. Both settings are in the README table, and the API's lifespan sets the gate from them.
+  - `run_print` replaces `subprocess.run`: `Popen` with no pipes and `kill_tree` (`taskkill /F /T` on Windows, `killpg` on POSIX), so a timed-out or interrupted print leaves no Edge process behind. The old code waited for pipes that Edge's children held.
+  - No database session is open while a request waits or prints (a test reads the pool's checked-out count during both).
+  - The viewer fetches a PDF first (`useDownloadDraft`, `lib/download.ts`) and shows "Could not download PDF. Try again." instead of the browser's failed download. Other formats stay plain links. The OpenAPI contract and client were regenerated (the 503 now documents `Retry-After`).
+  - A busy PDF in an asset pack is left out and listed in the manifest's `not_rendered`; the rest of the pack is still made.
+- Decisions (the user, this session): cap 2, wait 5 s, fetch-first for PDF, PDFs run in the API process (a separate worker only if demand grows).
+- Deviations: the gate is process state set at start-up, not passed through `RenderInput` (renderers take no settings; module defaults equal the settings, a test checks). `Retry-After` is the wait rounded up.
+- Follow-ups (all in the card's Notes): the POSIX kill branch is untested here; the cap is per API process; a waiter holds one request thread for up to the wait; a client that disconnects does not stop its print; nothing measures a pack's total time.
+- Review: `code-reviewer` gave PASS WITH NITS, no blocking items. Fixed: a wrapped comment. Not taken: killing the tree after Edge exited on its own (its PID could belong to another process by then).
+- Verification:
+  - backend (from `backend/`): `uv run pytest` 1686 passed, 1 deselected (the Bedrock test; the real Edge prints included, none skipped), 26 of them new (21 in `test_pdf_gate.py`, 5 in `test_pdf_busy_api.py`); `ruff check`, `ruff format --check`, `pyright` (0 errors) and `lint-imports` (5 contracts kept) clean.
+  - frontend: `npm run test` 211 passed in 20 files (3 new); `lint`, `typecheck` and `format:check` clean.
+  - A mutation check (`taskkill` without `/T`) failed both process-tree tests and left the child running, so they bite.

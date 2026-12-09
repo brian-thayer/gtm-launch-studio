@@ -22,7 +22,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useTiers } from "@/hooks/useCatalog";
-import { isActive, useAsset, useGenerate } from "@/hooks/useGeneration";
+import { isActive, useAsset, useDownloadDraft, useGenerate } from "@/hooks/useGeneration";
 import { can, useMe } from "@/hooks/useMe";
 import { useFacts } from "@/hooks/useSolutions";
 import { readChecks, type BrandFinding } from "@/lib/checks";
@@ -225,15 +225,26 @@ const FORMAT_LABEL: Record<string, string> = {
   pdf: "PDF (.pdf)",
 };
 
-/** The download menu: the formats the asset's spec offers and the server can render now, main format first. */
+// The server can be too busy to make these right now (only a few PDFs print at once, so it answers 503). They
+// are fetched first, so a refusal shows in the page. Every other format is a plain link.
+const FETCHED_FIRST = new Set(["pdf"]);
+
+/**
+ * The download menu: the formats the asset's spec offers and the server can render now, main format first.
+ * `onFetch` is called for a format in `FETCHED_FIRST`.
+ */
 function DownloadMenu({
   versionId,
   formats,
   primary,
+  fetching,
+  onFetch,
 }: {
   versionId: string;
   formats: string[];
   primary: string | null;
+  fetching: boolean;
+  onFetch: (format: string) => void;
 }) {
   if (formats.length === 0) return null;
   return (
@@ -246,14 +257,20 @@ function DownloadMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
-        {formats.map((format) => (
-          <DropdownMenuItem key={format} asChild>
-            <a href={`/api/drafts/${versionId}/render?format=${format}`} download>
-              {FORMAT_LABEL[format] ?? format.toUpperCase()}
-              {format === primary ? ", main format" : ""}
-            </a>
-          </DropdownMenuItem>
-        ))}
+        {formats.map((format) => {
+          const label = `${FORMAT_LABEL[format] ?? format.toUpperCase()}${format === primary ? ", main format" : ""}`;
+          return FETCHED_FIRST.has(format) ? (
+            <DropdownMenuItem key={format} disabled={fetching} onSelect={() => onFetch(format)}>
+              {label}
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem key={format} asChild>
+              <a href={`/api/drafts/${versionId}/render?format=${format}`} download>
+                {label}
+              </a>
+            </DropdownMenuItem>
+          );
+        })}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -277,6 +294,7 @@ export function DraftViewer({
   const asset = useAsset(solution.id, assetKey);
   const facts = useFacts(solution.id);
   const generate = useGenerate(solution.id);
+  const download = useDownloadDraft();
   const { tierLabel } = useTiers();
   const [copied, setCopied] = useState<"copied" | "failed" | null>(null);
   const canGenerate = can(me, "asset:generate");
@@ -362,6 +380,8 @@ export function DraftViewer({
             versionId={latest.id}
             formats={detail.asset.renderable_formats}
             primary={detail.asset.primary_format}
+            fetching={download.isPending}
+            onFetch={(format) => download.mutate({ versionId: latest.id, format })}
           />
         </div>
         {!canGenerate && (
@@ -373,7 +393,17 @@ export function DraftViewer({
         <p role="status" className="text-sm">
           {drafting ? "Writing a new version. This may take a few minutes." : ""}
         </p>
+        <p role="status" className="text-sm">
+          {download.isPending
+            ? `Preparing ${download.variables.format.toUpperCase()}. This may take a moment.`
+            : ""}
+        </p>
         {copied === "failed" && <ErrorAlert>{couldNot("copy to clipboard")}</ErrorAlert>}
+        {download.isError && (
+          <ErrorAlert>
+            {errorMessage(download.error, `download ${download.variables.format.toUpperCase()}`)}
+          </ErrorAlert>
+        )}
         {generate.isError && (
           <ErrorAlert>{errorMessage(generate.error, "regenerate draft")}</ErrorAlert>
         )}
