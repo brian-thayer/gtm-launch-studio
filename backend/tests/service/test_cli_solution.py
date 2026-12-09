@@ -63,7 +63,7 @@ def test_generate_drafts_stores_and_prints_then_show_lists_it(
     result = runner.invoke(app, ["solution", "generate", solution.id, "--asset", GENERIC, "--print"])
 
     assert result.exit_code == 0, result.output
-    assert f"{GENERIC} v1 (draft, not reviewed)" in result.output
+    assert f"{GENERIC} v1 (draft, not approved)" in result.output
     assert "model mock: input " in result.output
     assert "grounding ok" in result.output
     assert "\n# " in result.output  # the draft's Markdown, because of --print
@@ -92,7 +92,7 @@ def test_generate_prints_a_deck_with_its_structure_check(
     solution = _solution(uow_factory, tier=_core_tier("pitch_deck"))
     result = runner.invoke(app, ["solution", "generate", solution.id, "--asset", "pitch_deck", "--print"])
     assert result.exit_code == 0, result.output
-    assert "pitch_deck v1 (draft, not reviewed)" in result.output
+    assert "pitch_deck v1 (draft, not approved)" in result.output
     assert "grounding ok" in result.output and "structure ok" in result.output
     assert "\n## Slide 1: " in result.output and "> **Speaker notes:** " in result.output
 

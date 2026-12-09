@@ -4,6 +4,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from gtm_studio.domain.asset import AssetVersionView
+
 
 @dataclass(frozen=True)
 class OfficeTheme:
@@ -48,6 +50,38 @@ class RenderInput:
     catalog_version_hash: str
     theme: Theme = field(default_factory=lambda: Theme({}, {}))
     max_slides: int | None = None  # the asset type's ``length.max_slides``: a PPTX over it is flagged
+
+    @classmethod
+    def from_version(
+        cls,
+        version: AssetVersionView,
+        *,
+        name: str,
+        family: str,
+        tier_labels: dict[str, str],
+        theme: Theme,
+        max_slides: int | None = None,
+    ) -> "RenderInput":
+        """What a renderer needs for one stored draft. The catalog's side (name, family, labels, theme) is
+        passed in: a renderer reads no catalog."""
+        return cls(
+            asset_key=version.asset_type_key,
+            asset_name=name,
+            family=family,
+            version=version.version,
+            created_at=version.created_at,
+            tier_key=version.tier_key,
+            tier_labels=tier_labels,
+            content=version.content,
+            rendered_md=version.rendered_md,
+            manifest=version.manifest,
+            checks=version.checks,
+            missing_inputs=version.missing_inputs,
+            snapshot_hash=version.snapshot_hash,
+            catalog_version_hash=version.catalog_version_hash,
+            theme=theme,
+            max_slides=max_slides,
+        )
 
 
 @dataclass(frozen=True)

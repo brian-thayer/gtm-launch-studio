@@ -515,7 +515,7 @@ describe("Plan tab", () => {
 });
 
 describe("Drafts tab", () => {
-  it("opens each draft in its own tab, labelled as not reviewed", async () => {
+  it("opens each draft in its own tab, labelled as not approved", async () => {
     const world = solutionWorld({
       assets: [
         draftSummary("brief", "Brief", { context_changed: true }),
@@ -531,7 +531,7 @@ describe("Drafts tab", () => {
         .map((tab) => tab.textContent),
     ).toEqual(["Brief (context changed)", "Classify"]);
     const draft = await screen.findByRole("article", { name: "Brief" });
-    expect(screen.getByRole("note")).toHaveTextContent("Draft, not reviewed");
+    expect(screen.getByRole("note")).toHaveTextContent("Draft, not approved");
     expect(within(draft).getByText("Version 1")).toBeInTheDocument();
     expect(within(draft).getByText("Context changed since this draft")).toBeInTheDocument();
   });
@@ -543,6 +543,88 @@ describe("Drafts tab", () => {
     expect(await screen.findByRole("tab", { name: "Plan", selected: true })).toBeInTheDocument();
   });
 
+  it("offers the asset pack as two downloads, with the drafts counted by status", async () => {
+    const world = solutionWorld({
+      assets: [draftSummary("brief", "Brief"), draftSummary("classify", "Classify")],
+    });
+    await openSolution({ tab: "drafts", world });
+
+    const pack = await screen.findByRole("region", { name: "Asset pack" });
+    expect(within(pack).getByText(/^2 drafts/)).toBeInTheDocument();
+    const statuses = within(pack).getByRole("list", { name: "Drafts by status" });
+    expect(within(statuses).getByText("Draft, not approved: 2")).toBeInTheDocument();
+    const main = within(pack).getByRole("link", { name: "Download pack" });
+    expect(main).toHaveAttribute("href", `${base}/pack?formats=primary`);
+    expect(main).toHaveAttribute("download");
+    expect(within(pack).getByRole("link", { name: "Download pack, all formats" })).toHaveAttribute(
+      "href",
+      `${base}/pack?formats=all`,
+    );
+    expect(within(pack).queryByText("Not in the pack")).not.toBeInTheDocument();
+  });
+
+  it("lists what the pack leaves out and why", async () => {
+    const world = solutionWorld({
+      assets: [draftSummary("brief", "Brief")],
+      pack: {
+        solution_id: solutionFixture.id,
+        drafts: 1,
+        by_status: [{ status: "draft_not_approved", label: "Draft, not approved", count: 1 }],
+        missing: [
+          {
+            asset_key: "battlecard",
+            name: "Battlecard",
+            audience: "internal",
+            gate: "g1",
+            reason: "not drafted yet",
+          },
+          {
+            asset_key: "webinar",
+            name: "webinar",
+            audience: null,
+            gate: null,
+            reason: "no asset type is defined for it yet",
+          },
+        ],
+      },
+    });
+    await openSolution({ tab: "drafts", world });
+
+    const pack = await screen.findByRole("region", { name: "Asset pack" });
+    expect(within(pack).getByText(/^1 draft,/)).toBeInTheDocument();
+    expect(within(pack).getByRole("heading", { name: "Not in the pack" })).toBeInTheDocument();
+    expect(within(pack).getByText("Battlecard: not drafted yet")).toBeInTheDocument();
+    expect(
+      within(pack).getByText("webinar: no asset type is defined for it yet"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows no pack before there is a draft", async () => {
+    await openSolution({ tab: "drafts" });
+
+    expect(await screen.findByRole("heading", { name: "No drafts yet" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Asset pack" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Download pack/ })).not.toBeInTheDocument();
+  });
+
+  it("says so when the pack summary cannot be read, and keeps the drafts", async () => {
+    const world = solutionWorld({ assets: [draftSummary("brief", "Brief")] });
+    await openSolution({
+      tab: "drafts",
+      world,
+      overrides: [
+        http.get(`*${base}/pack/summary`, () =>
+          HttpResponse.json({ detail: "x" }, { status: 500 }),
+        ),
+      ],
+    });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not load asset pack. Try again.",
+    );
+    expect(await screen.findByRole("article", { name: "Brief" })).toBeInTheDocument();
+  });
+
   it("never offers to approve a draft", async () => {
     const world = solutionWorld({ assets: [recommendationDraft, draftSummary("brief", "Brief")] });
     const { user } = await openSolution({ world });
@@ -552,7 +634,9 @@ describe("Drafts tab", () => {
       await screen.findByRole("tab", { name: tab, selected: true });
       // The Drafts tab: wait for the viewer itself, not only its loading text.
       if (tab === "Drafts") await screen.findByRole("note");
-      expect(screen.getByRole("main").textContent).not.toMatch(/approv/i);
+      // The one place the word may appear is the status label itself.
+      const text = screen.getByRole("main").textContent ?? "";
+      expect(text.replaceAll("Draft, not approved", "")).not.toMatch(/approv/i);
     }
     expect(
       screen.queryByRole("button", { name: /approv|reject|publish/i }),
@@ -631,7 +715,7 @@ describe("permissions", () => {
 
     // Drafts: readable.
     await user.click(screen.getByRole("tab", { name: "Drafts" }));
-    expect(await screen.findByText("Draft, not reviewed")).toBeInTheDocument();
+    expect(await screen.findByText("Draft, not approved")).toBeInTheDocument();
   });
 
   it("separates changing context from generating drafts", async () => {

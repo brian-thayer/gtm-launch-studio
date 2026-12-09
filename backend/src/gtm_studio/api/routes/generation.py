@@ -82,7 +82,7 @@ def get_job(job_id: Annotated[str, Path(max_length=36)], _: Reader, jobs: JobSer
 )
 def list_assets(solution_id: SolutionId, _: Reader, drafts: DraftServiceDep) -> list[AssetSummaryResponse]:
     """Each asset with a draft: its latest version's checks, whether the context changed since, and for the
-    tier recommendation the recommendation itself. Every draft is not reviewed."""
+    tier recommendation the recommendation itself. Every draft is not approved."""
     return summaries(drafts.list_assets(solution_id))
 
 

@@ -298,7 +298,7 @@ def test_the_deck_page_embeds_the_same_svg_and_icons() -> None:
     assert chart_svg(_chart(), THEME, "slide1-chart") in page
     assert diagram_svg(_diagram(icon="launch"), THEME, "slide2-diagram") in page
     assert page.count('class="slide-icon"') == 2
-    assert "Draft, not reviewed" in page and "Who signs this off?" in page
+    assert "Draft, not approved" in page and "Who signs this off?" in page
 
 
 def test_only_a_deck_prompt_lists_the_icons() -> None:

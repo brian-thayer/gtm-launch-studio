@@ -1,9 +1,12 @@
 """SQLAlchemy implementation of the ``LlmCallRepository`` port (``services/ports.py``)."""
 
+from collections.abc import Collection
+
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from gtm_studio.db.models.llm import LlmCall
-from gtm_studio.domain.llm import LlmCallRecord
+from gtm_studio.domain.llm import LlmCallInfo, LlmCallRecord
 
 
 class SqlLlmCallRepository:
@@ -32,3 +35,11 @@ class SqlLlmCallRepository:
         self._session.add(row)
         self._session.flush()  # a bad row (an unknown user) fails here, not at commit
         return row.id
+
+    def describe(self, call_ids: Collection[str]) -> dict[str, LlmCallInfo]:
+        if not call_ids:
+            return {}
+        rows = self._session.execute(
+            select(LlmCall.id, LlmCall.model, LlmCall.prompt_hash).where(LlmCall.id.in_(list(call_ids)))
+        )
+        return {row.id: LlmCallInfo(model=row.model, prompt_hash=row.prompt_hash) for row in rows}

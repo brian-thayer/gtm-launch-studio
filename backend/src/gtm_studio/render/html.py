@@ -1,7 +1,7 @@
 """The HTML renderer for ``generic_doc``, ``classification``, ``deck`` and ``battlecard`` drafts (S39, S40e).
 
 One self-contained page: inline CSS from the catalog's colours and font stacks, the logo inline with
-clearspace, citations as numbered footnotes with a "Sources" list keyed by fact ID, a "Draft, not reviewed"
+clearspace, citations as numbered footnotes with a "Sources" list keyed by fact ID, a "Draft, not approved"
 line, and print CSS that S40's PDF reuses. Every piece of text is escaped before it is placed: a draft is
 model output built from untrusted documents, so it never injects markup. Colours and fonts are checked
 against a strict pattern too, and fall back to neutral values.
@@ -14,6 +14,7 @@ from html import escape
 
 from pydantic import ValidationError
 
+from gtm_studio.domain.asset import DRAFT_STATUS_LABEL
 from gtm_studio.domain.drafting import (
     BattlecardDraft,
     Claim,
@@ -390,12 +391,12 @@ def render_html(item: RenderInput) -> Rendered:
 <main>
 <header class="brand">
 {_logo(item.theme)}
-<p class="status">Draft, not reviewed</p>
+<p class="status">{DRAFT_STATUS_LABEL}</p>
 </header>
 <h1>{escape(title)}</h1>
 {body}
 {sources_html}
-<footer>{escape(item.asset_name)}, version {item.version}. Draft, not reviewed.</footer>
+<footer>{escape(item.asset_name)}, version {item.version}. {DRAFT_STATUS_LABEL}.</footer>
 </main>
 </body>
 </html>

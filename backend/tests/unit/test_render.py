@@ -99,7 +99,7 @@ def test_the_html_page_uses_the_catalog_colours_fonts_and_logo() -> None:
     assert 'class="logo-space"><img class="logo"' in page
     # The draft call-out sits at the top right of the header, opposite the logo.
     assert "justify-content: space-between" in page and "margin: 0 0 0 auto" in page
-    assert "Draft, not reviewed" in page
+    assert "Draft, not approved" in page
     assert "<h1>Pause recording</h1>" in page and "<h2>What changed</h2>" in page
 
 
@@ -228,7 +228,7 @@ def test_a_battlecard_page_has_the_markdowns_sections_in_the_markdowns_order() -
     markdown_headings = re.findall(r"^## (.+)$", render_markdown(draft), flags=re.MULTILINE)
     assert len(markdown_headings) == 7
     assert re.findall(r"<h2>(.+?)</h2>", page) == [*markdown_headings, "Missing inputs", "Sources"]
-    assert "Draft, not reviewed" in page and "<h1>Proactive outreach</h1>" in page
+    assert "Draft, not approved" in page and "<h1>Proactive outreach</h1>" in page
     assert page.count('<article class="competitor">') == 1 and "<h3>Rival A</h3>" in page
     assert "<strong>Compared on:</strong> Outbound messaging." in page
     # The profile is a list whatever the writer put in front of each line.
@@ -366,7 +366,7 @@ def test_markdown_is_the_stored_text_and_json_is_the_draft_with_its_manifest() -
     assert md.content == b"# Stored\n" and md.file_name == "release_notes-v2.md"
     document = json.loads(js.content)
     assert js.media_type == "application/json" and js.file_name == "release_notes-v2.json"
-    assert document["status"] == "draft_not_reviewed" and document["version"] == 2
+    assert document["status"] == "draft_not_approved" and document["version"] == 2
     assert document["draft"]["title"] == "Pause recording"
     assert document["manifest"] == [["F:note.1", "abc"]] and document["missing_inputs"] == [
         "Who approves this?"

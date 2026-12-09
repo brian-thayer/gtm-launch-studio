@@ -22,7 +22,7 @@ Build the smallest path from context to drafts first (milestone **MV**), then re
 
 **Generation trigger (invariant 2).** An explicit, audited user action: a person with `context:write` sets the tier, and a person with `asset:generate` presses Generate or Regenerate. There is no `GateDecision` and no lifecycle stage in V1; every defined core asset is treated as a G1 draft. Aha! status and gate columns are facts the writer may read; they decide nothing, and re-importing changed values never triggers anything.
 
-**No approvals (invariant 4).** V1 has no approve endpoint, so no asset can be approved by the wrong role. Every draft is labelled "Draft, not reviewed", and the UI must not imply approval. Setting the tier needs only `context:write` in V1, although the catalog names the Product Manager as the tier's confirmer; S36 tightens it to `approver_roles_for(tier_decider)`.
+**No approvals (invariant 4).** V1 has no approve endpoint, so no asset can be approved by the wrong role. Every draft is labelled "Draft, not approved" (S43 renamed it from "not reviewed": by checkpoint 3 a person has reviewed the drafts, so "not reviewed" stopped being true), and the UI must not imply approval. Setting the tier needs only `context:write` in V1, although the catalog names the Product Manager as the tier's confirmer; S36 tightens it to `approver_roles_for(tier_decider)`.
 
 **Drafting.**
 - Prompt layers follow the CLAUDE.md order (policy, brand, tier framework, snapshot, asset), with HTML comments stripped from every catalog text and an empty slot for gold examples.

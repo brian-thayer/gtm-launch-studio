@@ -6,6 +6,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+# What every draft is until the approval workflow (S36) exists. Files, the manifest and the screens use these,
+# so the words change in one place. Nothing here may call a draft "approved" or "published".
+DRAFT_STATUS = "draft_not_approved"
+DRAFT_STATUS_LABEL = "Draft, not approved"
+STATUS_LABELS = {DRAFT_STATUS: DRAFT_STATUS_LABEL}  # S36 adds the others
+
 
 @dataclass(frozen=True)
 class Asset:

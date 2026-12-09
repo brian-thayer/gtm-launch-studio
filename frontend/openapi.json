@@ -1925,6 +1925,115 @@
         "title": "OptionalAssetSet",
         "type": "object"
       },
+      "PackMissingResponse": {
+        "properties": {
+          "asset_key": {
+            "title": "Asset Key",
+            "type": "string"
+          },
+          "audience": {
+            "anyOf": [
+              {
+                "enum": [
+                  "internal",
+                  "external"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audience"
+          },
+          "gate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gate"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_key",
+          "name",
+          "audience",
+          "gate",
+          "reason"
+        ],
+        "title": "PackMissingResponse",
+        "type": "object"
+      },
+      "PackStatusCount": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "label",
+          "count"
+        ],
+        "title": "PackStatusCount",
+        "type": "object"
+      },
+      "PackSummaryResponse": {
+        "description": "What ``GET .../pack`` would hold now: one file per draft in its primary format (or one per format it\ncan be made in), and the assets with no file.",
+        "properties": {
+          "by_status": {
+            "items": {
+              "$ref": "#/components/schemas/PackStatusCount"
+            },
+            "title": "By Status",
+            "type": "array"
+          },
+          "drafts": {
+            "title": "Drafts",
+            "type": "integer"
+          },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/PackMissingResponse"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "solution_id": {
+            "title": "Solution Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "solution_id",
+          "drafts",
+          "by_status",
+          "missing"
+        ],
+        "title": "PackSummaryResponse",
+        "type": "object"
+      },
       "Permission": {
         "enum": [
           "solution:read",
@@ -3886,7 +3995,7 @@
     },
     "/api/drafts/{version_id}/render": {
       "get": {
-        "description": "The draft as a file in one of its asset type's formats (``html``, ``md``, ``json``, ``docx``,\n``pptx``, ``pdf``), in the catalog's brand, as a download named ``<asset>-v<version>.<format>``. Every\nformat but Markdown says it is a draft that nobody has reviewed. A PDF needs Microsoft Edge on the server\n(503 without it).",
+        "description": "The draft as a file in one of its asset type's formats (``html``, ``md``, ``json``, ``docx``,\n``pptx``, ``pdf``), in the catalog's brand, as a download named ``<asset>-v<version>.<format>``. Every\nformat but Markdown says it is a draft that nobody has approved. A PDF needs Microsoft Edge on the server\n(503 without it).",
         "operationId": "drafts_render_draft",
         "parameters": [
           {
@@ -4119,7 +4228,7 @@
     },
     "/api/solutions/{solution_id}/assets": {
       "get": {
-        "description": "Each asset with a draft: its latest version's checks, whether the context changed since, and for the\ntier recommendation the recommendation itself. Every draft is not reviewed.",
+        "description": "Each asset with a draft: its latest version's checks, whether the context changed since, and for the\ntier recommendation the recommendation itself. Every draft is not approved.",
         "operationId": "generation_list_assets",
         "parameters": [
           {
@@ -4562,6 +4671,118 @@
         "summary": "Set Optional Asset",
         "tags": [
           "solutions"
+        ]
+      }
+    },
+    "/api/solutions/{solution_id}/pack": {
+      "get": {
+        "description": "One zip with the latest draft of every asset, in its primary format (`formats=primary`) or in every\nformat it can be made in (`formats=all`), laid out as `<solution>/<audience>/<asset>.<format>` with a\n`manifest.json`. A planned asset with no draft is listed in the manifest, not drafted. Every file says\n\"Draft, not approved\". A PDF needs Microsoft Edge on the server: without it the PDF is left out and the\nmanifest says why.",
+        "operationId": "packs_download_pack",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "solution_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Solution Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "`primary`: each asset's main format. `all`: every format it offers.",
+            "in": "query",
+            "name": "formats",
+            "required": false,
+            "schema": {
+              "default": "primary",
+              "description": "`primary`: each asset's main format. `all`: every format it offers.",
+              "enum": [
+                "primary",
+                "all"
+              ],
+              "title": "Formats",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {}
+            },
+            "description": "The zip of the solution's drafts."
+          },
+          "404": {
+            "description": "No such solution, or no catalog is loaded."
+          },
+          "409": {
+            "description": "The solution's tier is no longer in the loaded catalog: set it again."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Pack",
+        "tags": [
+          "packs"
+        ]
+      }
+    },
+    "/api/solutions/{solution_id}/pack/summary": {
+      "get": {
+        "description": "What the pack holds now: the number of drafts by status, and the planned assets that have no draft\n(with the reason). Every draft is not approved.",
+        "operationId": "packs_pack_summary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "solution_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Solution Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackSummaryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such solution, or no catalog is loaded."
+          },
+          "409": {
+            "description": "The solution's tier is no longer in the loaded catalog: set it again."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pack Summary",
+        "tags": [
+          "packs"
         ]
       }
     },

@@ -16,13 +16,14 @@ from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
 from docx.text.paragraph import Paragraph
 
+from gtm_studio.domain.asset import DRAFT_STATUS_LABEL
 from gtm_studio.render.blocks import Blocks, Line, document_blocks, spans
 from gtm_studio.render.model import Rendered, RenderInput, Theme
 from gtm_studio.render.raster import svg_to_png
 from gtm_studio.render.style import color, font
 
 DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-STATUS = "Draft, not reviewed"
+STATUS = DRAFT_STATUS_LABEL
 
 
 def office_font(theme: Theme, role: str) -> str:

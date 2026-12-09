@@ -174,7 +174,7 @@ def test_a_pitch_deck_is_one_slide_per_draft_slide_with_notes_on_the_template(th
     assert len([s for s in deck.slides[2].shapes if s.shape_type == 13]) == 1  # the slide's icon
     texts = [s.text_frame.text for s in deck.slides[3].placeholders]
     assert "Before: they call" in texts and "After: they hear first" in texts  # the two columns
-    assert "Draft, not reviewed" in " ".join(s.text_frame.text for s in deck.slides[1].placeholders)
+    assert "Draft, not approved" in " ".join(s.text_frame.text for s in deck.slides[1].placeholders)
 
 
 def test_the_deck_wears_the_catalog_colours_and_fonts(real: Catalog, theme: Theme) -> None:
@@ -283,7 +283,7 @@ def test_a_positioning_brief_renders_to_docx_with_brand_styles(real: Catalog, th
     assert styles["Heading 1"].font.name == fonts["heading"]
     assert str(styles["Title"].font.color.rgb) == colors["primary"].lstrip("#").upper()
     texts = [p.text for p in doc.paragraphs]
-    assert texts[:2] == ["Proactive outreach", "Draft, not reviewed"]
+    assert texts[:2] == ["Proactive outreach", "Draft, not approved"]
     assert "The problem" in texts and "Missing inputs" in texts and "Pricing for the pilot" in texts
     problem = next(p for p in doc.paragraphs if p.text.startswith("Customers call"))
     assert [r.text for r in problem.runs if r.bold] == ["known"]
@@ -296,7 +296,7 @@ def test_a_positioning_brief_renders_to_docx_with_brand_styles(real: Catalog, th
     section = doc.sections[0]
     assert section.header.paragraphs[0].runs and "graphicData" in section.header._element.xml  # the logo
     footer = section.footer._element.xml
-    assert 'w:instr="PAGE"' in footer and "Draft, not reviewed" in section.footer.paragraphs[0].text
+    assert 'w:instr="PAGE"' in footer and "Draft, not approved" in section.footer.paragraphs[0].text
 
 
 def test_a_deck_as_docx_embeds_its_chart_and_diagram_as_pictures(theme: Theme) -> None:
@@ -347,7 +347,7 @@ def test_a_release_note_prints_to_pdf_through_edge(theme: Theme) -> None:
     assert rendered.media_type == "application/pdf" and rendered.file_name == "release_notes-v3.pdf"
     assert len(reader.pages) >= 1
     text = " ".join(page.extract_text() for page in reader.pages)
-    assert "Proactive outreach" in text and "Draft, not reviewed" in text and F in text
+    assert "Proactive outreach" in text and "Draft, not approved" in text and F in text
 
 
 @pytest.mark.slow

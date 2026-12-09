@@ -1,7 +1,8 @@
-"""Where the catalog meets the renderers (S40b): the Office theme, and the slide counter the writer is given.
+"""Where the catalog meets the renderers (S40b, S43): the brand theme, the Office theme, and the slide counter
+the writer is given.
 
-The renderers themselves have no catalog IO: whoever calls them passes the theme in. These two helpers are
-the shared glue, so the render route and the generation service's composition roots (the worker and
+The renderers themselves have no catalog IO: whoever calls them passes the theme in. These helpers are the
+shared glue, so the render and pack routes and the generation service's composition roots (the worker and
 ``gtm solution generate``) read the catalog the same way.
 """
 
@@ -10,6 +11,7 @@ from typing import Any
 import structlog
 
 from gtm_studio.domain.clock import utcnow
+from gtm_studio.domain.errors import NotFoundError
 from gtm_studio.render.model import OfficeTheme, RenderInput, Theme
 from gtm_studio.render.powerpoint import slide_count
 from gtm_studio.render.registry import REGISTRY
@@ -17,6 +19,29 @@ from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.ports import SlideCounter
 
 log = structlog.get_logger()
+
+
+def brand_theme(catalog: CatalogService) -> Theme:
+    """The catalog's look for every renderer: colours, fonts, the logo (a catalog whose logo file has gone
+    still renders, without it), the writer's icons and the Office theme."""
+    branding = catalog.branding_view()
+    logo = _logo(catalog) if branding.has_logo else None
+    return Theme(
+        colors=branding.colors,
+        fonts=branding.fonts,
+        logo=logo[0] if logo else None,
+        logo_media_type=logo[1] if logo else None,
+        icons=catalog.writer_icons(),
+        office=office_theme(catalog),
+    )
+
+
+def _logo(catalog: CatalogService) -> tuple[bytes, str] | None:
+    try:
+        file = catalog.logo_file()
+    except NotFoundError:
+        return None
+    return file.content, file.media_type
 
 
 def office_theme(catalog: CatalogService) -> OfficeTheme:

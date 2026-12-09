@@ -17,7 +17,7 @@ from gtm_studio.domain.catalog_rules import SERVED_SUFFIXES
 from gtm_studio.domain.documents import BlobRef, ExtractedDocument
 from gtm_studio.domain.identity import Actor, RoleRecord, RoleSource, UserRecord
 from gtm_studio.domain.jobs import JobView, NewJob
-from gtm_studio.domain.llm import GenerationRequest, LlmCallRecord, LLMResult
+from gtm_studio.domain.llm import GenerationRequest, LlmCallInfo, LlmCallRecord, LLMResult
 from gtm_studio.domain.pagination import Page
 from gtm_studio.domain.solution import (
     ContextSource,
@@ -144,6 +144,10 @@ class LlmCallRepository(Protocol):
 
     def record(self, call: LlmCallRecord) -> str:
         """Add a row to the **caller's transaction** and return its ID. Never the prompt or the answer."""
+        ...
+
+    def describe(self, call_ids: Collection[str]) -> dict[str, LlmCallInfo]:
+        """The model and prompt hash of each call that exists, by ID (an unknown ID is left out)."""
         ...
 
 

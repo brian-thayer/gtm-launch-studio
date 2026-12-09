@@ -469,7 +469,7 @@ export function PlanTab({ solution, jobs }: { solution: Solution; jobs: Job[] | 
           </Button>
           <p id="generate-help" className="text-sm text-muted-foreground">
             {blockedReason ??
-              "Drafts are written from this solution's context and are not reviewed."}
+              "Drafts are written from this solution's context. Check each one before you use it."}
           </p>
           {generate.isError && (
             <ErrorAlert>{errorMessage(generate.error, "generate drafts")}</ErrorAlert>

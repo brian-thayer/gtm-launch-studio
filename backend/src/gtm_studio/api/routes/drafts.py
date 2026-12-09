@@ -14,9 +14,9 @@ from gtm_studio.api.deps import CatalogServiceDep, DraftServiceDep
 from gtm_studio.auth.deps import require
 from gtm_studio.domain.errors import NotFoundError
 from gtm_studio.domain.identity import Actor, Permission
-from gtm_studio.render.model import RenderInput, Theme
+from gtm_studio.render.model import RenderInput
 from gtm_studio.render.registry import render
-from gtm_studio.render.theme import office_theme
+from gtm_studio.render.theme import brand_theme
 
 router = APIRouter(tags=["drafts"])
 
@@ -56,38 +56,17 @@ def render_draft(
 ) -> Response:
     """The draft as a file in one of its asset type's formats (``html``, ``md``, ``json``, ``docx``,
     ``pptx``, ``pdf``), in the catalog's brand, as a download named ``<asset>-v<version>.<format>``. Every
-    format but Markdown says it is a draft that nobody has reviewed. A PDF needs Microsoft Edge on the server
+    format but Markdown says it is a draft that nobody has approved. A PDF needs Microsoft Edge on the server
     (503 without it)."""
     found = drafts.get_version(version_id)
     if found.family is None:
         raise NotFoundError("this asset type is no longer in the catalog")
-    branding = catalog.branding_view()
-    logo = _logo(catalog) if branding.has_logo else None
-    theme = Theme(
-        colors=branding.colors,
-        fonts=branding.fonts,
-        logo=logo[0] if logo else None,
-        logo_media_type=logo[1] if logo else None,
-        icons=catalog.writer_icons(),
-        office=office_theme(catalog),
-    )
-    version = found.version
-    item = RenderInput(
-        asset_key=version.asset_type_key,
-        asset_name=found.name,
+    item = RenderInput.from_version(
+        found.version,
+        name=found.name,
         family=found.family,
-        version=version.version,
-        created_at=version.created_at,
-        tier_key=version.tier_key,
         tier_labels=found.tier_labels,
-        content=version.content,
-        rendered_md=version.rendered_md,
-        manifest=version.manifest,
-        checks=version.checks,
-        missing_inputs=version.missing_inputs,
-        snapshot_hash=version.snapshot_hash,
-        catalog_version_hash=version.catalog_version_hash,
-        theme=theme,
+        theme=brand_theme(catalog),
         max_slides=found.max_slides,
     )
     rendered = render(item, format, found.formats)
@@ -98,11 +77,3 @@ def render_draft(
 def _safe_name(name: str) -> str:
     """The file name for the download: letters, digits, dot, dash and underscore only."""
     return re.sub(r"[^A-Za-z0-9._-]", "_", name)
-
-
-def _logo(catalog: CatalogServiceDep) -> tuple[bytes, str] | None:
-    try:
-        file = catalog.logo_file()
-    except NotFoundError:  # a catalog whose logo file is gone still renders, without it
-        return None
-    return file.content, file.media_type

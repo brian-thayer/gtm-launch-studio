@@ -944,3 +944,21 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - frontend: `npm run test` 203 passed in 19 files; `typecheck`, `lint` and `format:check` clean.
   - The first full run failed once, on `test_committed_openapi_matches_the_backend`: a docstring that is also the schema description was re-wrapped after the contract was regenerated. Regenerated again, then the full suite passed.
   - Sample drafts: all six drafts built by `storage/samples/make.py`, `make_s40.py` and `make_s40e.py` have no spelling findings.
+
+## S43 Asset pack download (2026-12-09, checkpoint 3 still open)
+- Built:
+  - `GET /api/solutions/{id}/pack?formats=primary|all` streams one zip: `<solution>/<audience>/<asset-key>.<format>` for the latest draft of every asset, plus `<solution>/manifest.json` (asset key, name, audience, gate, tier, status, primary format, files, draft ID, version, snapshot ID and hash, catalog hash, generated time, model, prompt hash, context-changed hint, checks, and the planned assets that have no draft with the reason). `GET .../pack/summary` gives the counts by status and what is missing.
+  - `PackService.gather` (reads only), `render/pack.py` `build_pack` (a format that cannot be made, such as a PDF with no Edge, is listed in `not_rendered` and the rest is kept; equal contents give equal bytes), `LlmCallRepository.describe` (model and prompt hash from `llm_calls`, no new table), `render/theme.py` `brand_theme` and `RenderInput.from_version` (shared with the draft route).
+  - The Drafts tab has an "Asset pack" panel: the draft count, "Draft, not approved: n", what is not in the pack and two download links.
+  - **The draft label is now "Draft, not approved" everywhere** (renderers, CLI, viewer, golden file, ADR-0007), one constant in `domain/asset.py`.
+- Deviations (all in the card's Notes):
+  - The label rename was the user's decision (asked first: the card said "not approved", the app said "not reviewed").
+  - A summary endpoint was added so the UI counts nothing itself; file names use the asset key, not its display name; the Plan tab's helper sentence was reworded because a test bans the word "approved" outside the label.
+  - The real-catalog pack test takes about a minute.
+- Open: **checkpoint 3**, the real Bedrock run for T3, T2 and T1 and the user's review of each pack (needs the user's approval, invariant 8). `gtm_catalog/competitors.yaml` is still empty, so add the competitors first.
+- Follow-ups: `formats=all` prints each PDF through Edge in turn (S40d caps it); the pack is built in memory; `e2e/auth.spec.ts` timed out twice in one busy full run and passed on a rerun.
+- Review: `code-reviewer` gave PASS WITH NITS, no blocking items. Fixed: the account ID of an ARN is masked in the manifest's `model`, a file name is cleaned like the folder, and the panel wording no longer promises one file per draft.
+- Verification:
+  - backend (from `backend/`): `uv run pytest` 1623 passed before the review fixes (1 deselected, the Bedrock test; the real Edge prints included), then the pack tests again (43 in `test_pack`, `test_packs` and `test_pack_api`); `ruff check`, `ruff format --check`, `pyright` (0 errors) and `lint-imports` (5 contracts kept).
+  - frontend: `npm run test` 207 passed in 19 files; `lint`, `typecheck` and `format:check` clean; `npm run e2e` 12 passed (an earlier full run had two `auth.spec.ts` timeouts under load; they pass alone and on rerun).
+

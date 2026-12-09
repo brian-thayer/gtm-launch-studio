@@ -31,6 +31,7 @@ from gtm_studio.api.routes import (
     drafts,
     generation,
     health,
+    packs,
     solutions,
 )
 from gtm_studio.audit.logging import configure_logging
@@ -140,4 +141,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(aha.router, prefix=API_PREFIX)
     app.include_router(generation.router, prefix=API_PREFIX)
     app.include_router(drafts.router, prefix=API_PREFIX)
+    app.include_router(packs.router, prefix=API_PREFIX)
     return app

@@ -121,6 +121,15 @@ class LlmCallRecord:
     catalog_version: str | None
 
 
+@dataclass(frozen=True)
+class LlmCallInfo:
+    """What a stored draft can say about the call that made it (the asset pack's manifest, S43): the model
+    the provider says answered and the hash of the prompt it was sent. Never the prompt itself."""
+
+    model: str
+    prompt_hash: str
+
+
 def prompt_hash(request: GenerationRequest) -> str:
     """sha256 (hex) over the system blocks (text and cache flag, in order) and the user text, so the same
     prompt always gives the same hash and the table never holds the text itself."""

@@ -1,0 +1,72 @@
+"""A solution's asset pack: what goes into the download and what is missing from it (S43). Pure values.
+
+``PackService`` gathers them from the stored drafts, the plan and the catalog; ``render.pack`` turns them
+into a zip. A pack holds the **latest draft of each asset** and every one is a draft that nobody has approved
+(V1 has no approval, S36): nothing here is called approved or published.
+"""
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Literal
+
+from gtm_studio.domain.asset import DRAFT_STATUS, AssetVersionView, ChecksSummary
+
+PackFormats = Literal["primary", "all"]
+
+NOT_DRAFTED = "not drafted yet"
+NOT_DEFINED = "no asset type is defined for it yet"
+FAMILY_NOT_SUPPORTED = "its output family is not supported yet"
+TYPE_DROPPED = "its asset type is no longer in the catalog"
+
+
+@dataclass(frozen=True)
+class PackAsset:
+    """One drafted asset: its latest version and what the manifest says about it."""
+
+    asset_key: str
+    name: str
+    audience: Literal["internal", "external"]
+    gate: str | None
+    family: str
+    formats: tuple[str, ...]  # the spec's formats, the primary one first
+    primary_format: str
+    max_slides: int | None
+    tier_label: str | None  # the label of the tier the draft was written for
+    version: AssetVersionView
+    checks: ChecksSummary
+    context_changed: bool  # the solution's facts differ from the ones this draft used (a hint only)
+    model: str | None  # from ``llm_calls``; None when the draft has no recorded call
+    prompt_hash: str | None
+    status: str = DRAFT_STATUS
+
+
+@dataclass(frozen=True)
+class PackMissing:
+    """An asset that has no file in the pack, and why: planned but not drafted, not defined or not supported
+    yet, or drafted under an asset type the catalog has since dropped."""
+
+    asset_key: str
+    name: str
+    audience: Literal["internal", "external"] | None
+    gate: str | None
+    reason: str
+
+
+@dataclass(frozen=True)
+class PackContents:
+    solution_id: str
+    solution_name: str
+    tier_key: str | None
+    tier_label: str | None
+    catalog_version_hash: str  # of the catalog loaded now
+    tier_labels: dict[str, str]  # every tier's label: a draft may have been written for another tier
+    generated_at: datetime
+    assets: tuple[PackAsset, ...]  # the plan's order for planned assets, then the others by key
+    missing: tuple[PackMissing, ...]
+
+    def counts_by_status(self) -> dict[str, int]:
+        """How many drafts have each status. Every draft has the one status until S36."""
+        counts: dict[str, int] = {}
+        for asset in self.assets:
+            counts[asset.status] = counts.get(asset.status, 0) + 1
+        return counts

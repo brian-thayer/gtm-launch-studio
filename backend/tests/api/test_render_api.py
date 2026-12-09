@@ -55,7 +55,7 @@ def test_the_three_formats_download_and_a_viewer_may_read_them(login_as: LoginAs
     assert "script-src" not in html.headers["content-security-policy"]
     assert "sandbox" in html.headers["content-security-policy"]
     assert html.headers["x-content-type-options"] == "nosniff"
-    assert "Draft, not reviewed" in html.text and "<h1>" in html.text and "Sources" in html.text
+    assert "Draft, not approved" in html.text and "<h1>" in html.text and "Sources" in html.text
 
     assert html.headers["content-disposition"] == 'attachment; filename="brief-v1.html"'
     assert "#112233" in html.text and "Sans" in html.text and "Serif" in html.text  # catalog_min's brand

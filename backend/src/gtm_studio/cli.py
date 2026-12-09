@@ -401,7 +401,7 @@ def _print_result(result: GenerationResult, *, show_draft: bool) -> None:
     usage = result.usage
     checks = version.checks
     lines = [
-        f"{version.asset_type_key} v{version.version} (draft, not reviewed)  id {version.id}",
+        f"{version.asset_type_key} v{version.version} (draft, not approved)  id {version.id}",
         f"snapshot {version.snapshot_hash[:12]}  catalog {version.catalog_version_hash}  "
         f"tier {version.tier_key or '(none)'}",
         f"model {result.model}: input {usage.input_tokens}, output {usage.output_tokens}, "

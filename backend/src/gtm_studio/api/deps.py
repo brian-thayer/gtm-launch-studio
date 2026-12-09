@@ -18,6 +18,7 @@ from gtm_studio.services.context import ContextService
 from gtm_studio.services.drafts import DraftService
 from gtm_studio.services.jobs import JobService
 from gtm_studio.services.llm import LlmService
+from gtm_studio.services.packs import PackService
 from gtm_studio.services.ports import LLMClient, UnitOfWorkFactory
 from gtm_studio.services.solutions import SolutionService
 from gtm_studio.settings import Settings
@@ -120,6 +121,18 @@ def get_draft_service(
 
 
 DraftServiceDep = Annotated[DraftService, Depends(get_draft_service)]
+
+
+def get_pack_service(
+    uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)],
+    catalog: CatalogServiceDep,
+) -> PackService:
+    """Gathers a solution's drafts and plan for the asset pack. It reads only: nothing here calls a model."""
+    context = ContextService(uow_factory, catalog=catalog)
+    return PackService(uow_factory, catalog, context, JobService(uow_factory, catalog, context))
+
+
+PackServiceDep = Annotated[PackService, Depends(get_pack_service)]
 
 
 def get_llm_service(

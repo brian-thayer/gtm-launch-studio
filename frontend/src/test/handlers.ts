@@ -12,6 +12,7 @@ import type {
   Fact,
   Job,
   Me,
+  PackSummary,
   Plan,
   Solution,
 } from "@/api/types";
@@ -147,6 +148,8 @@ export interface SolutionWorld {
   assets: AssetSummary[];
   /** Each draft in full, by asset key. An asset listed in `assets` without one gets `draftDetail(summary)`. */
   details: Record<string, AssetDetail>;
+  /** `GET .../pack/summary`. Left out, it is every listed draft with the one status and nothing missing. */
+  pack?: PackSummary;
 }
 
 /** One request a solution handler received, for a test to check what was sent. */
@@ -199,6 +202,24 @@ export function solutionHandlers(world: SolutionWorld, calls: Call[] = []): Http
     http.get(`${base}/plan`, () => HttpResponse.json(world.plan)),
     http.get(`${base}/jobs`, () => HttpResponse.json(world.jobs)),
     http.get(`${base}/assets`, () => HttpResponse.json(world.assets)),
+    http.get(`${base}/pack/summary`, () =>
+      HttpResponse.json(
+        world.pack ?? {
+          solution_id: world.solution.id,
+          drafts: world.assets.length,
+          by_status: world.assets.length
+            ? [
+                {
+                  status: "draft_not_approved",
+                  label: "Draft, not approved",
+                  count: world.assets.length,
+                },
+              ]
+            : [],
+          missing: [],
+        },
+      ),
+    ),
     http.get(`${base}/assets/:assetKey`, ({ params }) => {
       const key = String(params.assetKey);
       const summary = world.assets.find((asset) => asset.asset_key === key);

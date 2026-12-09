@@ -35,6 +35,27 @@ export function useAssets(id: string) {
 }
 
 /**
+ * What the asset pack holds now: the drafts by status, and the planned assets with no draft. Its key is its
+ * own (not under the draft list's), so `useJobs` refreshes it beside the list when a draft is written, and
+ * every solution change refreshes it through the `["solutions"]` prefix.
+ */
+export function usePackSummary(id: string) {
+  return useQuery({
+    queryKey: solutionKey(id, "pack"),
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/solutions/{solution_id}/pack/summary", {
+          params: { path: { solution_id: id } },
+        }),
+      ),
+  });
+}
+
+/** The pack's zip: a plain link, so the browser saves the server's file name (`<solution>-pack.zip`). */
+export const packUrl = (id: string, formats: "primary" | "all") =>
+  `/api/solutions/${id}/pack?formats=${formats}`;
+
+/**
  * One asset's latest draft in full: Markdown, manifest, checks and missing inputs. Its key sits under the
  * draft list's, so whatever refreshes the list (a job writing a draft) refreshes it too.
  */
@@ -77,6 +98,7 @@ export function useJobs(id: string) {
   useEffect(() => {
     if (seen.current !== null && seen.current !== versions) {
       void queryClient.invalidateQueries({ queryKey: solutionKey(id, "assets") });
+      void queryClient.invalidateQueries({ queryKey: solutionKey(id, "pack") });
     }
     if (query.data) seen.current = versions;
   }, [query.data, versions, id, queryClient]);

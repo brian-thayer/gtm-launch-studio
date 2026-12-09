@@ -382,7 +382,7 @@ export interface paths {
          * Render Draft
          * @description The draft as a file in one of its asset type's formats (``html``, ``md``, ``json``, ``docx``,
          *     ``pptx``, ``pdf``), in the catalog's brand, as a download named ``<asset>-v<version>.<format>``. Every
-         *     format but Markdown says it is a draft that nobody has reviewed. A PDF needs Microsoft Edge on the server
+         *     format but Markdown says it is a draft that nobody has approved. A PDF needs Microsoft Edge on the server
          *     (503 without it).
          */
         get: operations["drafts_render_draft"];
@@ -479,7 +479,7 @@ export interface paths {
         /**
          * List Assets
          * @description Each asset with a draft: its latest version's checks, whether the context changed since, and for the
-         *     tier recommendation the recommendation itself. Every draft is not reviewed.
+         *     tier recommendation the recommendation itself. Every draft is not approved.
          */
         get: operations["generation_list_assets"];
         put?: never;
@@ -627,6 +627,51 @@ export interface paths {
          *     and starts no draft: generating stays a separate, explicit action.
          */
         put: operations["solutions_set_optional_asset"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/solutions/{solution_id}/pack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Pack
+         * @description One zip with the latest draft of every asset, in its primary format (`formats=primary`) or in every
+         *     format it can be made in (`formats=all`), laid out as `<solution>/<audience>/<asset>.<format>` with a
+         *     `manifest.json`. A planned asset with no draft is listed in the manifest, not drafted. Every file says
+         *     "Draft, not approved". A PDF needs Microsoft Edge on the server: without it the PDF is left out and the
+         *     manifest says why.
+         */
+        get: operations["packs_download_pack"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/solutions/{solution_id}/pack/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pack Summary
+         * @description What the pack holds now: the number of drafts by status, and the planned assets that have no draft
+         *     (with the reason). Every draft is not approved.
+         */
+        get: operations["packs_pack_summary"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1413,6 +1458,43 @@ export interface components {
              * @description Plan this optional asset for the solution (true) or stop planning it.
              */
             opted_in: boolean;
+        };
+        /** PackMissingResponse */
+        PackMissingResponse: {
+            /** Asset Key */
+            asset_key: string;
+            /** Audience */
+            audience: ("internal" | "external") | null;
+            /** Gate */
+            gate: string | null;
+            /** Name */
+            name: string;
+            /** Reason */
+            reason: string;
+        };
+        /** PackStatusCount */
+        PackStatusCount: {
+            /** Count */
+            count: number;
+            /** Label */
+            label: string;
+            /** Status */
+            status: string;
+        };
+        /**
+         * PackSummaryResponse
+         * @description What ``GET .../pack`` would hold now: one file per draft in its primary format (or one per format it
+         *     can be made in), and the assets with no file.
+         */
+        PackSummaryResponse: {
+            /** By Status */
+            by_status: components["schemas"]["PackStatusCount"][];
+            /** Drafts */
+            drafts: number;
+            /** Missing */
+            missing: components["schemas"]["PackMissingResponse"][];
+            /** Solution Id */
+            solution_id: string;
         };
         /**
          * Permission
@@ -2995,6 +3077,99 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    packs_download_pack: {
+        parameters: {
+            query?: {
+                /** @description `primary`: each asset's main format. `all`: every format it offers. */
+                formats?: "primary" | "all";
+            };
+            header?: never;
+            path: {
+                solution_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The zip of the solution's drafts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": unknown;
+                };
+            };
+            /** @description No such solution, or no catalog is loaded. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The solution's tier is no longer in the loaded catalog: set it again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    packs_pack_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                solution_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackSummaryResponse"];
+                };
+            };
+            /** @description No such solution, or no catalog is loaded. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The solution's tier is no longer in the loaded catalog: set it again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

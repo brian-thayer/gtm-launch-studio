@@ -94,7 +94,7 @@ describe("Draft viewer", () => {
     });
     await openDrafts(world);
 
-    expect(screen.getByRole("note")).toHaveTextContent("Draft, not reviewed");
+    expect(screen.getByRole("note")).toHaveTextContent("Draft, not approved");
     const draft = screen.getByRole("article", { name: "Brief" });
     expect(within(draft).getByText("Tier: Big")).toBeInTheDocument();
     expect(within(draft).getByText("Version 1")).toBeInTheDocument();

@@ -260,7 +260,7 @@ function DownloadMenu({
 }
 
 /**
- * One asset's latest draft: the "Draft, not reviewed" banner, the Markdown, its checks, missing inputs and
+ * One asset's latest draft: the "Draft, not approved" banner, the Markdown, its checks, missing inputs and
  * citations. Regenerate is an explicit user action (it queues a new version); nothing here changes a draft's
  * status. `job` is the asset's newest job from the page's polling list.
  */
@@ -317,7 +317,7 @@ export function DraftViewer({
       >
         <AlertTriangle aria-hidden className="size-4 shrink-0" />
         <span>
-          <strong>Draft, not reviewed</strong>. Check its citations and checks before you use it.
+          <strong>Draft, not approved</strong>. Check its citations and checks before you use it.
         </span>
       </div>
 

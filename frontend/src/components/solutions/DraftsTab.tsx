@@ -3,6 +3,7 @@ import { FileText, RefreshCw } from "lucide-react";
 import type { Job, Solution } from "@/api/types";
 import { BrandIcon, EmptyState } from "@/components/brand";
 import { DraftViewer } from "@/components/drafts/DraftViewer";
+import { PackPanel } from "@/components/drafts/PackPanel";
 import { ErrorAlert } from "@/components/solutions/shared";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -10,8 +11,9 @@ import { useAssets } from "@/hooks/useGeneration";
 import { errorMessage } from "@/lib/errors";
 
 /**
- * The assets that have a draft, one inner tab each, showing its latest version in the draft viewer. Every
- * draft is labelled as not reviewed: nothing here can change a draft's status. `jobs` come from the page.
+ * The assets that have a draft, one inner tab each, showing its latest version in the draft viewer, and the
+ * asset pack download above them. Every draft is labelled as not approved: nothing here can change a draft's
+ * status. `jobs` come from the page.
  */
 export function DraftsTab({
   solution,
@@ -47,6 +49,7 @@ export function DraftsTab({
           }
         />
       )}
+      {list.length > 0 && <PackPanel solutionId={solution.id} />}
       {selected && (
         <Tabs
           orientation="vertical"

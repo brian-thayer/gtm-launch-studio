@@ -28,6 +28,7 @@ export type Issue = Schemas["Issue"];
 export type Job = Schemas["JobResponse"];
 export type MatrixResponse = Schemas["MatrixResponse"];
 export type Me = Schemas["Me"];
+export type PackSummary = Schemas["PackSummaryResponse"];
 export type Permission = Schemas["Permission"];
 export type Plan = Schemas["PlanResponse"];
 export type PlanItem = Schemas["PlanItemResponse"];
