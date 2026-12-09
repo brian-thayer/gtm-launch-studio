@@ -6,6 +6,7 @@ shared glue, so the render and pack routes and the generation service's composit
 ``gtm solution generate``) read the catalog the same way.
 """
 
+from collections.abc import Collection
 from typing import Any
 
 import structlog
@@ -21,9 +22,18 @@ from gtm_studio.services.ports import SlideCounter
 log = structlog.get_logger()
 
 
-def brand_theme(catalog: CatalogService) -> Theme:
+TEMPLATE_FORMATS = frozenset({"pptx"})
+"""The formats whose renderer reads the deck template and the measuring fonts. DOCX does not: it takes
+``office.fonts`` as names, and PDF prints the HTML page. Add a format here when its renderer starts to."""
+
+
+def brand_theme(catalog: CatalogService, formats: Collection[str] | None = None) -> Theme:
     """The catalog's look for every renderer: colours, fonts, the logo (a catalog whose logo file has gone
-    still renders, without it), the writer's icons and the Office theme."""
+    still renders, without it), the writer's icons and the Office theme.
+
+    ``formats`` are the ones about to be rendered; the deck template and the fonts are loaded only when one
+    of them is in ``TEMPLATE_FORMATS`` (S40c). ``None`` means any format. The loaded files are cached per
+    catalog, so this decides whether the *first* request reads them, not whether later ones do."""
     branding = catalog.branding_view()
     logo = _logo(catalog) if branding.has_logo else None
     return Theme(
@@ -32,7 +42,7 @@ def brand_theme(catalog: CatalogService) -> Theme:
         logo=logo[0] if logo else None,
         logo_media_type=logo[1] if logo else None,
         icons=catalog.writer_icons(),
-        office=office_theme(catalog),
+        office=office_theme(catalog, files=formats is None or not TEMPLATE_FORMATS.isdisjoint(formats)),
     )
 
 
@@ -44,9 +54,10 @@ def _logo(catalog: CatalogService) -> tuple[bytes, str] | None:
     return file.content, file.media_type
 
 
-def office_theme(catalog: CatalogService) -> OfficeTheme:
-    """``visual.yaml``'s ``office`` block with the template's and the fonts' bytes."""
-    office = catalog.office_branding()
+def office_theme(catalog: CatalogService, *, files: bool = True) -> OfficeTheme:
+    """``visual.yaml``'s ``office`` block with the template's and the fonts' bytes (``files=False`` leaves
+    those two out)."""
+    office = catalog.office_branding(with_files=files)
     return OfficeTheme(
         office.fonts, office.deck_template, office.layouts, office.theme_colors, office.font_files
     )

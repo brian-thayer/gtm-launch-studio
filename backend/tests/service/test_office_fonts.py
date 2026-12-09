@@ -49,7 +49,7 @@ def test_a_missing_font_file_is_a_catalog_error(catalog_min_copy: Path) -> None:
     assert issues[0].message == "file not found: brand/fonts/test.ttf"
 
 
-def test_a_font_file_that_goes_missing_after_loading_is_left_out(
+def test_a_font_file_is_read_once_so_one_that_goes_missing_after_loading_is_still_served(
     catalog_min_copy: Path, uow_factory: UnitOfWorkFactory
 ) -> None:
     root = _with_office(catalog_min_copy)
@@ -60,7 +60,21 @@ def test_a_font_file_that_goes_missing_after_loading_is_left_out(
     service.load_initial()
     assert service.office_branding().font_files == {"Test Sans": TRUETYPE + b"not really a font"}
 
-    font.unlink()
+    font.unlink()  # S40c: the bytes are kept for the life of the loaded catalog; a reload looks again
+    assert service.office_branding().font_files == {"Test Sans": TRUETYPE + b"not really a font"}
+
+
+def test_a_font_file_that_was_missing_when_the_catalog_loaded_is_left_out(
+    catalog_min_copy: Path, uow_factory: UnitOfWorkFactory
+) -> None:
+    root = _with_office(catalog_min_copy)
+    font = root / "brand" / "fonts" / "test.ttf"
+    font.parent.mkdir()
+    font.write_bytes(TRUETYPE)
+    service = CatalogService(FileCatalogSource(root), uow_factory)
+    service.load_initial()
+    font.unlink()  # gone before anything read it
+
     assert service.office_branding().font_files == {}  # the renderer estimates instead
 
 

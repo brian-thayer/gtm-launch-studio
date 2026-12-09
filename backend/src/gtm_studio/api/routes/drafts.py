@@ -66,7 +66,7 @@ def render_draft(
         name=found.name,
         family=found.family,
         tier_labels=found.tier_labels,
-        theme=brand_theme(catalog),
+        theme=brand_theme(catalog, [format]),
         max_slides=found.max_slides,
     )
     rendered = render(item, format, found.formats)

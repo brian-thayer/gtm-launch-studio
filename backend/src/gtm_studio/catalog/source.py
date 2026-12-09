@@ -10,11 +10,13 @@ from gtm_studio.catalog.todos import MARKER, count_todos
 from gtm_studio.domain.catalog import Catalog, Issue
 from gtm_studio.domain.catalog_rules import (
     FONT_SUFFIXES,
+    OFFICE_LAYOUT_KEYS,
     SERVED_SUFFIXES,
     TEMPLATE_SUFFIXES,
     served_path_problem,
     validate,
 )
+from gtm_studio.render.template import TemplateUnreadable, layout_names
 
 
 def _relative(root: Path, path: Path) -> str:
@@ -40,6 +42,7 @@ def check_catalog(
     counts = count_todos(root) if todos is None else todos
     issues = validate(catalog, families=KNOWN_FAMILIES, formats=KNOWN_FORMATS, strict=strict)
     issues += _missing_files(root, catalog)
+    issues += _template_issues(root, catalog)
     issues += [
         Issue(level="warning", where=where, message=f"{count} {MARKER} marker(s) to resolve")
         for where, count in sorted(counts.items())
@@ -83,6 +86,40 @@ def _missing_files(root: Path, catalog: Catalog) -> list[Issue]:
             where = f"brand/visual.yaml: office.font_files.{family}"
             missing.append(Issue(level="error", where=where, message=f"file not found: {path}"))
     return missing
+
+
+def _template_issues(root: Path, catalog: Catalog) -> list[Issue]:
+    """Open the deck template once and check that it is a PowerPoint file and that every ``office.layouts``
+    value names a layout it has (S40c), so a wrong name fails the load and not a download. A template that
+    is missing, or whose path the validator refused, is left to its own error. A key the validator already
+    refused is not checked again."""
+    office = catalog.brand.visual.office
+    template = office.deck_template
+    path = resolve_asset(root, template, TEMPLATE_SUFFIXES) if template else None
+    if path is None:
+        return []
+    where = "brand/visual.yaml: office.deck_template"
+    try:
+        names = layout_names(path.read_bytes())
+    except OSError as exc:  # locked or unreadable: `resolve_asset` has already seen that it is a file
+        return [
+            Issue(
+                level="error", where=where, message=f"the deck template cannot be read ({type(exc).__name__})"
+            )
+        ]
+    except TemplateUnreadable as exc:
+        message = f"the deck template cannot be opened as a PowerPoint file ({exc})"
+        return [Issue(level="error", where=where, message=message)]
+    available = ", ".join(repr(name) for name in names) or "none"
+    return [
+        Issue(
+            level="error",
+            where=f"brand/visual.yaml: office.layouts.{key}",
+            message=f"the deck template has no layout named {name!r}. Its layouts are: {available}",
+        )
+        for key, name in sorted(office.layouts.items())
+        if key in OFFICE_LAYOUT_KEYS and name not in names
+    ]
 
 
 class FileCatalogSource:

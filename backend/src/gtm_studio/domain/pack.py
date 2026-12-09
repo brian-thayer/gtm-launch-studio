@@ -64,6 +64,13 @@ class PackContents:
     assets: tuple[PackAsset, ...]  # the plan's order for planned assets, then the others by key
     missing: tuple[PackMissing, ...]
 
+    def formats_needed(self, mode: PackFormats) -> frozenset[str]:
+        """The file formats ``build_pack`` will try to render: each asset's primary format, or every format
+        it lists. The route uses it to load only the files those renderers need (S40c)."""
+        if mode == "primary":
+            return frozenset(asset.primary_format for asset in self.assets)
+        return frozenset(fmt for asset in self.assets for fmt in asset.formats)
+
     def counts_by_status(self) -> dict[str, int]:
         """How many drafts have each status. Every draft has the one status until S36."""
         counts: dict[str, int] = {}

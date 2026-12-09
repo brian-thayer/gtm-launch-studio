@@ -962,3 +962,19 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - backend (from `backend/`): `uv run pytest` 1623 passed before the review fixes (1 deselected, the Bedrock test; the real Edge prints included), then the pack tests again (43 in `test_pack`, `test_packs` and `test_pack_api`); `ruff check`, `ruff format --check`, `pyright` (0 errors) and `lint-imports` (5 contracts kept).
   - frontend: `npm run test` 207 passed in 19 files; `lint`, `typecheck` and `format:check` clean; `npm run e2e` 12 passed (an earlier full run had two `auth.spec.ts` timeouts under load; they pass alone and on rerun).
 
+
+## S40c Load-time layout check and per-catalog caching (2026-12-09)
+- Built:
+  - `check_catalog` opens the deck template once while the catalog loads. A template python-pptx cannot open or read is one error at `brand/visual.yaml: office.deck_template`, and an `office.layouts` value the template lacks is an error at `office.layouts.<key>` that lists the layouts it has. So a wrong name now fails start-up, a reload and `gtm catalog validate`, not a download with a 422.
+  - `CatalogFiles` on each `LoadedCatalog` reads the writer's icons, the deck template and the measuring fonts through `read_asset` on first use, once per loaded catalog, under a lock. A reload replaces it with the catalog (the version hash does not cover these files, so it can't be the key). No module global, no `lru_cache`.
+  - `brand_theme(catalog, formats)` and `office_branding(with_files=)`: only `pptx` (`TEMPLATE_FORMATS`) loads the template and fonts. The draft route passes its one format and the pack route `PackContents.formats_needed(mode)`, so a Markdown, HTML or DOCX download reads no template.
+  - `render/template.py` `layout_names` is the only new python-pptx read.
+- Deviations (all in the card's Notes):
+  - The python-pptx read is in `render/`, not `catalog/`: the import contract lists `catalog` as forbidden from `pptx`, so it was left unchanged and `catalog/source.py` calls the `render/` function.
+  - DOCX loads neither file (the card said "pptx and docx"); the fonts are cached too (the card named the template and icons). One S40b behaviour changed on purpose: a font file that goes missing after loading is still served until the next reload.
+- Follow-ups: an unmapped `office.layouts` key falls back to python-pptx's default layout name and can still be a 422 (ROADMAP backlog); the logo is still read on every request.
+- Review: `code-reviewer` gave PASS WITH NITS, no blocking items. Fixed: a CLAUDE.md sentence my edit had split from its bullet, and an `OSError` reading the template is now one catalog error.
+- Verification (from `backend/`):
+  - `uv run pytest` 1660 passed, 1 deselected (the Bedrock test); 35 of them are new: 34 in `test_deck_template_check.py`, `test_catalog_files.py` and `test_render_files_api.py`, and one more in `test_office_fonts.py`, where the font test was rewritten for the new cache and split in two.
+  - `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright` (0 errors) and `uv run lint-imports` (5 contracts kept) clean; `uv run gtm catalog validate` 0 errors.
+  - A mutation check (the draft route asking for every format) failed the Markdown test, so the read counter does bite.

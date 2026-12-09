@@ -57,7 +57,8 @@ def download_pack(
     `manifest.json`. A planned asset with no draft is listed in the manifest, not drafted. Every file says
     "Draft, not approved". A PDF needs Microsoft Edge on the server: without it the PDF is left out and the
     manifest says why."""
-    pack = build_pack(packs.gather(solution_id), brand_theme(catalog), formats)
+    contents = packs.gather(solution_id)
+    pack = build_pack(contents, brand_theme(catalog, contents.formats_needed(formats)), formats)
     headers = {**HEADERS, "Content-Disposition": f'attachment; filename="{_safe_name(pack.file_name)}"'}
     return Response(pack.content, media_type=pack.media_type, headers=headers)
 

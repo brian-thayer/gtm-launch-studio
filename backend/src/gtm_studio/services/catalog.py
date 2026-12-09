@@ -10,10 +10,10 @@ restart (S33 makes the worker compare ``version_hash`` before each job).
 """
 
 import threading
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import structlog
 
@@ -42,6 +42,67 @@ class CatalogStartupError(Exception):
         self.errors = errors
 
 
+class _Once[T]:
+    """A value read on first use and then kept, by whichever thread asks first. ``None`` is a value, so a file
+    that was gone at that moment stays gone until the next reload."""
+
+    def __init__(self, read: Callable[[], T]) -> None:
+        self._read = read
+        self._lock = threading.Lock()
+        self._done = False
+        self._value: T | None = None
+
+    def get(self) -> T:
+        with self._lock:
+            if not self._done:
+                self._value = self._read()
+                self._done = True
+            return cast(T, self._value)
+
+
+class CatalogFiles:
+    """The files the renderers read from the catalog folder: the writer's icons, the deck template and the
+    fonts text is measured with (S40c). Each is read **once per loaded catalog**, on first use, so a
+    Markdown download reads none and a thousand deck downloads read the template once.
+
+    The cache is a field of ``LoadedCatalog``, so a reload replaces it with the catalog: the version hash
+    does not cover these files, which is why it can't be the cache key. A file that changes or goes missing
+    after loading is picked up by the next reload, not before."""
+
+    def __init__(self, source: CatalogSource, catalog: Catalog) -> None:
+        visual = catalog.brand.visual
+        office = visual.office
+        self._icons = _Once(lambda: self._read_icons(source, catalog))
+        self._template = _Once(
+            lambda: (
+                source.read_asset(office.deck_template, TEMPLATE_SUFFIXES) if office.deck_template else None
+            )
+        )
+        self._fonts = _Once(lambda: self._read_fonts(source, office.font_files))
+
+    @staticmethod
+    def _read_icons(source: CatalogSource, catalog: Catalog) -> dict[str, bytes]:
+        found = {icon.key: source.read_asset(icon.file) for icon in catalog.brand.icons}
+        return {key: content for key, content in found.items() if content is not None}
+
+    @staticmethod
+    def _read_fonts(source: CatalogSource, files: Mapping[str, str]) -> dict[str, bytes]:
+        found = {family: source.read_asset(path, FONT_SUFFIXES) for family, path in files.items()}
+        return {family: content for family, content in found.items() if content is not None}
+
+    def icons(self) -> dict[str, bytes]:
+        """Icon files by key; one that is gone is left out. A copy, so a caller can't change the cache."""
+        return dict(self._icons.get())
+
+    def deck_template(self) -> bytes | None:
+        """The deck template's bytes, or None when the catalog names none or the file is gone."""
+        return self._template.get()
+
+    def font_files(self) -> dict[str, bytes]:
+        """Font file bytes by family; one that is gone is left out. A copy, like ``icons``."""
+        return dict(self._fonts.get())
+
+
 @dataclass(frozen=True)
 class LoadedCatalog:
     """A catalog with what was found when it was loaded: one value, so a reader sees one consistent state."""
@@ -50,6 +111,7 @@ class LoadedCatalog:
     issues: list[Issue]
     todo_count: int
     loaded_at: datetime
+    files: CatalogFiles = field(compare=False, repr=False)  # the renderers' files, read on first use
 
     @property
     def summary(self) -> IssueSummary:
@@ -210,7 +272,7 @@ class CatalogService:
         if catalog is None or errors:
             raise CatalogStartupError(errors)
         todo_count = self._source.todo_count()
-        self._loaded = LoadedCatalog(catalog, issues, todo_count, self._clock())
+        self._loaded = self._make_loaded(catalog, issues, todo_count)
         summary = _summary(issues, todo_count)
         log.info(
             "catalog loaded",
@@ -259,7 +321,7 @@ class CatalogService:
                 actor, AuditAction.CATALOG_RELOADED, CATALOG_ENTITY, CATALOG_ENTITY, details=details
             )
             self._sync(uow, actor, catalog)
-        loaded = LoadedCatalog(catalog, issues, todo_count, self._clock())
+        loaded = self._make_loaded(catalog, issues, todo_count)
         with self._lock:
             self._loaded = loaded
         log.info("catalog reloaded", old=old_hash, new=new_hash)
@@ -378,34 +440,34 @@ class CatalogService:
         loaded = self._loaded
         return self._branding_file(loaded.catalog.brand.visual.logo if loaded else None)
 
-    def writer_icons(self) -> dict[str, bytes]:
-        """The icon library's files by key, for the renderers. A file that is gone is left out (the
-        renderer then draws no icon); empty when no catalog is loaded."""
-        loaded = self._loaded
-        if loaded is None:
-            return {}
-        found = {icon.key: self._source.read_asset(icon.file) for icon in loaded.catalog.brand.icons}
-        return {key: content for key, content in found.items() if content is not None}
+    def _make_loaded(self, catalog: Catalog, issues: list[Issue], todo_count: int) -> LoadedCatalog:
+        """One loaded catalog with its own, still empty, file cache (see ``CatalogFiles``)."""
+        return LoadedCatalog(catalog, issues, todo_count, self._clock(), CatalogFiles(self._source, catalog))
 
-    def office_branding(self) -> OfficeBranding:
+    def writer_icons(self) -> dict[str, bytes]:
+        """The icon library's files by key, for the renderers, read once per loaded catalog. A file that is
+        gone is left out (the renderer then draws no icon); empty when no catalog is loaded."""
+        loaded = self._loaded
+        return loaded.files.icons() if loaded is not None else {}
+
+    def office_branding(self, *, with_files: bool = True) -> OfficeBranding:
         """``visual.yaml``'s ``office`` block for the DOCX and PPTX renderers (S40), with the deck template's
-        bytes. ``deck_template`` is None when the catalog names none or the file is gone (the renderer then
-        uses a plain master); everything is empty when no catalog is loaded. A font file that is gone is left
-        out (the renderer then estimates that family's text)."""
+        bytes and the measuring fonts' (read once per loaded catalog, S40c). ``deck_template`` is None when
+        the catalog names none or the file is gone (the renderer then uses a plain master); everything is
+        empty when no catalog is loaded. A font file that is gone is left out (the renderer then estimates
+        that family's text). ``with_files=False`` skips both reads, for a format whose renderer uses neither
+        (the names, layouts and colours are still there)."""
         loaded = self._loaded
         if loaded is None:
             return OfficeBranding({}, {}, {}, None, {})
         office = loaded.catalog.brand.visual.office
-        relative = office.deck_template
-        template = self._source.read_asset(relative, TEMPLATE_SUFFIXES) if relative else None
-        files = office.font_files.items()
-        fonts = {family: self._source.read_asset(path, FONT_SUFFIXES) for family, path in files}
+        files = loaded.files
         return OfficeBranding(
             dict(office.fonts),
             dict(office.layouts),
             dict(office.theme_colors),
-            template,
-            {family: content for family, content in fonts.items() if content is not None},
+            files.deck_template() if with_files else None,
+            files.font_files() if with_files else {},
         )
 
     def icon_file(self, slot: str) -> BrandingFile:
