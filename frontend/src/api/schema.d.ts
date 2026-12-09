@@ -564,7 +564,9 @@ export interface paths {
         put?: never;
         /**
          * Generate
-         * @description Queue one drafting job per asset. Asking again for work already queued returns those jobs; `regenerate`
+         * @description Queue one drafting job per asset. With no `asset_keys` that is every planned asset that has no draft
+         *     yet, so a tier change drafts only what the new tier adds, and the answer has no jobs when nothing is new.
+         *     Naming assets drafts them again. Asking again for work already queued returns those jobs; `regenerate`
          *     queues new ones. The worker runs them, and `GET .../jobs` shows their progress.
          */
         post: operations["generation_generate"];
@@ -1180,7 +1182,7 @@ export interface components {
         GenerateRequest: {
             /**
              * Asset Keys
-             * @description The assets to draft. Omit for every asset the tier plans.
+             * @description The assets to draft, again if they already have a draft. Omit to draft only the assets the tier plans that have no draft yet.
              */
             asset_keys?: string[] | null;
             /**

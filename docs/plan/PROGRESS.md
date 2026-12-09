@@ -945,7 +945,7 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - The first full run failed once, on `test_committed_openapi_matches_the_backend`: a docstring that is also the schema description was re-wrapped after the contract was regenerated. Regenerated again, then the full suite passed.
   - Sample drafts: all six drafts built by `storage/samples/make.py`, `make_s40.py` and `make_s40e.py` have no spelling findings.
 
-## S43 Asset pack download (2026-12-09, checkpoint 3 still open)
+## S43 Asset pack download (2026-12-09, checkpoint 3 run done, the user's review open)
 - Built:
   - `GET /api/solutions/{id}/pack?formats=primary|all` streams one zip: `<solution>/<audience>/<asset-key>.<format>` for the latest draft of every asset, plus `<solution>/manifest.json` (asset key, name, audience, gate, tier, status, primary format, files, draft ID, version, snapshot ID and hash, catalog hash, generated time, model, prompt hash, context-changed hint, checks, and the planned assets that have no draft with the reason). `GET .../pack/summary` gives the counts by status and what is missing.
   - `PackService.gather` (reads only), `render/pack.py` `build_pack` (a format that cannot be made, such as a PDF with no Edge, is listed in `not_rendered` and the rest is kept; equal contents give equal bytes), `LlmCallRepository.describe` (model and prompt hash from `llm_calls`, no new table), `render/theme.py` `brand_theme` and `RenderInput.from_version` (shared with the draft route).
@@ -955,13 +955,31 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - The label rename was the user's decision (asked first: the card said "not approved", the app said "not reviewed").
   - A summary endpoint was added so the UI counts nothing itself; file names use the asset key, not its display name; the Plan tab's helper sentence was reworded because a test bans the word "approved" outside the label.
   - The real-catalog pack test takes about a minute.
-- Open: **checkpoint 3**, the real Bedrock run for T3, T2 and T1 and the user's review of each pack (needs the user's approval, invariant 8). `gtm_catalog/competitors.yaml` is still empty, so add the competitors first.
+- **Checkpoint 3, the real run (2026-12-09, user-approved, then re-approved when the measured call count changed).** One solution (the Aha! row "VCC Feature preview - Salesforce integration (Cases)", a release-notes excerpt and two related epics rows as notes: 12 facts), tier raised T3, T2, T1, a full set drafted at each tier, Sonnet 5.5. **22 calls, 510 s of model time. Tokens:** 49,252 uncached input, 55,544 output, 104,519 cache write, 195,558 cache read (349,329 input in all). T3: 3 calls, 6,780 / 6,991 / 17,497 / 8,332. T2: 5 calls, 10,245 / 10,154 / 17,497 / 24,996. T1: 14 calls, 32,227 / 38,399 / 69,525 / 162,230.
+  - **The pre-run estimate was low:** the `MockLLM` count (chars / 4, no output schema) was 217,644 against 349,329 real (about 1.6 times). The run ended 29% over the top of the approved 210 to 270k input, 56% of it cache reads.
+  - **Cached prefix: reads within a family** (ten of eleven generic drafts at T1), none across families (classification, battlecard and deck each wrote their own).
+  - **Checks:** grounding 21 of 22 (the battlecard cited a fact ID that does not exist), no hard brand finding, three soft US-spelling findings in two drafts, structure 2 of 2, one slide-length warning (11 slides against 10). Every pack file opens; the T1 pack with all formats took 20.7 s.
+  - **Competitor profile trimmed for the run** at the user's choice (Gartner, matrix and AFCC-deck items out; the Agentforce Contact Center entry is gone, so the battlecard has no Salesforce competitor); the committed `competitors.yaml` is unchanged. No excluded text in any draft.
+  - Defects ranked in the card's Notes: made-up fact ID in the battlecard, ten empty competitor blocks, UK spelling in the writer's copy, the product page's bare call to action, no Salesforce competitor, the estimate factor.
+- Open: **the user's review and scores of the T3, T2 and T1 packs** (`storage/checkpoint3/packs/`, git-ignored) and their decision on which defects become cards. The card's third criterion stays unchecked until then. (`gtm_catalog/competitors.yaml` is not empty: it has had 11 competitors since 2026-12-04.)
 - Follow-ups: `formats=all` prints each PDF through Edge in turn (S40d caps it); the pack is built in memory; `e2e/auth.spec.ts` timed out twice in one busy full run and passed on a rerun.
 - Review: `code-reviewer` gave PASS WITH NITS, no blocking items. Fixed: the account ID of an ARN is masked in the manifest's `model`, a file name is cleaned like the folder, and the panel wording no longer promises one file per draft.
 - Verification:
   - backend (from `backend/`): `uv run pytest` 1623 passed before the review fixes (1 deselected, the Bedrock test; the real Edge prints included), then the pack tests again (43 in `test_pack`, `test_packs` and `test_pack_api`); `ruff check`, `ruff format --check`, `pyright` (0 errors) and `lint-imports` (5 contracts kept).
   - frontend: `npm run test` 207 passed in 19 files; `lint`, `typecheck` and `format:check` clean; `npm run e2e` 12 passed (an earlier full run had two `auth.spec.ts` timeouts under load; they pass alone and on rerun).
 
+
+## S43b Checkpoint 3 fixes: US spelling default and net-new generation (2026-12-09)
+- The user picked items 3 and 6 of checkpoint 3's ranked defects.
+- Built:
+  - **US spelling:** a "Spelling" section in `config/prompts/writer_policy.md`: US English by default (the brand guidelines win if they name another rule), with the product name and quotation exceptions. `voice.md` already said so, but the writer still wrote "acknowledgement" three times.
+  - **Net-new generation:** a request with no `asset_keys` and no `regenerate` now drafts only the planned assets that have no draft (`AssetRepository.drafted_asset_keys`). With none left it returns `[]` (API: 202 with no jobs) before building a snapshot and writes nothing. Naming assets or `regenerate` drafts them again, after a tier change too. The first real run had re-drafted 8 of its 22 assets (about 18,000 output tokens and their input).
+  - The Plan tab says when nothing was queued ("Every asset in this plan that can be drafted already has a draft..."), tied to the plan as the API sent it so a new tier, an included optional asset or a retry clears it.
+- Decision: "net new" is "no draft exists", not "no draft from the current facts": the competitor profile's facts join the snapshot at T1, so every earlier draft would count as stale and a tier change would redraft everything again. The cost is that a bare Generate no longer redrafts after the facts change; the Drafts tab already marks a stale draft and has a per-asset Regenerate. A "Regenerate all stale drafts" action is left out; ask for it if needed.
+- Review: `code-reviewer` blocked once on the stale "nothing new" line (fixed, with tests); nits taken (see the card).
+- Verification: backend 1,691 passed, ruff, pyright and lint-imports clean; frontend 214 tests, lint, typecheck, format and e2e (12) clean.
+- **Real draft (user-approved, one Bedrock call):** `enablement_snippet` regenerated at T1 as version 3 on the checkpoint 3 solution. 1,602 uncached input, 2,900 output, 16,329 cache write, 0 cache read tokens (the new Spelling section adds 106 tokens to the prefix). Grounding passed, no brand finding, no spelling finding, no UK stem in the text. **Weak evidence:** one sample, and this draft never uses the noun "acknowledgement" (only the verb), so it shows no regression, not that the policy line changed that word. `sales_play` (the asset with two flags) would be the stronger test; not run.
+- The checkpoint 3 database (`storage/checkpoint3/c3.db`) now holds 23 real Bedrock calls: the 22 of the run and this one. Not committed.
 
 ## S40c Load-time layout check and per-catalog caching (2026-12-09)
 - Built:

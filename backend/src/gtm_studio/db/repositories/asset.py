@@ -62,6 +62,15 @@ class SqlAssetRepository:
         )
         return [_version(version, _asset(asset)) for version, asset in rows]
 
+    def drafted_asset_keys(self, solution_id: str) -> set[str]:
+        rows = self._session.scalars(
+            select(AssetRow.asset_type_key)
+            .join(AssetVersionRow, AssetVersionRow.asset_id == AssetRow.id)
+            .where(AssetRow.solution_id == solution_id)
+            .distinct()
+        )
+        return set(rows)
+
     def get_version(self, version_id: str) -> AssetVersionView | None:
         found = self._session.execute(
             select(AssetVersionRow, AssetRow)

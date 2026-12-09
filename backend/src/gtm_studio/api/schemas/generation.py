@@ -61,7 +61,8 @@ class GenerateRequest(BaseModel):
     asset_keys: list[AssetKey] | None = Field(
         default=None,
         max_length=50,
-        description="The assets to draft. Omit for every asset the tier plans.",
+        description="The assets to draft, again if they already have a draft. Omit to draft only the assets "
+        "the tier plans that have no draft yet.",
     )
     regenerate: bool = Field(default=False, description="Queue new drafts even if these were already queued.")
 

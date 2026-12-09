@@ -79,9 +79,13 @@ class JobService:
         regenerate: bool = False,
     ) -> list[JobView]:
         """Queue one job per asset, from a snapshot of the solution's current facts. ``asset_keys`` None means
-        every plannable asset of the tier, in plan order (the foundation first); otherwise it must name
-        plannable assets. The same request again returns the jobs it made (same facts, catalog and tier);
-        ``regenerate=True`` is the explicit retry and always queues new ones.
+        the plannable assets of the tier **that have no draft yet**, in plan order (the foundation first), so
+        a tier change drafts only what the new tier adds and never pays again for an asset already drafted;
+        with none left the answer is an empty list and nothing is written. Naming ``asset_keys`` (or setting
+        ``regenerate``) is the person's explicit choice to draft those assets again: they must be
+        plannable.
+        The same request again returns the jobs it made (same facts, catalog and tier); ``regenerate=True``
+        is the explicit retry and always queues new ones.
 
         ``NotPermittedError`` without ``asset:generate``. ``ConflictError`` when the tier is not set (and the
         request is not only the tier recommendation), when there is no context, or when two requests meet.
@@ -96,6 +100,16 @@ class JobService:
             raise ConflictError(
                 "the solution has no context yet: add a note, a document or an Aha! row first"
             )
+        if asset_keys is None and not regenerate:
+            # "Generate drafts" is net-new work only. A stale draft (the facts changed since) is regenerated
+            # by naming it, and a draft written for another tier keeps its tier until then.
+            # Read in its own unit of work, before the write one: a draft that lands in between costs at most
+            # one extra draft, and two requests that meet still collide on the idempotency key (a conflict).
+            with self._uow_factory() as uow:
+                drafted = uow.assets.drafted_asset_keys(solution_id)
+            targets = [item for item in targets if item.asset_key not in drafted]
+            if not targets:  # before building a snapshot: nothing to draft writes nothing
+                return []
         snapshot = self._context.build_snapshot(actor, solution_id)
 
         first_at = self._clock()

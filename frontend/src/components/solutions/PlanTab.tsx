@@ -357,6 +357,24 @@ export function PlanTab({ solution, jobs }: { solution: Solution; jobs: Job[] | 
   const jobByAsset = new Map(relevant.map((job) => [job.asset_key, job]));
   const busy = generate.isPending || relevant.some(isActive);
 
+  // "Generate drafts" writes only the assets that have no draft yet. When the API answers with no jobs, say so.
+  // The line is true only for the plan it was asked about, only while nothing runs and only until another
+  // request answers: a new tier, an included optional asset or a retry make it stale. So it is tied to a
+  // signature of the plan as the API sent it (the tier and each item's key and status) and to the latest answer.
+  const planSignature = plan.data
+    ? [
+        solution.tier_key,
+        ...plan.data.items.map((item) => `${item.asset_key}:${item.status}`),
+      ].join("|")
+    : null;
+  const [nothingNewFor, setNothingNewFor] = useState<string | null>(null);
+  const nothingNew =
+    !busy &&
+    nothingNewFor !== null &&
+    nothingNewFor === planSignature &&
+    generate.isSuccess &&
+    generate.data.jobs.length === 0;
+
   // Only what the card names. Whatever else the backend refuses (no context, nothing to draft) comes back as
   // its own reason in the alert under the button.
   const blockedReason = !canGenerate
@@ -463,19 +481,31 @@ export function PlanTab({ solution, jobs }: { solution: Solution; jobs: Job[] | 
           <Button
             disabled={blockedReason !== null || busy}
             aria-describedby="generate-help"
-            onClick={() => generate.mutate({})}
+            onClick={() =>
+              generate.mutate(
+                {},
+                {
+                  onSuccess: (queued) =>
+                    setNothingNewFor(queued.jobs.length === 0 ? planSignature : null),
+                },
+              )
+            }
           >
             {busy ? "Generating drafts..." : "Generate drafts"}
           </Button>
           <p id="generate-help" className="text-sm text-muted-foreground">
             {blockedReason ??
-              "Drafts are written from this solution's context. Check each one before you use it."}
+              "Drafts are written from this solution's context, for the assets that have none yet. To write a draft again, regenerate it from the Drafts tab. Check each one before you use it."}
           </p>
           {generate.isError && (
             <ErrorAlert>{errorMessage(generate.error, "generate drafts")}</ErrorAlert>
           )}
           <p role="status" className="text-sm">
-            {relevant.length > 0 ? progressText(relevant) : ""}
+            {nothingNew
+              ? "Every asset in this plan that can be drafted already has a draft. To write one again, open it in the Drafts tab and select Regenerate draft."
+              : relevant.length > 0
+                ? progressText(relevant)
+                : ""}
           </p>
         </div>
       </section>

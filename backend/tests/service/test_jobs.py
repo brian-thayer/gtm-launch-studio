@@ -13,6 +13,8 @@ from sqlalchemy.orm import Session
 
 from gtm_studio.catalog.source import FileCatalogSource
 from gtm_studio.db.models.job import Job as JobRow
+from gtm_studio.db.models.solution import ContextSnapshot
+from gtm_studio.domain.asset import NewAssetVersion
 from gtm_studio.domain.audit import AuditAction, AuditEventView, AuditFilters
 from gtm_studio.domain.clock import utcnow
 from gtm_studio.domain.errors import ConflictError, InvalidInputError, NotFoundError, NotPermittedError
@@ -165,6 +167,108 @@ def test_new_facts_or_a_new_tier_are_new_work(
     assert len({first[0].id, after_note[0].id, after_tier[0].id}) == 3
     assert after_note[0].payload["snapshot_id"] != first[0].payload["snapshot_id"]
     assert after_tier[0].payload["tier_key"] == "tier_small"
+
+
+def _job_rows(engine: Engine) -> int:
+    with Session(engine) as session:
+        return session.scalar(select(func.count()).select_from(JobRow)) or 0
+
+
+def _snapshot_rows(engine: Engine) -> int:
+    with Session(engine) as session:
+        return session.scalar(select(func.count()).select_from(ContextSnapshot)) or 0
+
+
+def _draft(
+    uow_factory: UnitOfWorkFactory, context: ContextService, actor: Actor, solution: Solution, *keys: str
+) -> None:
+    """Store a draft of each asset, as the worker would, without calling a model."""
+    snapshot = context.build_snapshot(actor, solution.id).snapshot
+    with uow_factory() as uow:
+        for key in keys:
+            asset = uow.assets.get_or_create(solution.id, key, at=utcnow())
+            uow.assets.add_version(
+                asset,
+                NewAssetVersion(
+                    snapshot_id=snapshot.id,
+                    snapshot_hash=snapshot.content_hash,
+                    catalog_version_hash="catalog",
+                    tier_key=solution.tier_key,
+                    content={},
+                    rendered_md="",
+                    manifest=[],
+                    checks={},
+                    missing_inputs=[],
+                    llm_call_id=None,
+                    created_by_user_id=None,
+                ),
+                at=utcnow(),
+            )
+
+
+def test_a_tier_change_drafts_only_the_assets_it_adds(
+    jobs: JobService,
+    make_solution: Callable[..., Solution],
+    pmm: Actor,
+    context: ContextService,
+    uow_factory: UnitOfWorkFactory,
+    catalog: CatalogService,
+) -> None:
+    solution = make_solution("tier_small")
+    assert [job.asset_key for job in jobs.enqueue_generation(pmm, solution.id, None)] == ["brief", "classify"]
+    _draft(uow_factory, context, pmm, solution, "brief", "classify")
+
+    bigger = SolutionService(uow_factory, catalog).set_tier(pmm, solution.id, "tier_big")
+    added = jobs.enqueue_generation(pmm, solution.id, None)
+
+    assert [job.asset_key for job in added] == ["deep_dive"]
+    assert added[0].payload["tier_key"] == bigger.tier_key == "tier_big"
+    assert _count(uow_factory, solution.id, AuditAction.GENERATION_REQUESTED) == 2
+    assert _events(uow_factory, solution.id)[-1].details["asset_keys"] == ["deep_dive"]
+
+
+def test_with_nothing_new_to_draft_nothing_is_queued_or_written(
+    jobs: JobService,
+    make_solution: Callable[..., Solution],
+    pmm: Actor,
+    context: ContextService,
+    uow_factory: UnitOfWorkFactory,
+    migrated_engine: Engine,
+) -> None:
+    solution = make_solution("tier_big")
+    _draft(uow_factory, context, pmm, solution, "brief", "classify", "deep_dive")
+    context.add_note(pmm, solution.id, "The facts changed after every draft was written.")
+    before = (
+        len(_events(uow_factory, solution.id)),
+        _job_rows(migrated_engine),
+        _snapshot_rows(migrated_engine),
+    )
+
+    assert jobs.enqueue_generation(pmm, solution.id, None) == []  # a stale draft is not net new
+
+    # No audit event, no job and no snapshot (the note's new facts would have made one).
+    assert (
+        len(_events(uow_factory, solution.id)),
+        _job_rows(migrated_engine),
+        _snapshot_rows(migrated_engine),
+    ) == before
+
+
+def test_naming_assets_or_regenerating_drafts_them_again(
+    jobs: JobService,
+    make_solution: Callable[..., Solution],
+    pmm: Actor,
+    context: ContextService,
+    uow_factory: UnitOfWorkFactory,
+) -> None:
+    solution = make_solution("tier_big")
+    _draft(uow_factory, context, pmm, solution, "brief", "classify", "deep_dive")
+
+    named = jobs.enqueue_generation(pmm, solution.id, ["brief"])
+    everything = jobs.enqueue_generation(pmm, solution.id, None, regenerate=True)
+
+    assert [job.asset_key for job in named] == ["brief"]
+    assert [job.asset_key for job in everything] == ["brief", "classify", "deep_dive"]
 
 
 def test_regenerate_always_queues_new_jobs(

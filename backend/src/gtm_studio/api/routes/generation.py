@@ -60,7 +60,9 @@ def get_plan(solution_id: SolutionId, _: Reader, jobs: JobServiceDep) -> PlanRes
 def generate(
     solution_id: SolutionId, body: GenerateRequest, actor: Generator, jobs: JobServiceDep
 ) -> GenerateResponse:
-    """Queue one drafting job per asset. Asking again for work already queued returns those jobs; `regenerate`
+    """Queue one drafting job per asset. With no `asset_keys` that is every planned asset that has no draft
+    yet, so a tier change drafts only what the new tier adds, and the answer has no jobs when nothing is new.
+    Naming assets drafts them again. Asking again for work already queued returns those jobs; `regenerate`
     queues new ones. The worker runs them, and `GET .../jobs` shows their progress."""
     queued = jobs.enqueue_generation(actor, solution_id, body.asset_keys, regenerate=body.regenerate)
     return GenerateResponse(jobs=[JobResponse.from_view(job) for job in queued])

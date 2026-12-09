@@ -488,6 +488,68 @@ describe("Plan tab", () => {
     );
   });
 
+  it("says so when every planned asset already has a draft and the API queues nothing", async () => {
+    const { user } = await openSolution({
+      tab: "plan",
+      overrides: [
+        http.post("*/api/solutions/:id/generate", () =>
+          HttpResponse.json({ jobs: [] }, { status: 202 }),
+        ),
+      ],
+    });
+    await user.click(await screen.findByRole("button", { name: "Generate drafts" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Every asset in this plan that can be drafted already has a draft. To write one again, open it in the Drafts tab and select Regenerate draft.",
+    );
+    expect(screen.getByRole("button", { name: "Generate drafts" })).toBeEnabled();
+    expect(screen.getByText(/for the assets that have none yet/)).toBeInTheDocument();
+  });
+
+  it("stops saying nothing is new once the plan changes", async () => {
+    const { user } = await openSolution({
+      tab: "plan",
+      overrides: [
+        http.post("*/api/solutions/:id/generate", () =>
+          HttpResponse.json({ jobs: [] }, { status: 202 }),
+        ),
+      ],
+    });
+    await user.click(await screen.findByRole("button", { name: "Generate drafts" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("already has a draft");
+
+    // Including an optional asset adds an asset with no draft, so the line is no longer true.
+    await user.click(await screen.findByRole("switch", { name: "Include Extra note" }));
+    expect(await screen.findByText("Extra note included")).toBeInTheDocument();
+
+    expect(screen.queryByText(/already has a draft/)).not.toBeInTheDocument();
+  });
+
+  it("stops saying nothing is new when the next request does queue a draft", async () => {
+    let asked = 0;
+    const { user } = await openSolution({
+      tab: "plan",
+      overrides: [
+        http.post("*/api/solutions/:id/generate", async () => {
+          asked += 1;
+          // The first answer queues nothing, the second queues one draft.
+          return HttpResponse.json(
+            { jobs: asked === 1 ? [] : [job("brief", "queued")] },
+            { status: 202 },
+          );
+        }),
+      ],
+    });
+    const generate = await screen.findByRole("button", { name: "Generate drafts" });
+    await user.click(generate);
+    expect(await screen.findByRole("status")).toHaveTextContent("already has a draft");
+
+    await user.click(screen.getByRole("button", { name: "Generate drafts" }));
+
+    await waitFor(() => expect(asked).toBe(2));
+    expect(screen.getByRole("status")).not.toHaveTextContent("already has a draft");
+  });
+
   it("reads the drafts again when a job was already done the first time it was read", async () => {
     let posted = false;
     let assetReads = 0;

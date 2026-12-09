@@ -323,6 +323,10 @@ class AssetRepository(Protocol):
         """Every version of every asset of the solution, by asset type key then version."""
         ...
 
+    def drafted_asset_keys(self, solution_id: str) -> set[str]:
+        """The asset type keys the solution has a draft of, whatever tier each was written for."""
+        ...
+
     def get_version(self, version_id: str) -> AssetVersionView | None:
         """One version by its ID, or ``None``."""
         ...

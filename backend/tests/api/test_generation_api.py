@@ -285,6 +285,48 @@ def test_changed_context_is_a_hint_and_starts_nothing(
     assert _work(settings, times=2).calls == []  # and the worker has nothing to draft
 
 
+def test_a_tier_change_drafts_only_what_the_new_tier_adds(
+    login_as: LoginAs, settings: Settings, migrated_engine: Engine
+) -> None:
+    pmm = login_as("pmm")
+    solution_id = _solution(pmm, tier="tier_small")
+    assert [j["asset_key"] for j in _generate(pmm, solution_id).json()["jobs"]] == ["brief", "classify"]
+    assert len(_work(settings, times=2).calls) == 2
+
+    assert pmm.put(f"/api/solutions/{solution_id}/tier", json={"tier_key": "tier_big"}).status_code == 200
+    response = _generate(pmm, solution_id)
+
+    assert response.status_code == 202
+    assert [j["asset_key"] for j in response.json()["jobs"]] == [
+        "deep_dive"
+    ]  # the two drafts stay as they are
+    assert len(_work(settings, times=3).calls) == 1  # one model call, not three
+    drafted = {
+        a["asset_key"]: a["latest"]["version"] for a in pmm.get(f"/api/solutions/{solution_id}/assets").json()
+    }
+    assert drafted == {"brief": 1, "classify": 1, "deep_dive": 1}
+
+    jobs_before = _job_count(migrated_engine)
+    again = _generate(pmm, solution_id)  # nothing is new now
+    assert (again.status_code, again.json()) == (202, {"jobs": []})
+    assert _job_count(migrated_engine) == jobs_before
+
+
+def test_naming_an_asset_after_a_tier_change_drafts_it_again(login_as: LoginAs, settings: Settings) -> None:
+    pmm = login_as("pmm")
+    solution_id = _solution(pmm, tier="tier_small")
+    _generate(pmm, solution_id)
+    _work(settings, times=2)
+    assert pmm.put(f"/api/solutions/{solution_id}/tier", json={"tier_key": "tier_big"}).status_code == 200
+
+    assert [j["asset_key"] for j in _generate(pmm, solution_id, asset_keys=["brief"]).json()["jobs"]] == [
+        "brief"
+    ]
+    _work(settings)
+
+    assert pmm.get(f"/api/solutions/{solution_id}/assets/brief").json()["asset"]["version_count"] == 2
+
+
 def test_regenerating_adds_a_version_and_keeps_the_old_one(login_as: LoginAs, settings: Settings) -> None:
     pmm = login_as("pmm")
     solution_id = _solution(pmm)
