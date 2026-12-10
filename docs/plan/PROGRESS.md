@@ -1013,3 +1013,31 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - backend (from `backend/`): `uv run pytest` 1686 passed, 1 deselected (the Bedrock test; the real Edge prints included, none skipped), 26 of them new (21 in `test_pdf_gate.py`, 5 in `test_pdf_busy_api.py`); `ruff check`, `ruff format --check`, `pyright` (0 errors) and `lint-imports` (5 contracts kept) clean.
   - frontend: `npm run test` 211 passed in 20 files (3 new); `lint`, `typecheck` and `format:check` clean.
   - A mutation check (`taskkill` without `/T`) failed both process-tree tests and left the child running, so they bite.
+
+
+## Docs: README to current state, production readiness (2026-12-10)
+- Reviewed the code against the README, which described the target product (judges, approvals, stale redlines, video, Aha! PDF import) as built.
+- `README.md`: a "What it does today" section, a "Planned, not built yet" table with step IDs, a capability status table, an architecture summary, and `config/` and `scripts/` in the layout. Quick start adds the worker and `gtm catalog validate`. The configuration table is unchanged (it matches `settings.py`).
+- New `docs/production-readiness.md`: the gaps for hosted use, grouped by governance, security, infrastructure, cost and operations, correctness debt and content, each with a step or "unscheduled" and the blockers marked.
+- Found while reviewing: no CI pipeline, no Dockerfile, no Postgres driver, `docs/security.md` is still missing (linked from `architecture.md`), and `gtm catalog validate` reports 10 undefined asset types and 56 `TODO(confirm)` markers. ROADMAP still says 17 undefined types.
+
+
+## Plan: milestone ML, launches and team review (2026-12-10)
+- **Why:** the POC worked one solution at a time. The product's vision works by launch: a team imports one Aha! export that names a launch on every row, and drafts, reviews and approves each solution's tier assets together, seeing what each import changed.
+- **Decided with the user:**
+  - Assets stay per solution; launch roll-up assets wait for S41.
+  - One row is one solution, matched by the required Aha! `Solution ID` and `Solution reference #`.
+  - S36 and S37 are pulled forward.
+  - Access is by owner and members.
+  - Import is file-first, grouped by launch name.
+  - Naming is warn-only, with a config pattern and saved aliases.
+  - Approvers may keep a draft current, and members may defer an update.
+  - Attribution is on every piece.
+- **Written:**
+  - `docs/adr/0010-launches.md`.
+  - A new ML milestone in `ROADMAP.md`. The "After MV" order is re-sequenced, the M3, M5 and M6 rows are updated, and two backlog items are scheduled.
+  - 12 step cards: S16b, S27b, S17b, S17c, S27d, S32c, S27f (checkpoint L1), S36, S38b, S37, S38c and S46a (checkpoint L2). S36 to S46a are marked "revisit after checkpoint L1".
+- **Found:**
+  - The real Aha! samples follow `R<n>.<yyyy>` launch names, apart from `Parking lot` (123 of 308 epic rows), `WF-R-5 2027 R!` and `2026.3`.
+  - Neither sample has `Solution ID` or `Solution reference #`. **The user must re-export them before S17b's real-export tests.**
+- No code changed.

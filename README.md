@@ -1,37 +1,81 @@
 # GTM Launch Studio
 
-Give it evolving product context and it drafts the GTM assets each solution's **tier** and **lifecycle stage** call for. As the context changes, it iterates on those assets. Every asset is grounded in cited facts, checked by automated judges, and approved by a named human with the right role before it ships.
+Give it product context and it drafts the GTM assets that each solution's **tier** calls for, in your brand and voice, with every claim cited to a fact.
 
-Status: **technical proof of concept**. It runs locally and is designed so Engineering can harden it for hosted, multi-user internal use. See [docs/plan/STRATEGY.md](docs/plan/STRATEGY.md) and [docs/plan/ROADMAP.md](docs/plan/ROADMAP.md).
+**Status: technical proof of concept, not production ready.** The generate-first slice (milestone MV, ADR-0007) is built: context in, a plan by tier, drafts by Claude on AWS Bedrock, deterministic checks, and downloads in final formats. **Nothing is judged by an LLM or approved yet**, so every draft and pack is labeled "Draft, not approved". It runs on one Windows machine. To see what hosted, multi-user use still needs, read [docs/production-readiness.md](docs/production-readiness.md). Plans and status are in [docs/plan/ROADMAP.md](docs/plan/ROADMAP.md) and [docs/plan/STRATEGY.md](docs/plan/STRATEGY.md).
 
-## How it works
+## What it does today
 
-1. **Context in.** Users add context over time: Aha! exports (CSV, XLSX or PDF), uploaded documents (PRDs, specs, research), notes and corrections, and answers to the system's follow-up questions. A live Aha! API connector comes later. Each input becomes versioned, source-cited **facts**.
-2. **Plan.** Deterministic code decides which assets a solution needs from:
-   - its lifecycle gate;
-   - its approved GTM tier;
-   - the GTM catalog (your brand, tier framework and asset types).
+1. **Context in.** Users create a solution and add context to it: notes, documents (`.md`, `.txt`, `.docx`, `.pdf` with a text layer), and one row of an Aha! export (CSV or XLSX, any column set), whose columns they can preview and pick before importing. Each input becomes versioned, source-cited **facts** with stable IDs. Drafting reads an immutable **snapshot** of them (ADR-0003). A shared competitor profile from the catalog joins the snapshot when a plan needs it (ADR-0009).
+2. **Tier.** "Recommend a tier" drafts a tier classification with its reasoning for each criterion. A user then sets the tier. The model never sets it.
+3. **Plan.** Deterministic code works out which assets the tier needs from the catalog: core assets, assets switched on by a trigger fact, and optional assets a user opts into. Asset types that aren't defined yet are listed as "not defined yet".
+4. **Draft.** Generation runs only when a user selects **Generate drafts** (or Regenerate). The API queues jobs and a separate worker drafts each asset with Claude on Bedrock (or `MockLLM`, the default). The prompt has cache-stable layers: policy, brand, tier, context snapshot, then the asset type's prompt and rubric. Uploaded text is fenced as untrusted data. Four draft families are supported: documents, tier classification, decks and battlecards.
+5. **Check.** Deterministic checks run on every draft: grounding (each cited fact ID exists in the snapshot, and no claim is uncited), structure, brand terms and US spelling, visuals and slide count. The draft viewer shows the citations and every finding.
+6. **Download.** One draft as Markdown, JSON, HTML, DOCX, PPTX or PDF, with on-brand charts and diagrams. The PDF is printed by headless Edge. You can also download an **asset pack**: a zip grouped by audience, with a manifest of each file's provenance.
 
-   Only an approved gate decision triggers generation.
-3. **Draft.** Claude on **AWS Bedrock** drafts each asset from the context snapshot, brand guidelines, the asset type's rubric and gold examples. Every claim cites fact IDs.
-4. **Judge, then review.** Automated checks and rubric judges score the draft. A reviewer holding the gate's approver role approves it or requests changes. Every action is audit-logged against a real user.
-5. **Iterate.** When facts change, the affected assets are flagged **stale** and a redlined update is proposed.
-6. **Publish.** Assets render to HTML, DOCX, PPTX, PDF, and narrated launch MP4s with SRT captions.
+Every state-changing request needs a signed-in user with the right permission and writes an audit event in the same transaction. The Activity page shows them.
+
+### Planned, not built yet
+
+| Capability | Step |
+|---|---|
+| Rubric judges (an LLM panel) and auto-revision | S35 |
+| Review and approval by the gate's approver role, co-approvers, edit capture | S36, S38b |
+| Approved gate decisions as a generation trigger | S16b, S18 |
+| Freshness: stale drafts and a redlined update when facts change. Today a draft only shows a "context changed" hint, which triggers nothing | S37 |
+| LLM fact extraction from documents, context gaps and follow-up questions, corrections | S22–S24 |
+| Aha! PDF import, the live Aha! API, multi-row import, saved column mappings | S20, S25, S17b, S19 |
+| Knowledge base | S26 |
+| Releases and release packs; narrated launch videos with captions | S41, S42 |
+| Gold examples in the prompt (the slot exists, the catalog has none yet) | S14 |
+| Dollar cost and budget caps (tokens are logged today) | S29b |
+| Metrics and evals | S44, S45 |
+
+## Capability status
+
+| Area | Status | Notes |
+|---|---|---|
+| Sign-in | Built | Dev login (pick a seeded user) and OIDC with PKCE. OIDC is tested only against a fake identity provider |
+| Roles and permissions | Built | Roles come from the catalog's approver roles and OIDC groups. No user-admin screen |
+| Audit log | Built | Append-only table, in the same transaction as each change |
+| GTM catalog | Built | 7 lifecycle gates, 3 tiers, 16 asset types, brand, spelling list, theme, icons, deck template. Validated at load, reloadable by an admin, read-only in the app |
+| Solutions and context | Built | Notes, documents, a one-row Aha! CSV/XLSX import, facts and snapshots. Every signed-in reader sees every solution |
+| Planner | Built | Core, triggered and optional assets by tier. Gate timing and due dates are not used yet |
+| Jobs and worker | Built | Database queue, one worker process, the UI polls for progress |
+| Drafting | Built | Bedrock or `MockLLM`, 4 draft families. `internal_launch_video` can't be drafted yet |
+| Checks | Partial | Deterministic only. No LLM judges |
+| Renderers and packs | Built | md, json, html, docx, pptx and pdf. At most 2 PDF prints at once per API process |
+| Review and approval | Not built | Drafts are labeled "Draft, not approved" |
+| Freshness | Partial | A "context changed" hint only |
+| Cost control | Partial | Tokens logged per call, `max_tokens` and context-size caps. No dollar budget |
+| Video | Not built | Needs a Windows worker (SAPI) |
+
+## Architecture at a glance
+
+- **Layers, enforced by import-linter:** `domain` (pure, no IO) ← `services` ← `api` and `worker`. `adapters` (LLM, storage, documents, Aha!) implement the ports that `services` depends on. Business rules never live in routers or the frontend.
+- **Code decides, the LLM drafts.** The planner, tier setting, checks and state changes are deterministic Python. The model only writes drafts, which are structured output validated against a Pydantic schema per family.
+- **The catalog is data.** Gates, tiers, asset types (spec, prompt, rubric), brand, theme and model routes come from `gtm_catalog/` and `config/`. The code has no GTM taxonomy and no company names.
+- **The frontend talks to the API only** through a TypeScript client generated from its OpenAPI schema. A contract test fails when the two drift.
+- **Proof-of-concept infrastructure:** SQLite in WAL mode, files on local disk under `storage/`, one API process and one worker, and the catalog loaded in each process. The target is Linux containers, Postgres, S3, an IAM role for Bedrock, a secrets manager and corporate OIDC. None of that is built.
+
+More: [docs/architecture.md](docs/architecture.md), [docs/hosting.md](docs/hosting.md), and the ADRs in [docs/adr/](docs/adr/).
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `backend/` | FastAPI and Python 3.12 (uv): domain, services, adapters, API, worker |
-| `frontend/` | React, Vite and TypeScript |
-| `gtm_catalog/` | Your GTM framework as reviewed files: brand, lifecycle, tiers, asset types, gold examples |
-| `fixtures/demo/` | Synthetic demo data: Aha! exports, PRDs and knowledge-base docs |
-| `docs/` | Strategy, roadmap, step cards, ADRs, architecture, security, hosting |
+| `backend/` | FastAPI and Python 3.12 (uv): domain, services, adapters, renderers, API, worker, CLI |
+| `frontend/` | React, Vite and TypeScript, with Playwright end-to-end specs |
+| `gtm_catalog/` | Your GTM framework as reviewed files: brand, lifecycle, tiers, asset types, competitor profile, source material |
+| `config/` | App configuration: model routes, the writer's standing prompt, Aha! column aliases, demo users, the OIDC group-to-role map |
+| `fixtures/demo/` | Synthetic demo data, including a demo catalog. Never mix it with real catalog material |
+| `scripts/` | `dev.ps1` (run everything), the Bedrock smoke run, and the deck-template builder |
+| `docs/` | Architecture, hosting, production readiness, UI content rules, ADRs, and `plan/` (strategy, roadmap, step cards, progress log) |
 | `.claude/` | Claude Code harness: settings, hooks, subagents, skills |
 
 ## Building it with Claude Code
 
-Work proceeds through small **step cards** in `docs/plan/steps/`:
+Work proceeds through small **step cards** in `docs/plan/steps/`. The roadmap shows which step is next. At the time of writing, the user's review of the checkpoint 3 packs (S43) is open, and the judges (S35) and approvals (S36) come next.
 
 - **Planning and milestone reviews:** an Opus session, running `/review-milestone M#`.
 - **Implementation:** a fresh Sonnet session per step (`claude --model sonnet`), running `/implement-step S##`.
@@ -49,9 +93,13 @@ uv run pyright                            # types (strict for domain/ and servic
 uv run lint-imports                       # layering contracts
 uv run uvicorn gtm_studio.api.app:create_app --factory --reload --port 8000
 # then open http://127.0.0.1:8000/api/health and http://127.0.0.1:8000/api/docs
-uv run gtm --help                         # version, openapi, db, seed, worker
+uv run gtm --help                         # version, openapi, db, seed, worker, catalog, solution
 uv run gtm db upgrade && uv run gtm seed dev-users   # migrate, then create the demo users (safe to repeat)
+uv run gtm worker                         # drafts the jobs that Generate queues; restart it after a catalog change
+uv run gtm catalog validate               # check the catalog (--path ../fixtures/demo/catalog for the demo one)
 ```
+
+Drafting needs the worker running beside the API. With the default `GTM_LLM_PROVIDER=mock`, drafts come from `MockLLM` and cost nothing.
 
 Configuration comes from `GTM_*` environment variables, or from a git-ignored `backend/.env`. Every setting is optional:
 
