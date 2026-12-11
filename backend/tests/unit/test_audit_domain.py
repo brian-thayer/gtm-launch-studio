@@ -38,6 +38,14 @@ def test_the_action_names_are_dotted_and_stable() -> None:
         "asset.draft_generated",
         "job.enqueued",
         "generation.requested",
+        "launch.created",
+        "launch.renamed",
+        "launch.archived",
+        "launch.member_added",
+        "launch.member_removed",
+        "launch.alias_added",
+        "launch.alias_removed",
+        "solution.moved",
     ]
     assert all("." in a.value and a.value == a.value.lower() for a in AuditAction)
     assert AuditAction.AUTH_LOGIN == "auth.login"  # a plain string wherever one is expected

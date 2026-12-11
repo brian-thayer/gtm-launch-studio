@@ -32,6 +32,16 @@ class SqlIdentityRepository:
     def list_active_users(self) -> list[UserRecord]:
         return self._records(select(User).where(User.is_active).order_by(User.email))
 
+    def search_active_users(self, query: str, *, by_email: bool, limit: int) -> list[UserRecord]:
+        needle = query.strip()
+        statement = select(User).where(User.is_active)
+        if needle:
+            match = User.display_name.icontains(needle, autoescape=True)
+            if by_email:
+                match = match | User.email.icontains(needle, autoescape=True)
+            statement = statement.where(match)
+        return self._records(statement.order_by(User.display_name, User.id).limit(limit))
+
     # ---- writes
     def upsert_user(self, user: UserRecord) -> None:
         row = self._session.get(User, user.id)

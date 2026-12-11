@@ -40,11 +40,11 @@ TIER_GONE: dict[int | str, dict[str, Any]] = {
 
 
 @router.get("/solutions/{solution_id}/plan", response_model=PlanResponse, responses=TIER_GONE)
-def get_plan(solution_id: SolutionId, _: Reader, jobs: JobServiceDep) -> PlanResponse:
+def get_plan(solution_id: SolutionId, actor: Reader, jobs: JobServiceDep) -> PlanResponse:
     """The assets the solution's tier asks for, and which can be drafted now. With no tier set, only the asset
     that recommends one. An applied trigger adds its assets and an opted-in optional asset joins them, each
     with its reason. The other optional and when-needed assets are listed as available later."""
-    return PlanResponse.from_plan(jobs.plan_for(solution_id))
+    return PlanResponse.from_plan(jobs.plan_for(solution_id, actor=actor))
 
 
 @router.post(
@@ -69,23 +69,25 @@ def generate(
 
 
 @router.get("/solutions/{solution_id}/jobs", response_model=list[JobResponse], responses=NO_SOLUTION)
-def list_jobs(solution_id: SolutionId, _: Reader, jobs: JobServiceDep) -> list[JobResponse]:
+def list_jobs(solution_id: SolutionId, actor: Reader, jobs: JobServiceDep) -> list[JobResponse]:
     """The newest job of each asset, newest first."""
-    return [JobResponse.from_view(job) for job in jobs.latest_jobs(solution_id)]
+    return [JobResponse.from_view(job) for job in jobs.latest_jobs(solution_id, actor=actor)]
 
 
 @router.get("/jobs/{job_id}", response_model=JobResponse, responses={404: {"description": "No such job."}})
-def get_job(job_id: Annotated[str, Path(max_length=36)], _: Reader, jobs: JobServiceDep) -> JobResponse:
-    return JobResponse.from_view(jobs.get(job_id))
+def get_job(job_id: Annotated[str, Path(max_length=36)], actor: Reader, jobs: JobServiceDep) -> JobResponse:
+    return JobResponse.from_view(jobs.get(job_id, actor=actor))
 
 
 @router.get(
     "/solutions/{solution_id}/assets", response_model=list[AssetSummaryResponse], responses=NO_SOLUTION
 )
-def list_assets(solution_id: SolutionId, _: Reader, drafts: DraftServiceDep) -> list[AssetSummaryResponse]:
+def list_assets(
+    solution_id: SolutionId, actor: Reader, drafts: DraftServiceDep
+) -> list[AssetSummaryResponse]:
     """Each asset with a draft: its latest version's checks, whether the context changed since, and for the
     tier recommendation the recommendation itself. Every draft is not approved."""
-    return summaries(drafts.list_assets(solution_id))
+    return summaries(drafts.list_assets(solution_id, actor=actor))
 
 
 @router.get(
@@ -94,8 +96,8 @@ def list_assets(solution_id: SolutionId, _: Reader, drafts: DraftServiceDep) -> 
     responses={404: {"description": "No such solution, or no draft of that asset yet."}},
 )
 def get_asset(
-    solution_id: SolutionId, asset_key: Annotated[AssetKey, Path()], _: Reader, drafts: DraftServiceDep
+    solution_id: SolutionId, asset_key: Annotated[AssetKey, Path()], actor: Reader, drafts: DraftServiceDep
 ) -> AssetDetailResponse:
     """The latest draft in full (Markdown, structured claims with their fact IDs, manifest, checks and missing
     inputs) and a summary of each older version."""
-    return AssetDetailResponse.from_detail(drafts.get_asset(solution_id, asset_key))
+    return AssetDetailResponse.from_detail(drafts.get_asset(solution_id, asset_key, actor=actor))

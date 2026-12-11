@@ -94,7 +94,7 @@ The dashboard lists the user's launches with aggregate readiness. Access is by l
 
 | Step | Title | Status | Depends on | Human |
 |---|---|---|---|---|
-| S16b | Launches: model, membership, access, naming rules and aliases (backend) | todo | S43b | confirm the naming pattern and non-launch values |
+| S16b | Launches: model, membership, access, naming rules and aliases (backend) | done | S43b | confirm the naming pattern and non-launch values |
 | S27b | Launches dashboard and launch page shell | todo | S16b | review the page structure |
 | S17b | File-first Aha! import grouped by launch, required Solution ID and reference #, moves, tier | todo | S16b | **re-export the Aha! samples with Solution ID and Solution reference #**; confirm the aliases |
 | S17c | Import records, per-import change report, fact retirement | todo | S17b | |

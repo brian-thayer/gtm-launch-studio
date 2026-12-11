@@ -11,6 +11,7 @@ from datetime import datetime
 from gtm_studio.domain.asset import AssetVersionView, summarize_checks
 from gtm_studio.domain.clock import utcnow
 from gtm_studio.domain.errors import NotFoundError
+from gtm_studio.domain.identity import Actor
 from gtm_studio.domain.pack import (
     FAMILY_NOT_SUPPORTED,
     NOT_DEFINED,
@@ -24,6 +25,7 @@ from gtm_studio.domain.planner import PlanItem
 from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.context import ContextService
 from gtm_studio.services.jobs import JobService
+from gtm_studio.services.launches import LaunchAccess
 from gtm_studio.services.ports import UnitOfWorkFactory
 
 _WHY_NOT_PLANNED = {"not_defined": NOT_DEFINED, "family_not_supported": FAMILY_NOT_SUPPORTED}
@@ -44,15 +46,17 @@ class PackService:
         self._jobs = jobs
         self._clock = clock
 
-    def gather(self, solution_id: str) -> PackContents:
+    def gather(self, solution_id: str, *, actor: Actor | None = None) -> PackContents:
         """The pack's contents: each asset's latest draft (planned assets in plan order, then any other
         drafted asset by key), and the planned assets that have no file, with the reason. ``NotFoundError``
-        for an unknown solution or no catalog; ``ConflictError`` when the solution's tier is no longer in the
-        loaded catalog (the plan cannot be made)."""
+        for an unknown solution or no catalog, and for a solution in a launch ``actor`` isn't a member of
+        (``actor=None`` skips that check: it is for internal callers, never for a request); ``ConflictError``
+        when the solution's tier is no longer in the loaded catalog (the plan cannot be made)."""
         with self._uow_factory() as uow:
             solution = uow.solutions.get(solution_id)
-        if solution is None:
-            raise NotFoundError("no such solution")
+            if solution is None:
+                raise NotFoundError("no such solution")
+            LaunchAccess.require(uow, actor, solution)
         plan = self._jobs.plan_for(solution_id)
         current_hash = self._context.current_snapshot_hash(solution_id)
         with self._uow_factory() as uow:

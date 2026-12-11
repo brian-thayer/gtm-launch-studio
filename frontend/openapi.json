@@ -147,6 +147,40 @@
         "title": "ActivityPage",
         "type": "object"
       },
+      "AliasAdd": {
+        "properties": {
+          "aha_value": {
+            "description": "How the launch is written in an Aha! export, for the next import to recognise.",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Aha Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "aha_value"
+        ],
+        "title": "AliasAdd",
+        "type": "object"
+      },
+      "AliasResponse": {
+        "properties": {
+          "aha_value": {
+            "title": "Aha Value",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "aha_value"
+        ],
+        "title": "AliasResponse",
+        "type": "object"
+      },
       "AssetDetailResponse": {
         "properties": {
           "asset": {
@@ -1667,6 +1701,189 @@
         "title": "JobResponse",
         "type": "object"
       },
+      "LaunchCreate": {
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 5000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "target_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Date"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "LaunchCreate",
+        "type": "object"
+      },
+      "LaunchCreated": {
+        "properties": {
+          "launch": {
+            "$ref": "#/components/schemas/LaunchResponse"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/NameWarningResponse"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "launch",
+          "warnings"
+        ],
+        "title": "LaunchCreated",
+        "type": "object"
+      },
+      "LaunchDetailResponse": {
+        "properties": {
+          "aliases": {
+            "items": {
+              "$ref": "#/components/schemas/AliasResponse"
+            },
+            "title": "Aliases",
+            "type": "array"
+          },
+          "launch": {
+            "$ref": "#/components/schemas/LaunchResponse"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/MemberResponse"
+            },
+            "title": "Members",
+            "type": "array"
+          },
+          "name_warnings": {
+            "items": {
+              "$ref": "#/components/schemas/NameWarningResponse"
+            },
+            "title": "Name Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "launch",
+          "members",
+          "aliases",
+          "name_warnings"
+        ],
+        "title": "LaunchDetailResponse",
+        "type": "object"
+      },
+      "LaunchRename": {
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "LaunchRename",
+        "type": "object"
+      },
+      "LaunchResponse": {
+        "properties": {
+          "archived_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_user_id": {
+            "title": "Created By User Id",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "target_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Date"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "target_date",
+          "created_by_user_id",
+          "created_at",
+          "updated_at",
+          "archived_at"
+        ],
+        "title": "LaunchResponse",
+        "type": "object"
+      },
       "MatrixGateOut": {
         "properties": {
           "key": {
@@ -1845,6 +2062,104 @@
           "permissions"
         ],
         "title": "Me",
+        "type": "object"
+      },
+      "MemberAdd": {
+        "properties": {
+          "role": {
+            "default": "member",
+            "description": "`owner` manages the launch; `member` works on its solutions.",
+            "enum": [
+              "owner",
+              "member"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "user_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id"
+        ],
+        "title": "MemberAdd",
+        "type": "object"
+      },
+      "MemberResponse": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "description": "The user's ID.",
+            "title": "Id",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "owner",
+              "member"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "role_labels": {
+            "description": "The labels of the roles the person holds in the app.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Role Labels",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "display_name",
+          "role_labels",
+          "role"
+        ],
+        "title": "MemberResponse",
+        "type": "object"
+      },
+      "NameWarningResponse": {
+        "properties": {
+          "code": {
+            "enum": [
+              "pattern",
+              "non_launch",
+              "near_match"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "launch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The launch a `near_match` resembles.",
+            "title": "Launch Id"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "launch_id"
+        ],
+        "title": "NameWarningResponse",
         "type": "object"
       },
       "NeighbourTier": {
@@ -2529,6 +2844,28 @@
         "title": "SolutionCreate",
         "type": "object"
       },
+      "SolutionLaunchSet": {
+        "properties": {
+          "launch_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The launch to put the solution in, or null to take it out of its launch.",
+            "title": "Launch Id"
+          }
+        },
+        "required": [
+          "launch_id"
+        ],
+        "title": "SolutionLaunchSet",
+        "type": "object"
+      },
       "SolutionResponse": {
         "properties": {
           "created_at": {
@@ -2554,6 +2891,17 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "launch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Launch Id"
           },
           "name": {
             "title": "Name",
@@ -2608,7 +2956,8 @@
           "tier_set_at",
           "created_by_user_id",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "launch_id"
         ],
         "title": "SolutionResponse",
         "type": "object"
@@ -2970,6 +3319,45 @@
           "assets"
         ],
         "title": "Trigger",
+        "type": "object"
+      },
+      "UserResponse": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for a person with `user:admin`; null for everyone else.",
+            "title": "Email"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "role_labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Role Labels",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "display_name",
+          "role_labels",
+          "email"
+        ],
+        "title": "UserResponse",
         "type": "object"
       },
       "ValidationError": {
@@ -4122,6 +4510,542 @@
         ]
       }
     },
+    "/api/launches": {
+      "get": {
+        "description": "The launches you belong to, newest first (an admin sees every launch).",
+        "operationId": "launches_list_launches",
+        "parameters": [
+          {
+            "description": "Include archived launches.",
+            "in": "query",
+            "name": "archived",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Include archived launches.",
+              "title": "Archived",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LaunchResponse"
+                  },
+                  "title": "Response Launches List Launches",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Launches",
+        "tags": [
+          "launches"
+        ]
+      },
+      "post": {
+        "description": "A new launch, owned by you. A name that doesn't follow the naming pattern, isn't a launch or resembles\nanother launch is made anyway, with a warning.",
+        "operationId": "launches_create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LaunchCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "Another launch has this name, or an Aha! alias of it."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create",
+        "tags": [
+          "launches"
+        ]
+      }
+    },
+    "/api/launches/{launch_id}": {
+      "get": {
+        "description": "The launch with its members, its Aha! aliases and the warnings about its name.",
+        "operationId": "launches_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "launch_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Launch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such launch, or you are not in it."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get",
+        "tags": [
+          "launches"
+        ]
+      },
+      "patch": {
+        "description": "Rename the launch (an owner or an admin). The warnings for the new name are in `name_warnings`.",
+        "operationId": "launches_rename",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "launch_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Launch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LaunchRename"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "You are in the launch but are not an owner of it."
+          },
+          "404": {
+            "description": "No such launch, or you are not in it."
+          },
+          "409": {
+            "description": "Another launch has this name, or an Aha! alias of it."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rename",
+        "tags": [
+          "launches"
+        ]
+      }
+    },
+    "/api/launches/{launch_id}/aliases": {
+      "post": {
+        "description": "Save an Aha! value as another name for the launch (an owner or an admin), so the next import maps it by\nitself. Saving a value the launch already has returns it.",
+        "operationId": "launches_add_alias",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "launch_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Launch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AliasAdd"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AliasResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "You are in the launch but are not an owner of it."
+          },
+          "404": {
+            "description": "No such launch, or you are not in it."
+          },
+          "409": {
+            "description": "Another launch already has this value as its name or alias."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Alias",
+        "tags": [
+          "launches"
+        ]
+      }
+    },
+    "/api/launches/{launch_id}/aliases/{alias_id}": {
+      "delete": {
+        "description": "Forget an alias (an owner or an admin).",
+        "operationId": "launches_remove_alias",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "launch_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Launch Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "alias_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Alias Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "You are in the launch but are not an owner of it."
+          },
+          "404": {
+            "description": "No such launch, or you are not in it."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Alias",
+        "tags": [
+          "launches"
+        ]
+      }
+    },
+    "/api/launches/{launch_id}/archive": {
+      "post": {
+        "description": "Archive the launch (an owner or an admin). It leaves the default list; its solutions stay.",
+        "operationId": "launches_archive",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "launch_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Launch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "You are in the launch but are not an owner of it."
+          },
+          "404": {
+            "description": "No such launch, or you are not in it."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Archive",
+        "tags": [
+          "launches"
+        ]
+      }
+    },
+    "/api/launches/{launch_id}/members": {
+      "post": {
+        "description": "Add a person (an owner or an admin), or change the role of someone already in the launch.",
+        "operationId": "launches_add_member",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "launch_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Launch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberAdd"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "You are in the launch but are not an owner of it."
+          },
+          "404": {
+            "description": "No such launch, or you are not in it."
+          },
+          "409": {
+            "description": "It would leave the launch with no owner."
+          },
+          "422": {
+            "description": "An unknown role, or a user who doesn't exist or is inactive."
+          }
+        },
+        "summary": "Add Member",
+        "tags": [
+          "launches"
+        ]
+      }
+    },
+    "/api/launches/{launch_id}/members/{user_id}": {
+      "delete": {
+        "description": "Take a person out of the launch (an owner or an admin).",
+        "operationId": "launches_remove_member",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "launch_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Launch Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "You are in the launch but are not an owner of it."
+          },
+          "404": {
+            "description": "No such launch, or you are not in it."
+          },
+          "409": {
+            "description": "The last owner can't be removed: make someone else an owner first."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Member",
+        "tags": [
+          "launches"
+        ]
+      }
+    },
+    "/api/launches/{launch_id}/solutions": {
+      "post": {
+        "description": "A new solution with no tier and no context, inside the launch.",
+        "operationId": "launches_create_solution",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "launch_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Launch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolutionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SolutionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such launch, or you are not in it."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Solution",
+        "tags": [
+          "launches"
+        ]
+      }
+    },
     "/api/solutions": {
       "get": {
         "description": "Every solution, newest first.",
@@ -4561,6 +5485,66 @@
         ]
       }
     },
+    "/api/solutions/{solution_id}/launch": {
+      "put": {
+        "description": "Put the solution in a launch, take it out (`launch_id` null) or move it between two. It needs an owner\n(or an admin) of every launch it leaves or enters, and it is audited.",
+        "operationId": "solutions_set_launch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "solution_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Solution Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolutionLaunchSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SolutionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "You are in a launch involved but are not an owner of it."
+          },
+          "404": {
+            "description": "No such solution or launch, or you are not in a launch involved."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Launch",
+        "tags": [
+          "solutions"
+        ]
+      }
+    },
     "/api/solutions/{solution_id}/notes": {
       "post": {
         "description": "Add pasted text. It becomes one source and one fact, `F:note.<n>`.",
@@ -4941,6 +5925,69 @@
         "summary": "Set Tier",
         "tags": [
           "solutions"
+        ]
+      }
+    },
+    "/api/users": {
+      "get": {
+        "description": "Active users whose name contains `q`, ordered by name. With no `q`, the first `limit` users.",
+        "operationId": "users_search_users",
+        "parameters": [
+          {
+            "description": "Part of a name.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Part of a name.",
+              "maxLength": 100,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UserResponse"
+                  },
+                  "title": "Response Users Search Users",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Users",
+        "tags": [
+          "users"
         ]
       }
     }

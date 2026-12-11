@@ -321,6 +321,7 @@ export const solutionFixture: Solution = {
   created_by_user_id: adminMe.id,
   created_at: "2026-12-01T09:00:00Z",
   updated_at: "2026-12-02T14:30:00Z",
+  launch_id: null,
 };
 
 export const noTierSolution: Solution = {

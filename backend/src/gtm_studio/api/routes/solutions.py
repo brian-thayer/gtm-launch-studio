@@ -10,7 +10,8 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, File, Path, Response, UploadFile, status
 
-from gtm_studio.api.deps import ContextServiceDep, SolutionServiceDep, get_settings
+from gtm_studio.api.deps import ContextServiceDep, LaunchServiceDep, SolutionServiceDep, get_settings
+from gtm_studio.api.schemas.launches import SolutionLaunchSet
 from gtm_studio.api.schemas.solutions import (
     DocumentResponse,
     FactResponse,
@@ -46,8 +47,8 @@ def list_all(actor: Reader, solutions: SolutionServiceDep) -> list[SolutionRespo
 
 
 @router.get("/{solution_id}", response_model=SolutionResponse, responses=NO_SOLUTION)
-def get(solution_id: SolutionId, _: Reader, solutions: SolutionServiceDep) -> SolutionResponse:
-    return SolutionResponse.from_solution(solutions.get(solution_id))
+def get(solution_id: SolutionId, actor: Reader, solutions: SolutionServiceDep) -> SolutionResponse:
+    return SolutionResponse.from_solution(solutions.get(solution_id, actor=actor))
 
 
 @router.post(
@@ -96,9 +97,9 @@ def add_document(
 
 
 @router.get("/{solution_id}/facts", response_model=list[FactResponse], responses=NO_SOLUTION)
-def facts(solution_id: SolutionId, _: Reader, context: ContextServiceDep) -> list[FactResponse]:
+def facts(solution_id: SolutionId, actor: Reader, context: ContextServiceDep) -> list[FactResponse]:
     """The solution's facts at their current versions, by source then keypath."""
-    return [FactResponse.from_view(f) for f in context.current_facts(solution_id)]
+    return [FactResponse.from_view(f) for f in context.current_facts(solution_id, actor=actor)]
 
 
 @router.delete(
@@ -130,6 +131,22 @@ def set_tier(
 ) -> SolutionResponse:
     """Set the tier (a key of the loaded catalog). It is audited and starts nothing."""
     return SolutionResponse.from_solution(solutions.set_tier(actor, solution_id, body.tier_key))
+
+
+@router.put(
+    "/{solution_id}/launch",
+    response_model=SolutionResponse,
+    responses={
+        403: {"description": "You are in a launch involved but are not an owner of it."},
+        404: {"description": "No such solution or launch, or you are not in a launch involved."},
+    },
+)
+def set_launch(
+    solution_id: SolutionId, body: SolutionLaunchSet, actor: Writer, launches: LaunchServiceDep
+) -> SolutionResponse:
+    """Put the solution in a launch, take it out (`launch_id` null) or move it between two. It needs an owner
+    (or an admin) of every launch it leaves or enters, and it is audited."""
+    return SolutionResponse.from_solution(launches.move_solution(actor, solution_id, body.launch_id))
 
 
 @router.put(

@@ -23,6 +23,7 @@ from gtm_studio.domain.planner import Plan, PlanItem, plan
 from gtm_studio.domain.solution import Solution
 from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.context import ContextService
+from gtm_studio.services.launches import LaunchAccess
 from gtm_studio.services.ports import UnitOfWorkFactory
 from gtm_studio.services.solutions import SOLUTION_ENTITY
 
@@ -47,14 +48,17 @@ class JobService:
         self._clock = clock
 
     # ---- reads
-    def plan_for(self, solution_id: str) -> Plan:
-        """What the solution's tier asks for. ``NotFoundError`` for an unknown solution or no catalog;
-        ``ConflictError`` when the solution's tier is no longer in the loaded catalog."""
-        return self._plan(self._solution(solution_id))
+    def plan_for(self, solution_id: str, *, actor: Actor | None = None) -> Plan:
+        """What the solution's tier asks for. ``NotFoundError`` for an unknown solution or no catalog, and for
+        a solution in a launch ``actor`` isn't a member of (``actor=None`` skips that check: it is for
+        internal callers, never for a request); ``ConflictError`` when the solution's tier is no longer in the
+        loaded catalog."""
+        return self._plan(self._solution(solution_id, actor))
 
-    def latest_jobs(self, solution_id: str) -> list[JobView]:
-        """The newest job of each asset, newest first. ``NotFoundError`` for an unknown solution."""
-        self._solution(solution_id)
+    def latest_jobs(self, solution_id: str, *, actor: Actor | None = None) -> list[JobView]:
+        """The newest job of each asset, newest first. ``NotFoundError`` for an unknown solution (or one
+        ``actor`` may not see)."""
+        self._solution(solution_id, actor)
         with self._uow_factory() as uow:
             jobs = uow.jobs.list_for_solution(solution_id)
         newest: dict[str, JobView] = {}
@@ -62,11 +66,18 @@ class JobService:
             newest.setdefault(job.asset_key, job)
         return list(newest.values())
 
-    def get(self, job_id: str) -> JobView:
+    def get(self, job_id: str, *, actor: Actor | None = None) -> JobView:
+        """``NotFoundError`` for an unknown job, and for one whose solution ``actor`` may not see."""
         with self._uow_factory() as uow:
             job = uow.jobs.get(job_id)
-        if job is None:
-            raise NotFoundError("no such job")
+            if job is None:
+                raise NotFoundError("no such job")
+            solution = uow.solutions.get(job.solution_id)
+            if solution is not None:
+                try:
+                    LaunchAccess.require(uow, actor, solution)
+                except NotFoundError:
+                    raise NotFoundError("no such job") from None
         return job
 
     # ---- the explicit action
@@ -93,7 +104,7 @@ class JobService:
         and one ``generation.requested`` event, in the same unit of work as the jobs."""
         if Permission.ASSET_GENERATE not in actor.permissions:
             raise NotPermittedError("you may not generate assets")
-        solution = self._solution(solution_id)
+        solution = self._solution(solution_id, actor)
         catalog_hash = self._catalog.current.version_hash
         targets = self._select(self._plan(solution), asset_keys)
         if not self._context.has_context(solution_id):  # before building: a refusal writes nothing
@@ -174,11 +185,12 @@ class JobService:
         return jobs
 
     # ---- helpers
-    def _solution(self, solution_id: str) -> Solution:
+    def _solution(self, solution_id: str, actor: Actor | None = None) -> Solution:
         with self._uow_factory() as uow:
             solution = uow.solutions.get(solution_id)
-        if solution is None:
-            raise NotFoundError("no such solution")
+            if solution is None:
+                raise NotFoundError("no such solution")
+            LaunchAccess.require(uow, actor, solution)
         return solution
 
     def _plan(self, solution: Solution) -> Plan:

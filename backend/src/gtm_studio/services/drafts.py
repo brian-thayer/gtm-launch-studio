@@ -14,8 +14,10 @@ from pydantic import ValidationError
 from gtm_studio.domain.asset import AssetVersionView, ChecksSummary, summarize_checks
 from gtm_studio.domain.drafting import TierRecommendation
 from gtm_studio.domain.errors import NotFoundError
+from gtm_studio.domain.identity import Actor
 from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.context import ContextService
+from gtm_studio.services.launches import LaunchAccess
 from gtm_studio.services.ports import UnitOfWorkFactory
 
 
@@ -69,18 +71,20 @@ class DraftService:
         self._catalog = catalog
         self._context = context
 
-    def list_assets(self, solution_id: str) -> list[AssetSummary]:
-        """Each asset that has a draft, by asset type key. ``NotFoundError`` for an unknown solution."""
-        versions, current = self._read(solution_id)
+    def list_assets(self, solution_id: str, *, actor: Actor | None = None) -> list[AssetSummary]:
+        """Each asset that has a draft, by asset type key. ``NotFoundError`` for an unknown solution, and for
+        one in a launch ``actor`` isn't a member of (``actor=None`` skips that check: it is for internal
+        callers, never for a request)."""
+        versions, current = self._read(solution_id, actor)
         grouped: dict[str, list[AssetVersionView]] = {}
         for version in versions:
             grouped.setdefault(version.asset_type_key, []).append(version)
         return [self._summary(group, current) for group in grouped.values()]
 
-    def get_asset(self, solution_id: str, asset_key: str) -> AssetDetail:
+    def get_asset(self, solution_id: str, asset_key: str, *, actor: Actor | None = None) -> AssetDetail:
         """The latest draft in full and the older versions' summaries. ``NotFoundError`` when the solution
-        has no draft of that asset."""
-        versions, current = self._read(solution_id)
+        has no draft of that asset, or ``actor`` may not see the solution."""
+        versions, current = self._read(solution_id, actor)
         group = [version for version in versions if version.asset_type_key == asset_key]
         if not group:
             raise NotFoundError("no draft of this asset yet")
@@ -90,13 +94,19 @@ class DraftService:
             older=[_version_summary(version, current) for version in reversed(group[:-1])],
         )
 
-    def get_version(self, version_id: str) -> RenderableVersion:
+    def get_version(self, version_id: str, *, actor: Actor | None = None) -> RenderableVersion:
         """One stored version with what a renderer needs from the catalog. ``NotFoundError`` for an unknown
-        ID."""
+        ID, and for a draft of a solution ``actor`` may not see."""
         with self._uow_factory() as uow:
             version = uow.assets.get_version(version_id)
-        if version is None:
-            raise NotFoundError("no such draft")
+            if version is None:
+                raise NotFoundError("no such draft")
+            solution = uow.solutions.get(version.solution_id)
+            if solution is not None:
+                try:
+                    LaunchAccess.require(uow, actor, solution)
+                except NotFoundError:
+                    raise NotFoundError("no such draft") from None
         catalog = self._catalog.current
         asset = catalog.asset_types.get(version.asset_type_key)
         return RenderableVersion(
@@ -108,10 +118,12 @@ class DraftService:
             max_slides=(asset.spec.length or {}).get("max_slides") if asset else None,
         )
 
-    def _read(self, solution_id: str) -> tuple[list[AssetVersionView], str]:
+    def _read(self, solution_id: str, actor: Actor | None) -> tuple[list[AssetVersionView], str]:
         with self._uow_factory() as uow:
-            if uow.solutions.get(solution_id) is None:
+            solution = uow.solutions.get(solution_id)
+            if solution is None:
                 raise NotFoundError("no such solution")
+            LaunchAccess.require(uow, actor, solution)
             versions = uow.assets.list_versions(solution_id)
         # With the shared competitor profile in it, when the solution's plan needs it: editing the profile
         # is changed context.

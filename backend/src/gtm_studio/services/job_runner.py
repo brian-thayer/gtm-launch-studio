@@ -25,6 +25,7 @@ from gtm_studio.domain.jobs import GENERATE_ASSET, GenerationJobPayload, JobView
 from gtm_studio.domain.llm import LLMError
 from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.generation import GenerationService
+from gtm_studio.services.launches import LaunchAccess
 from gtm_studio.services.ports import UnitOfWorkFactory
 
 log = structlog.get_logger()
@@ -100,6 +101,11 @@ class JobRunner:
         actor = user.to_actor() if user is not None and user.is_active else None
         if actor is None or Permission.ASSET_GENERATE not in actor.permissions:
             raise NotPermittedError("the person who asked is no longer allowed to generate")
+        with self._uow_factory() as uow:
+            try:
+                LaunchAccess.require(uow, actor, solution)
+            except NotFoundError:  # removed from the launch since the job was queued
+                raise NotPermittedError("the person who asked is no longer a member of this launch") from None
         result = self._generation.generate_asset(
             actor, payload.solution_id, payload.asset_key, payload.snapshot_id, job_id=job.id
         )

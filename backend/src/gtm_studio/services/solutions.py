@@ -13,11 +13,10 @@ from gtm_studio.domain.audit import AuditAction
 from gtm_studio.domain.clock import utcnow
 from gtm_studio.domain.errors import ConflictError, InvalidInputError, NotFoundError, NotPermittedError
 from gtm_studio.domain.identity import Actor, Permission
-from gtm_studio.domain.solution import DESCRIPTION_MAX_CHARS, NAME_MAX_CHARS, Solution
+from gtm_studio.domain.solution import SOLUTION_ENTITY, Solution, clean_name_and_description
 from gtm_studio.services.catalog import CatalogService
+from gtm_studio.services.launches import LaunchAccess
 from gtm_studio.services.ports import UnitOfWorkFactory
-
-SOLUTION_ENTITY = "solution"  # audit_events.entity_type, and the entity_id is the solution's ID
 
 
 class SolutionService:
@@ -34,14 +33,7 @@ class SolutionService:
     def create(self, actor: Actor, name: str, description: str | None = None) -> Solution:
         """A new solution with no tier and no context. ``InvalidInputError`` for an empty or over-long
         name or description."""
-        name = name.strip()
-        if not name:
-            raise InvalidInputError("the name is empty")
-        if len(name) > NAME_MAX_CHARS:
-            raise InvalidInputError(f"the name is longer than {NAME_MAX_CHARS} characters")
-        description = (description or "").strip() or None
-        if description is not None and len(description) > DESCRIPTION_MAX_CHARS:
-            raise InvalidInputError(f"the description is longer than {DESCRIPTION_MAX_CHARS} characters")
+        name, description = clean_name_and_description(name, description)
         with self._uow_factory() as uow:
             solution = uow.solutions.create(name, description, actor.id, at=self._clock())
             uow.audit.record(
@@ -53,20 +45,21 @@ class SolutionService:
             )
         return solution
 
-    def get(self, solution_id: str) -> Solution:
-        """Raises ``NotFoundError`` for an unknown ID."""
+    def get(self, solution_id: str, *, actor: Actor | None = None) -> Solution:
+        """Raises ``NotFoundError`` for an unknown ID, and for a solution in a launch ``actor`` isn't a member
+        of. ``actor=None`` skips that check: it is for internal callers, never for a request."""
         with self._uow_factory() as uow:
             solution = uow.solutions.get(solution_id)
-        if solution is None:
-            raise NotFoundError("no such solution")
+            if solution is None:
+                raise NotFoundError("no such solution")
+            LaunchAccess.require(uow, actor, solution)
         return solution
 
     def list_for_actor(self, actor: Actor) -> list[Solution]:
-        """The solutions this person may see, newest first. In V1 that is every solution; per-solution
-        ownership is a hosting-readiness item (ADR-0007), and this is where it will apply."""
-        del actor
+        """The solutions this person may see, newest first: those in no launch (open, as before launches) and
+        those in a launch they belong to. An admin sees every one (ADR-0010)."""
         with self._uow_factory() as uow:
-            return uow.solutions.list_all()
+            return LaunchAccess.visible(uow, actor, uow.solutions.list_all())
 
     def set_tier(self, actor: Actor, solution_id: str, tier_key: str) -> Solution:
         """Set the solution's tier to a key of the loaded catalog and audit the old and new value. Setting
@@ -78,6 +71,7 @@ class SolutionService:
             solution = uow.solutions.get(solution_id)
             if solution is None:
                 raise NotFoundError("no such solution")
+            LaunchAccess.require(uow, actor, solution)
             if solution.tier_key == tier_key:
                 return solution
             updated = uow.solutions.set_tier(solution_id, tier_key, actor.id, at=self._clock())
@@ -108,6 +102,7 @@ class SolutionService:
             solution = uow.solutions.get(solution_id)
             if solution is None:
                 raise NotFoundError("no such solution")
+            LaunchAccess.require(uow, actor, solution)
             if solution.tier_key is None:
                 raise ConflictError("set the solution's tier first: optional assets belong to a tier")
             if not any(tier.key == solution.tier_key for tier in catalog.tiers.tiers):

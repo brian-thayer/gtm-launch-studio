@@ -10,6 +10,7 @@ from gtm_studio.db.repositories.aha import SqlAhaUploadRepository
 from gtm_studio.db.repositories.asset import SqlAssetRepository
 from gtm_studio.db.repositories.identity import SqlIdentityRepository
 from gtm_studio.db.repositories.job import SqlJobRepository
+from gtm_studio.db.repositories.launch import SqlLaunchRepository
 from gtm_studio.db.repositories.llm import SqlLlmCallRepository
 from gtm_studio.db.repositories.solution import SqlContextRepository, SqlSolutionRepository
 
@@ -21,7 +22,8 @@ class SqlUnitOfWork:
     ...     uow.session.add(...)
 
     Repositories and the audit log are built over ``session`` and exposed as properties (``identity``,
-    ``audit``, ``llm_calls``, ``solutions``, ``context``, ``aha_uploads``, ``assets``, ``jobs``), so an
+    ``audit``, ``llm_calls``, ``solutions``, ``launches``, ``context``, ``aha_uploads``, ``assets``,
+    ``jobs``), so an
     audit event commits or rolls back with the change it records. Not reusable while entered, and not
     thread-safe: make one per use case through a ``UnitOfWorkFactory``.
     """
@@ -51,6 +53,10 @@ class SqlUnitOfWork:
     @property
     def solutions(self) -> SqlSolutionRepository:
         return SqlSolutionRepository(self.session)
+
+    @property
+    def launches(self) -> SqlLaunchRepository:
+        return SqlLaunchRepository(self.session)
 
     @property
     def context(self) -> SqlContextRepository:

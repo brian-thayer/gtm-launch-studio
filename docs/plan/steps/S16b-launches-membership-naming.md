@@ -1,6 +1,6 @@
 # S16b: Launches, membership, access and naming rules
 
-Status: todo
+Status: done
 Milestone: ML
 Depends on: S43b
 Human in the loop: yes (confirm the launch-name pattern and the non-launch values in `config/launch_naming.yaml`; the defaults come from the real exports)
@@ -90,3 +90,25 @@ uv run gtm openapi > ../frontend/openapi.json && cd ../frontend && npm run gen:a
 - Gate decisions (S18).
 
 ## Notes
+**Still needs the user (Human in the loop).** `config/launch_naming.yaml` was built with the card's defaults and still carries `TODO(confirm)`: the pattern `^R[1-9]\.\d{4}$` (example `R1.2027`), `Parking lot` as the only non-launch value, and the near-match ratio 0.85. Edit the file; no code changes.
+
+**Deviations**
+- **Near matching skips a name that follows the pattern.** With the 0.85 ratio, `R3.2027` scores 0.857 against `R1.2027`, so every sibling launch would have been called a near duplicate. `match()` now answers `none` for a value that conforms; `near` is for a name that strays (`R1 2027`). Pinned by `test_a_well_formed_name_is_never_a_near_duplicate_of_another_well_formed_one`.
+- `LaunchAccess.require(uow, actor, solution)` takes the unit of work first: it must run inside the caller's transaction.
+- `SOLUTION_ENTITY` moved to `domain/solution.py` (still importable from `services.solutions`) with a shared `clean_name_and_description`.
+- `target_date` is an ISO `String(10)`: the portable-types test refuses `Date` and was not weakened.
+- Beyond the card: a launch name equal (normalised) to another live launch's name or alias is a `ConflictError`, so an import has one answer; the worker's `JobRunner` fails a job whose requester has left the launch; `GET /api/users` hides emails and matches names only for a non-admin.
+- `actor=None` skips the launch check on the read methods that gained `actor` (internal callers). Every router passes its actor and the matrix test enforces it.
+- `POST .../members` and `.../aliases` always answer 201 (a repeat is a no-op or a role change); `PATCH` returns the detail.
+- Tests: three old-schema migration tests use `_solution_before_launches` (the ORM `Solution` now writes `launch_id`); the pinned audit-action list gained the eight new actions; `frontend/src/test/fixtures.ts` gained `launch_id: null` so `npm run typecheck` passes (no UI change).
+- **Size.** About 1,700 changed source lines against the 600 to 800 budget. The work is one unit (access has to land with the column), so S16c was not split off; the overrun is recorded here.
+
+**Review** (`code-reviewer`: PASS WITH NITS). Fixed: launch names in two code comments in `domain/launch_naming.py` (now neutral placeholders); the alias length check also covers the normalised form (NFKC can lengthen a value past the `String(200)` column, a Postgres `DataError`), with a test; `launch_members` has `updated_at` (`TimestampMixin`) since the role changes in place.
+
+**Follow-ups**
+- `PATCH` edits the name only: description and target date can't be edited and a launch can't be unarchived.
+- Nothing stops `create_solution_in` or `move_solution` putting a solution into an **archived** launch, and an archived launch's aliases still hold their value (a live launch trying it gets a 409 naming a launch the person can't see). Decide both before S17b.
+- `GenerationService.generate_asset` trusts its caller; the worker's `JobRunner` is the membership check for generation.
+- No pagination on `GET /api/launches`; the user search is name-only for a non-admin.
+- **Hosting (Postgres):** nothing in the database stops two live launches having one normalised name, and the last-owner check is read-then-write. SQLite serialises writes (ADR-0006's single-writer assumption); on Postgres both would race. Add a lock or a constraint then.
+- `get_launch_service` reads `launch_naming.yaml` on every launches request, reads included, so a broken file makes `GET /api/launches` a 422 too (same as the Aha! columns file).

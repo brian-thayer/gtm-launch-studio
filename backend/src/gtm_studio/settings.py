@@ -84,6 +84,9 @@ class Settings(BaseSettings):
     aha_max_rows: int = Field(default=5_000, gt=0)  # data rows in one sheet
     aha_max_columns: int = Field(default=200, gt=0)
     aha_max_row_facts: int = Field(default=400, gt=0)  # the facts one imported row may produce
+    # Launch names (S16b): the pattern, the values that are not launches and the near-match ratio. Unset
+    # ``launch_naming_path`` means launch_naming.yaml in config_dir: read it through ``launch_naming_file``.
+    launch_naming_path: Path | None = None
     # PDF printing (S40d): each print holds a worker thread and a headless Edge for up to a minute, so at
     # most ``pdf_max_concurrent`` run at once per API process. A request that finds them all busy waits up
     # to ``pdf_wait_seconds`` and then gets a 503 with a Retry-After header. The defaults are the renderer's
@@ -128,7 +131,7 @@ class Settings(BaseSettings):
     def _absolute_dirs(cls, value: Path) -> Path:
         return _resolve_path(value)
 
-    @field_validator("oidc_role_map_path", "models_path", "aha_columns_path")
+    @field_validator("oidc_role_map_path", "models_path", "aha_columns_path", "launch_naming_path")
     @classmethod
     def _absolute_optional_path(cls, value: Path | None) -> Path | None:
         return None if value is None else _resolve_path(value)
@@ -147,6 +150,11 @@ class Settings(BaseSettings):
     def aha_columns_file(self) -> Path:
         """The Aha! column aliases: ``aha_columns_path``, else ``aha_columns.yaml`` in ``config_dir``."""
         return self.aha_columns_path or self.config_dir / "aha_columns.yaml"
+
+    @property
+    def launch_naming_file(self) -> Path:
+        """The launch naming rules: ``launch_naming_path``, else ``launch_naming.yaml`` in ``config_dir``."""
+        return self.launch_naming_path or self.config_dir / "launch_naming.yaml"
 
     @field_validator("oidc_issuer", "oidc_redirect_url")
     @classmethod

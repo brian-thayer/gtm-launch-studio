@@ -36,6 +36,7 @@ from gtm_studio.domain.solution import (
     snapshot_hash,
 )
 from gtm_studio.services.catalog import CatalogService
+from gtm_studio.services.launches import LaunchAccess
 from gtm_studio.services.ports import BlobStore, DocumentExtractor, UnitOfWork, UnitOfWorkFactory
 from gtm_studio.services.solutions import SOLUTION_ENTITY
 
@@ -79,7 +80,7 @@ class ContextService:
             raise InvalidInputError(f"the title is longer than {LABEL_MAX_CHARS} characters")
         label = heading or DEFAULT_NOTE_LABEL
         with self._uow_factory() as uow:
-            _require_solution(uow, solution_id)
+            _require_solution(uow, solution_id, actor)
             source = uow.context.add_source(solution_id, "note", label, actor.id, at=self._clock())
             keypath = f"note.{source.seq}"
             version, _ = uow.context.add_fact_version(
@@ -130,10 +131,11 @@ class ContextService:
             raise PayloadTooLargeError(f"the file is larger than {_size_text(self._limits.max_upload_bytes)}")
         name = display_file_name(filename)
         with self._uow_factory() as uow:
-            _require_solution(uow, solution_id)
+            _require_solution(uow, solution_id, actor)
         extracted = self._extractor.extract(name, data)
         blob = self._blobs.put(data, suffix=file_suffix(name))
         with self._uow_factory() as uow:
+            _require_solution(uow, solution_id, actor)  # again: a member may have been removed meanwhile
             existing = uow.context.find_live_source_by_blob(solution_id, blob.key)
             if existing is not None:
                 return DocumentAdded(_source_ref(existing), _recorded_chunks(existing), created=False)
@@ -179,7 +181,7 @@ class ContextService:
         deleted, and earlier snapshots still hold what it supplied. Removing a source that is already
         removed does nothing (and audits nothing). ``NotFoundError`` when the solution has no such source."""
         with self._uow_factory() as uow:
-            _require_solution(uow, solution_id)
+            _require_solution(uow, solution_id, actor)
             if source_id == PROFILE_SOURCE_ID:
                 raise InvalidInputError(_PROFILE_NOT_REMOVABLE)
             source = uow.context.get_source(solution_id, source_id)
@@ -198,14 +200,15 @@ class ContextService:
                 details={"source_id": source.id, "seq": source.seq, "kind": source.kind},
             )
 
-    def current_facts(self, solution_id: str) -> list[FactView]:
+    def current_facts(self, solution_id: str, *, actor: Actor | None = None) -> list[FactView]:
         """Every fact at its current version, by source then keypath: what the people added, then the shared
         competitor profile's facts when the solution's plan needs them. A read never writes, so those are
         shown as the profile has them now, under the source ``PROFILE_SOURCE``. (A snapshot orders by source
         ``seq``, so a note added after the profile was first stored follows it there. The hash does not care.)
-        ``NotFoundError`` for an unknown solution."""
+        ``NotFoundError`` for an unknown solution, and for one in a launch ``actor`` isn't a member of
+        (``actor=None`` skips that check: it is for internal callers, never for a request)."""
         with self._uow_factory() as uow:
-            solution = _require_solution(uow, solution_id)
+            solution = _require_solution(uow, solution_id, actor)
             wanted, _ = self._profile_facts(uow, solution)
             return _overlay(uow.context.current_facts(solution_id), wanted)
 
@@ -227,7 +230,7 @@ class ContextService:
         first, see ``_sync_profile``). Idempotent by content: when a snapshot with the same hash exists it is
         returned and nothing is written. ``actor`` is None for a background job."""
         with self._uow_factory() as uow:
-            solution = _require_solution(uow, solution_id)
+            solution = _require_solution(uow, solution_id, actor)
             wanted, catalog_hash = self._profile_facts(uow, solution)
             if wanted:
                 self._sync_profile(uow, actor, solution_id, wanted, catalog_hash)
@@ -351,10 +354,12 @@ def _overlay(stored: list[FactView], wanted: list[ProfileFact]) -> list[FactView
     ]
 
 
-def _require_solution(uow: UnitOfWork, solution_id: str) -> Solution:
+def _require_solution(uow: UnitOfWork, solution_id: str, actor: Actor | None = None) -> Solution:
+    """The solution, or ``NotFoundError`` when it doesn't exist or ``actor`` may not see it (its launch)."""
     solution = uow.solutions.get(solution_id)
     if solution is None:
         raise NotFoundError("no such solution")
+    LaunchAccess.require(uow, actor, solution)
     return solution
 
 

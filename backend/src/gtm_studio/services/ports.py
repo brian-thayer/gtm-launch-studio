@@ -5,7 +5,7 @@ this file may mention SQLAlchemy. Repository ports return domain values, never O
 """
 
 from collections.abc import Callable, Collection, Sequence
-from datetime import datetime
+from datetime import date, datetime
 from types import TracebackType
 from typing import Any, Protocol, Self
 
@@ -17,6 +17,7 @@ from gtm_studio.domain.catalog_rules import SERVED_SUFFIXES
 from gtm_studio.domain.documents import BlobRef, ExtractedDocument
 from gtm_studio.domain.identity import Actor, RoleRecord, RoleSource, UserRecord
 from gtm_studio.domain.jobs import JobView, NewJob
+from gtm_studio.domain.launch import Launch, LaunchAlias, LaunchMember, MemberRole
 from gtm_studio.domain.llm import GenerationRequest, LlmCallInfo, LlmCallRecord, LLMResult
 from gtm_studio.domain.pagination import Page
 from gtm_studio.domain.solution import (
@@ -40,6 +41,12 @@ class IdentityRepository(Protocol):
 
     def list_active_users(self) -> list[UserRecord]:
         """Active users, ordered by email."""
+        ...
+
+    def search_active_users(self, query: str, *, by_email: bool, limit: int) -> list[UserRecord]:
+        """Active users whose display name contains ``query`` (any letter case; ``%`` and ``_`` are plain
+        characters), and with ``by_email`` whose email does too. An empty ``query`` matches everyone. Ordered
+        by display name then ID, at most ``limit``."""
         ...
 
     def upsert_user(self, user: UserRecord) -> None:
@@ -209,13 +216,23 @@ class SolutionRepository(Protocol):
     """Solutions. Flushes and never commits; the unit of work does."""
 
     def create(
-        self, name: str, description: str | None, created_by_user_id: str, *, at: datetime
+        self,
+        name: str,
+        description: str | None,
+        created_by_user_id: str,
+        *,
+        at: datetime,
+        launch_id: str | None = None,
     ) -> Solution: ...
 
     def get(self, solution_id: str) -> Solution | None: ...
 
     def list_all(self) -> list[Solution]:
         """Newest first (ties by ID)."""
+        ...
+
+    def set_launch(self, solution_id: str, launch_id: str | None, *, at: datetime) -> Solution:
+        """Put the solution in a launch, or in none (``None``). The solution and the launch must exist."""
         ...
 
     def set_tier(self, solution_id: str, tier_key: str, set_by_user_id: str, *, at: datetime) -> Solution:
@@ -233,6 +250,78 @@ class SolutionRepository(Protocol):
         """Opt into an optional asset or out of it, and keep who chose last and when. The solution must
         exist. A solution has one row per asset: flipping it does not add another."""
         ...
+
+
+class LaunchRepository(Protocol):
+    """Launches, their members and their Aha! name aliases (S16b). Flushes and never commits."""
+
+    def create(
+        self,
+        name: str,
+        description: str | None,
+        target_date: date | None,
+        created_by_user_id: str,
+        *,
+        at: datetime,
+    ) -> Launch: ...
+
+    def get(self, launch_id: str) -> Launch | None: ...
+
+    def list_all(self, *, include_archived: bool = False) -> list[Launch]:
+        """Newest first (ties by ID). Archived launches only when asked for."""
+        ...
+
+    def list_for_user(self, user_id: str, *, include_archived: bool = False) -> list[Launch]:
+        """The launches the user is a member of, newest first."""
+        ...
+
+    def rename(self, launch_id: str, name: str, *, at: datetime) -> Launch: ...
+
+    def archive(self, launch_id: str, archived_by_user_id: str, *, at: datetime) -> Launch: ...
+
+    def members(self, launch_id: str) -> list[LaunchMember]:
+        """Owners first, then members, each by when they joined (ties by user ID)."""
+        ...
+
+    def member_launch_ids(self, user_id: str) -> set[str]:
+        """The IDs of every launch (archived too) the user is a member of."""
+        ...
+
+    def put_member(
+        self, launch_id: str, user_id: str, role: MemberRole, added_by_user_id: str, *, at: datetime
+    ) -> LaunchMember:
+        """Add the user to the launch, or change the role of one who is already a member."""
+        ...
+
+    def remove_member(self, launch_id: str, user_id: str) -> None: ...
+
+    def aliases(self, launch_id: str) -> list[LaunchAlias]:
+        """By saved value, then ID."""
+        ...
+
+    def all_aliases(self) -> list[LaunchAlias]: ...
+
+    def find_alias(self, normalized: str) -> LaunchAlias | None:
+        """The alias of any launch with this normalised value."""
+        ...
+
+    def get_alias(self, launch_id: str, alias_id: str) -> LaunchAlias | None:
+        """None when it doesn't exist or belongs to another launch."""
+        ...
+
+    def add_alias(
+        self,
+        launch_id: str,
+        aha_value: str,
+        normalized: str,
+        created_by_user_id: str,
+        *,
+        at: datetime,
+    ) -> LaunchAlias:
+        """``ConflictError`` when another alias has this normalised value (two requests met on it)."""
+        ...
+
+    def remove_alias(self, alias_id: str) -> None: ...
 
 
 class ContextRepository(Protocol):
@@ -385,6 +474,9 @@ class UnitOfWork(Protocol):
 
     @property
     def solutions(self) -> SolutionRepository: ...
+
+    @property
+    def launches(self) -> LaunchRepository: ...
 
     @property
     def context(self) -> ContextRepository: ...

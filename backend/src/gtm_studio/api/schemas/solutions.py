@@ -52,6 +52,7 @@ class SolutionResponse(BaseModel):
     created_by_user_id: str
     created_at: datetime
     updated_at: datetime
+    launch_id: str | None
 
     @classmethod
     def from_solution(cls, solution: Solution) -> "SolutionResponse":
@@ -65,6 +66,7 @@ class SolutionResponse(BaseModel):
             created_by_user_id=solution.created_by_user_id,
             created_at=solution.created_at,
             updated_at=solution.updated_at,
+            launch_id=solution.launch_id,
         )
 
 

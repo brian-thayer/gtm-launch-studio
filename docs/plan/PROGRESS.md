@@ -1041,3 +1041,20 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - The real Aha! samples follow `R<n>.<yyyy>` launch names, apart from `Parking lot` (123 of 308 epic rows), `WF-R-5 2027 R!` and `2026.3`.
   - Neither sample has `Solution ID` or `Solution reference #`. **The user must re-export them before S17b's real-export tests.**
 - No code changed.
+
+## S16b Launches, membership, access and naming rules (2026-12-11)
+- Built:
+  - **Model and migration `0012_launches`:** `launches`, `launch_members` (owner or member) and `launch_aliases` (unique on the normalised value), and a nullable `solutions.launch_id`. A solution in no launch stays open exactly as before.
+  - **Access in the service layer** (`LaunchAccess` in `services/launches.py`): a non-member gets the same 404 as for a missing solution, a viewer member only reads, an admin always passes. It is checked in `SolutionService`, `ContextService`, `JobService`, `DraftService`, `PackService` and the Aha! import, and the worker's `JobRunner` refuses a job whose requester has left the launch. `tests/api/test_launch_access_matrix.py` runs every route that names a solution as five actors and fails when a route has no row.
+  - **`LaunchService` and routes** (`/api/launches`, `PUT /api/solutions/{id}/launch`): create, list, get, rename, archive, members (the last owner can't leave), Aha! aliases, create a solution in a launch and move one. Every change writes one audit event in its own unit of work (eight new `AuditAction`s).
+  - **Naming** (`domain/launch_naming.py`, `config/launch_naming.yaml`, `adapters/launches/`): `normalize`, `match` (`non_launch`, `exact`, `alias`, `near`, `none`) and warn-only `name_warnings`. The pattern, example, non-launch values and ratio are config, read on every launches request.
+  - `GET /api/users` (`services/directory.py`): names and role labels for anyone signed in, emails and email search only for `user:admin`.
+  - OpenAPI and the TypeScript client regenerated; the frontend changed by one line (`launch_id: null` in the test fixture).
+- Deviations: a name that follows the pattern is never a near match (at ratio 0.85, `R3.2027` scored 0.857 against `R1.2027`); `LaunchAccess.require` takes the unit of work first; `target_date` is an ISO `String(10)`; a launch name that equals another live launch's name or alias is a 409 (beyond the card); `actor=None` skips the check for internal callers. Size: about 1,700 changed source lines against 600 to 800, left as one step because access had to land with the column. All in the card's Notes.
+- **Needs the user:** confirm `config/launch_naming.yaml` (pattern `^R[1-9]\.\d{4}$`, `Parking lot` as the only non-launch value, ratio 0.85, and the "a conforming name is never a near match" rule). It still carries `TODO(confirm)`.
+- Follow-ups (all in the card's Notes): decide what an archived launch accepts (new solutions, moves, held aliases) before S17b; `PATCH` edits the name only; no pagination on the list; on Postgres the unique live name and the last-owner check would race (ADR-0006's single-writer assumption covers SQLite).
+- Review: `code-reviewer` gave PASS WITH NITS, no blocking items. Fixed: launch names in two code comments, the alias length check after normalising (with a test), `updated_at` on `launch_members`. Its first full run caught the pinned audit-action list, which I had already updated.
+- Verification:
+  - backend (from `backend/`): `uv run gtm db upgrade` (0011 to 0012, then `gtm db current` at head); `uv run pytest -q` 1818 passed, 1 deselected (the Bedrock test), 127 of them new (126 in five new test files, one in `test_migrations.py`); `ruff check`, `ruff format --check`, `pyright` (0 errors) and `lint-imports` (5 contracts kept) clean.
+  - `uv run gtm openapi` equals `frontend/openapi.json`; `npm run gen:api` and `npm run typecheck` clean; `npm run test` 214 passed, `lint` and `format:check` clean.
+  - A mutation check (removing the access check in `DraftService.get_version`) failed the stranger case of the access matrix, so it bites.

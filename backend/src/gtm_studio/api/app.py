@@ -31,8 +31,10 @@ from gtm_studio.api.routes import (
     drafts,
     generation,
     health,
+    launches,
     packs,
     solutions,
+    users,
 )
 from gtm_studio.audit.logging import configure_logging
 from gtm_studio.audit.middleware import REQUEST_ID_HEADER, RequestContextMiddleware
@@ -144,4 +146,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(generation.router, prefix=API_PREFIX)
     app.include_router(drafts.router, prefix=API_PREFIX)
     app.include_router(packs.router, prefix=API_PREFIX)
+    app.include_router(launches.router, prefix=API_PREFIX)
+    app.include_router(users.router, prefix=API_PREFIX)
     return app

@@ -16,6 +16,7 @@ from datetime import datetime
 from typing import Any, Literal
 
 from gtm_studio.domain.audit import canonical_hash
+from gtm_studio.domain.errors import InvalidInputError
 
 ContextSourceKind = Literal["note", "document", "aha_file", "profile"]
 
@@ -30,6 +31,22 @@ LABEL_MAX_CHARS = 200  # a note's title, and a source's label
 NOTE_MAX_CHARS = 20_000
 
 FACT_ID_PREFIX = "F:"
+
+SOLUTION_ENTITY = "solution"  # audit_events.entity_type, and the entity_id is the solution's ID
+
+
+def clean_name_and_description(name: str, description: str | None) -> tuple[str, str | None]:
+    """The trimmed name and description of a new solution or launch. ``InvalidInputError`` for an empty or
+    over-long name or an over-long description. A blank description is None."""
+    name = name.strip()
+    if not name:
+        raise InvalidInputError("the name is empty")
+    if len(name) > NAME_MAX_CHARS:
+        raise InvalidInputError(f"the name is longer than {NAME_MAX_CHARS} characters")
+    description = (description or "").strip() or None
+    if description is not None and len(description) > DESCRIPTION_MAX_CHARS:
+        raise InvalidInputError(f"the description is longer than {DESCRIPTION_MAX_CHARS} characters")
+    return name, description
 
 
 def fact_display_id(keypath: str) -> str:
@@ -72,6 +89,7 @@ class Solution:
     created_by_user_id: str
     created_at: datetime
     updated_at: datetime
+    launch_id: str | None = None  # the launch it belongs to (ADR-0010); None keeps today's open access
 
 
 @dataclass(frozen=True)

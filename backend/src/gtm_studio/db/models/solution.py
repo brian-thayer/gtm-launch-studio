@@ -24,6 +24,8 @@ class Solution(IdMixin, TimestampMixin, Base):
     tier_set_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), default=None)
     tier_set_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
     created_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    # The launch it belongs to (S16b, ADR-0010). NULL is a solution in no launch: open, as before.
+    launch_id: Mapped[str | None] = mapped_column(ForeignKey("launches.id"), default=None, index=True)
 
 
 class SolutionOptionalAsset(IdMixin, TimestampMixin, Base):

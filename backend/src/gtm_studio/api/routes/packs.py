@@ -36,16 +36,16 @@ PACK_RESPONSES: dict[int | str, dict[str, Any]] = {
 @router.get(
     "/solutions/{solution_id}/pack/summary", response_model=PackSummaryResponse, responses=NO_SOLUTION
 )
-def pack_summary(solution_id: SolutionId, _: Reader, packs: PackServiceDep) -> PackSummaryResponse:
+def pack_summary(solution_id: SolutionId, actor: Reader, packs: PackServiceDep) -> PackSummaryResponse:
     """What the pack holds now: the number of drafts by status, and the planned assets that have no draft
     (with the reason). Every draft is not approved."""
-    return PackSummaryResponse.from_contents(packs.gather(solution_id))
+    return PackSummaryResponse.from_contents(packs.gather(solution_id, actor=actor))
 
 
 @router.get("/solutions/{solution_id}/pack", response_class=Response, responses=PACK_RESPONSES)
 def download_pack(
     solution_id: SolutionId,
-    _: Reader,
+    actor: Reader,
     packs: PackServiceDep,
     catalog: CatalogServiceDep,
     formats: Annotated[
@@ -57,7 +57,7 @@ def download_pack(
     `manifest.json`. A planned asset with no draft is listed in the manifest, not drafted. Every file says
     "Draft, not approved". A PDF needs Microsoft Edge on the server: without it the PDF is left out and the
     manifest says why."""
-    contents = packs.gather(solution_id)
+    contents = packs.gather(solution_id, actor=actor)
     pack = build_pack(contents, brand_theme(catalog, contents.formats_needed(formats)), formats)
     headers = {**HEADERS, "Content-Disposition": f'attachment; filename="{_safe_name(pack.file_name)}"'}
     return Response(pack.content, media_type=pack.media_type, headers=headers)

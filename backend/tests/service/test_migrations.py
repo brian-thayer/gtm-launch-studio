@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
-from sqlalchemy import JSON, Boolean, Engine, Integer, String, Text, inspect, select, text
+from sqlalchemy import JSON, Boolean, Engine, Integer, String, Text, insert, inspect, select, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
@@ -17,6 +17,7 @@ from gtm_studio.db.engine import make_engine
 from gtm_studio.db.models.app_meta import INSTALL_ID_KEY, AppMeta
 from gtm_studio.db.models.asset import Asset, AssetVersion
 from gtm_studio.db.models.identity import User
+from gtm_studio.db.models.launch import Launch, LaunchAlias, LaunchMember
 from gtm_studio.db.models.llm import LlmCall
 from gtm_studio.db.models.solution import (
     ContextSnapshot,
@@ -26,6 +27,7 @@ from gtm_studio.db.models.solution import (
     Solution,
 )
 from gtm_studio.db.models.solution import SolutionOptionalAsset as OptionalAsset
+from gtm_studio.domain.clock import utcnow
 from gtm_studio.settings import Settings
 
 SRC = Path(__file__).resolve().parents[2] / "src"
@@ -33,6 +35,19 @@ SRC = Path(__file__).resolve().parents[2] / "src"
 
 def _tables(engine: Engine) -> set[str]:
     return set(inspect(engine).get_table_names())
+
+
+def _solution_before_launches(session: Session, user_id: str) -> str:
+    """Write a solution row the way the schema had it before ``0012_launches`` (no ``launch_id`` column).
+    The ORM model always writes ``launch_id`` now, so an old-schema test can't use it. Returns the ID."""
+    solution_id = str(uuid.uuid4())
+    now = utcnow()
+    session.execute(
+        insert(Solution).values(
+            id=solution_id, name="S", created_by_user_id=user_id, created_at=now, updated_at=now
+        )
+    )
+    return solution_id
 
 
 @pytest.fixture
@@ -54,7 +69,7 @@ def test_a_fresh_database_is_not_migrated_and_asking_does_not_create_it(
 
 
 def test_upgrade_creates_app_meta_with_an_install_id(settings: Settings, migrated_engine: Engine) -> None:
-    assert migrate.current(settings) == "0011_optional_assets" == migrate.head(settings)
+    assert migrate.current(settings) == "0012_launches" == migrate.head(settings)
     assert {
         "app_meta",
         "alembic_version",
@@ -64,6 +79,9 @@ def test_upgrade_creates_app_meta_with_an_install_id(settings: Settings, migrate
         "asset_versions",
         "jobs",
         "solution_optional_assets",
+        "launches",
+        "launch_members",
+        "launch_aliases",
     } <= _tables(migrated_engine)
     with Session(migrated_engine) as session:
         install_id = session.scalars(select(AppMeta.value).where(AppMeta.key == INSTALL_ID_KEY)).one()
@@ -128,10 +146,8 @@ def test_a_database_at_0008_with_drafts_upgrades_to_0009_and_keeps_every_row(set
             user = User(email="a@example.test", display_name="A", auth_provider="dev")
             session.add(user)
             session.flush()
-            solution = Solution(name="S", created_by_user_id=user.id)
-            session.add(solution)
-            session.flush()
-            snapshot = ContextSnapshot(solution_id=solution.id, content_hash="h" * 64)
+            solution_id = _solution_before_launches(session, user.id)
+            snapshot = ContextSnapshot(solution_id=solution_id, content_hash="h" * 64)
             call = LlmCall(
                 purpose="p",
                 route="writer",
@@ -144,7 +160,7 @@ def test_a_database_at_0008_with_drafts_upgrades_to_0009_and_keeps_every_row(set
                 latency_ms=1,
                 prompt_hash="p" * 64,
             )
-            asset = Asset(solution_id=solution.id, asset_type_key="brief")
+            asset = Asset(solution_id=solution_id, asset_type_key="brief")
             session.add_all([snapshot, call, asset])
             session.flush()
             session.add(
@@ -194,13 +210,11 @@ def test_a_database_at_0009_with_facts_upgrades_to_0010_and_stores_a_system_sour
             user = User(email="a@example.test", display_name="A", auth_provider="dev")
             session.add(user)
             session.flush()
-            solution = Solution(name="S", created_by_user_id=user.id)
-            session.add(solution)
-            session.flush()
+            solution_id = _solution_before_launches(session, user.id)
             source = ContextSource(
-                solution_id=solution.id, seq=1, kind="note", label="N", created_by_user_id=user.id
+                solution_id=solution_id, seq=1, kind="note", label="N", created_by_user_id=user.id
             )
-            fact = Fact(solution_id=solution.id, keypath="note.1")
+            fact = Fact(solution_id=solution_id, keypath="note.1")
             session.add_all([source, fact])
             session.flush()
             session.add(
@@ -209,7 +223,7 @@ def test_a_database_at_0009_with_facts_upgrades_to_0010_and_stores_a_system_sour
                 )
             )
             session.commit()
-            source_id, solution_id = source.id, solution.id
+            source_id = source.id
 
         migrate.upgrade(settings)
 
@@ -244,12 +258,11 @@ def test_a_database_at_0010_upgrades_to_0011_with_an_empty_optional_assets_table
             user = User(email="a@example.test", display_name="A", auth_provider="dev")
             session.add(user)
             session.flush()
-            solution = Solution(name="S", created_by_user_id=user.id)
-            session.add(solution)
+            solution_id = _solution_before_launches(session, user.id)
             session.commit()
-            solution_id, user_id = solution.id, user.id
+            user_id = user.id
 
-        migrate.upgrade(settings)
+        migrate.upgrade(settings, "0011_optional_assets")
 
         assert migrate.current(settings) == "0011_optional_assets"
         with engine.connect() as connection:
@@ -269,6 +282,62 @@ def test_a_database_at_0010_upgrades_to_0011_with_an_empty_optional_assets_table
                 )
             )
             with pytest.raises(IntegrityError):  # one row per solution and asset
+                session.commit()
+    finally:
+        engine.dispose()
+
+
+def test_a_database_at_0011_upgrades_to_0012_and_its_solutions_stay_in_no_launch(settings: Settings) -> None:
+    """``solutions`` gains ``launch_id`` (S16b). Most tables reference ``solutions``, so the copy-and-rename
+    needs foreign keys off (``env.py``): no row may be lost, an existing solution is in no launch (open, as
+    before), and an alias value can be used by one launch only."""
+    migrate.upgrade(settings, "0011_optional_assets")
+    engine = make_engine(settings)
+    try:
+        with Session(engine) as session:
+            user = User(email="a@example.test", display_name="A", auth_provider="dev")
+            session.add(user)
+            session.flush()
+            solution_id = _solution_before_launches(session, user.id)
+            session.add(Asset(solution_id=solution_id, asset_type_key="brief"))
+            session.commit()
+            user_id = user.id
+
+        migrate.upgrade(settings)
+
+        assert migrate.current(settings) == "0012_launches"
+        with engine.connect() as connection:
+            assert connection.execute(text("SELECT id, launch_id FROM solutions")).all() == [
+                (solution_id, None)
+            ]
+            assert connection.execute(text("SELECT count(*) FROM assets")).scalar() == 1
+            assert connection.execute(text("PRAGMA foreign_key_check")).fetchall() == []
+        assert {ix["name"] for ix in inspect(engine).get_indexes("solutions")} >= {"ix_solutions_launch_id"}
+        targets = {fk["referred_table"] for fk in inspect(engine).get_foreign_keys("solutions")}
+        assert targets == {"users", "launches"}
+        with Session(engine) as session:
+            now = utcnow()
+            launch = Launch(name="R1.2027", created_by_user_id=user_id)
+            other = Launch(name="R2.2027", created_by_user_id=user_id)
+            session.add_all([launch, other])
+            session.flush()
+            session.add(LaunchMember(launch_id=launch.id, user_id=user_id, role="owner", created_at=now))
+            session.add(
+                LaunchAlias(
+                    launch_id=launch.id, aha_value="Wave 5", normalized="wave 5", created_by_user_id=user_id
+                )
+            )
+            session.commit()
+            session.add(
+                LaunchAlias(
+                    launch_id=other.id, aha_value="WAVE 5", normalized="wave 5", created_by_user_id=user_id
+                )
+            )
+            with pytest.raises(IntegrityError):  # one normalised value belongs to one launch
+                session.commit()
+            session.rollback()
+            session.add(LaunchMember(launch_id=launch.id, user_id=user_id, role="member", created_at=now))
+            with pytest.raises(IntegrityError):  # a person is a member of a launch once
                 session.commit()
     finally:
         engine.dispose()

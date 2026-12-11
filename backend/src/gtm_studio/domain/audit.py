@@ -77,6 +77,21 @@ class AuditAction(StrEnum):
     # hashes, counts). IDs, keys, hashes and counts only. Asking again for work already queued writes neither.
     JOB_ENQUEUED = "job.enqueued"
     GENERATION_REQUESTED = "generation.requested"
+    # Launches (S16b, ADR-0010; entity "launch", entity_id the launch's ID). Details hold IDs, role keys and
+    # names a person typed (a launch name, an Aha! value), never anything from a document. A change that
+    # leaves things as they were (archiving an archived launch, adding an alias it has) writes nothing.
+    LAUNCH_CREATED = "launch.created"  # details: name, target_date (the creator becomes its owner)
+    LAUNCH_RENAMED = "launch.renamed"
+    LAUNCH_ARCHIVED = "launch.archived"
+    # details: user_id, role, previous_role (None for a new member; adding someone who is already a member
+    # with another role changes it and is this event too).
+    LAUNCH_MEMBER_ADDED = "launch.member_added"
+    LAUNCH_MEMBER_REMOVED = "launch.member_removed"  # details: user_id, role
+    LAUNCH_ALIAS_ADDED = "launch.alias_added"  # details: alias_id, aha_value
+    LAUNCH_ALIAS_REMOVED = "launch.alias_removed"
+    # A solution moved into a launch, out of one, or between two (entity "solution"). details:
+    # from_launch_id, to_launch_id (None is "no launch").
+    SOLUTION_MOVED = "solution.moved"
 
 
 def canonical_hash(obj: Any) -> str:

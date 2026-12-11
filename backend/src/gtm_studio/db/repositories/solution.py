@@ -38,12 +38,19 @@ class SqlSolutionRepository:
         self._session = session
 
     def create(
-        self, name: str, description: str | None, created_by_user_id: str, *, at: datetime
+        self,
+        name: str,
+        description: str | None,
+        created_by_user_id: str,
+        *,
+        at: datetime,
+        launch_id: str | None = None,
     ) -> Solution:
         row = SolutionRow(
             name=name,
             description=description,
             created_by_user_id=created_by_user_id,
+            launch_id=launch_id,
             created_at=at,
             updated_at=at,
         )
@@ -60,6 +67,13 @@ class SqlSolutionRepository:
             select(SolutionRow).order_by(SolutionRow.created_at.desc(), SolutionRow.id)
         )
         return [_solution(row) for row in rows]
+
+    def set_launch(self, solution_id: str, launch_id: str | None, *, at: datetime) -> Solution:
+        row = self._session.get_one(SolutionRow, solution_id)
+        row.launch_id = launch_id
+        row.updated_at = at
+        self._session.flush()
+        return _solution(row)
 
     def set_tier(self, solution_id: str, tier_key: str, set_by_user_id: str, *, at: datetime) -> Solution:
         row = self._session.get_one(SolutionRow, solution_id)
@@ -314,6 +328,7 @@ def _solution(row: SolutionRow) -> Solution:
         created_by_user_id=row.created_by_user_id,
         created_at=row.created_at,
         updated_at=row.updated_at,
+        launch_id=row.launch_id,
     )
 
 

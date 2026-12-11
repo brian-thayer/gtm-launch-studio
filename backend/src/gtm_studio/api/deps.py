@@ -6,6 +6,7 @@ from fastapi import Depends, HTTPException, Request, status
 
 from gtm_studio.adapters.aha import aha_limits, build_aha_reader, load_aha_columns
 from gtm_studio.adapters.docs import build_document_extractor, document_limits
+from gtm_studio.adapters.launches import load_launch_naming
 from gtm_studio.adapters.llm import build_llm_client
 from gtm_studio.adapters.storage import build_blob_store
 from gtm_studio.auth.oidc import OidcAuthProvider
@@ -15,8 +16,10 @@ from gtm_studio.services.activity import ActivityService
 from gtm_studio.services.aha import AhaImportService
 from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.context import ContextService
+from gtm_studio.services.directory import DirectoryService
 from gtm_studio.services.drafts import DraftService
 from gtm_studio.services.jobs import JobService
+from gtm_studio.services.launches import LaunchService
 from gtm_studio.services.llm import LlmService
 from gtm_studio.services.packs import PackService
 from gtm_studio.services.ports import LLMClient, UnitOfWorkFactory
@@ -60,6 +63,27 @@ def get_solution_service(
 
 
 SolutionServiceDep = Annotated[SolutionService, Depends(get_solution_service)]
+
+
+def get_launch_service(
+    uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> LaunchService:
+    """Built per request. ``launch_naming.yaml`` is read each time (a few lines), so an edit applies at once;
+    a broken file is a 422 naming it."""
+    return LaunchService(uow_factory, load_launch_naming(settings.launch_naming_file))
+
+
+LaunchServiceDep = Annotated[LaunchService, Depends(get_launch_service)]
+
+
+def get_directory_service(
+    uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)],
+) -> DirectoryService:
+    return DirectoryService(uow_factory)
+
+
+DirectoryServiceDep = Annotated[DirectoryService, Depends(get_directory_service)]
 
 
 def get_context_service(

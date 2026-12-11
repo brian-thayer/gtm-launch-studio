@@ -40,6 +40,7 @@ from gtm_studio.domain.errors import InvalidInputError, NotFoundError
 from gtm_studio.domain.identity import Actor
 from gtm_studio.domain.solution import LABEL_MAX_CHARS, NAME_MAX_CHARS, SourceRef, fact_display_id, value_hash
 from gtm_studio.services.catalog import CatalogService
+from gtm_studio.services.launches import LaunchAccess
 from gtm_studio.services.ports import AhaTableReader, BlobStore, UnitOfWorkFactory
 from gtm_studio.services.solutions import SOLUTION_ENTITY
 
@@ -166,8 +167,10 @@ class AhaImportService:
                 )
                 target = created.id
             else:
-                if uow.solutions.get(solution_id) is None:
+                existing = uow.solutions.get(solution_id)
+                if existing is None:
                     raise NotFoundError("no such solution")
+                LaunchAccess.require(uow, actor, existing)
                 target = solution_id
             current = {fact.keypath: fact.value_hash for fact in uow.context.current_facts(target)}
             if created is None and all(current.get(d.keypath) == value_hash(d.value) for d in drafts):
