@@ -16,6 +16,8 @@ import type {
   CatalogResponse,
   Fact,
   Job,
+  Launch,
+  LaunchDetail,
   MatrixResponse,
   Me,
   Permission,
@@ -23,6 +25,7 @@ import type {
   ReloadResponse,
   Solution,
   Source,
+  UserEntry,
 } from "@/api/types";
 
 /** `GET /api/branding` with no catalog theme: the default every test gets (`server.ts`). */
@@ -573,3 +576,91 @@ export const ahaImported: AhaImportResult = {
   tier_hint: "tier_big",
   source: { id: "src-aha", kind: "aha_file", label: "Widget", seq: 3 },
 };
+
+// ---- Launches (S27b) -------------------------------------------------------------------------------------
+
+const WRITER_PERMISSIONS: Permission[] = [
+  "solution:read",
+  "context:write",
+  "import:run",
+  "asset:generate",
+  "asset:review",
+  "catalog:read",
+];
+
+/** An approver-role user who owns the launch fixtures. */
+export const priyaMe: Me = {
+  id: "00000000-0000-4000-8000-000000000003",
+  email: "priya.pmm@example.test",
+  display_name: "Priya Marketing",
+  roles: ["pmm"],
+  role_info: [{ key: "pmm", label: "Product marketing", kind: "approver" }],
+  permissions: WRITER_PERMISSIONS,
+};
+
+/** A second approver-role user: a plain member of the launch fixtures, not an owner. */
+export const patMe: Me = {
+  id: "00000000-0000-4000-8000-000000000004",
+  email: "pat.product@example.test",
+  display_name: "Pat Product",
+  roles: ["product"],
+  role_info: [{ key: "product", label: "Product", kind: "approver" }],
+  permissions: WRITER_PERMISSIONS,
+};
+
+export const launchFixture: Launch = {
+  id: "22222222-2222-4222-8222-222222222222",
+  name: "R1.2027",
+  description: "The first release of 2027",
+  target_date: "2027-03-01",
+  created_by_user_id: priyaMe.id,
+  created_at: "2026-12-01T09:00:00Z",
+  updated_at: "2026-12-02T14:30:00Z",
+  archived_at: null,
+};
+
+/** A second launch, for the "Move to launch" choice. */
+export const otherLaunchFixture: Launch = {
+  ...launchFixture,
+  id: "33333333-3333-4333-8333-333333333333",
+  name: "R2.2027",
+  description: null,
+  target_date: null,
+};
+
+/** The warning the API gives a name that doesn't follow the pattern (its text is the API's, from the config). */
+export const patternWarning = {
+  code: "pattern" as const,
+  message: "This name doesn't follow the launch naming pattern, for example R1.2027.",
+  launch_id: null,
+};
+
+/** Priya owns the launch and Pat is a member. */
+export const launchDetailFixture: LaunchDetail = {
+  launch: launchFixture,
+  members: [
+    {
+      id: priyaMe.id,
+      display_name: priyaMe.display_name,
+      role_labels: ["Product marketing"],
+      role: "owner",
+    },
+    { id: patMe.id, display_name: patMe.display_name, role_labels: ["Product"], role: "member" },
+  ],
+  aliases: [{ id: "alias-1", aha_value: "R1 2027" }],
+  name_warnings: [],
+};
+
+/** Two people to find in the member picker. `patMe` is already in the launch fixture, so only Casey is offered. */
+export const directoryUsers: UserEntry[] = [
+  { id: patMe.id, display_name: patMe.display_name, role_labels: ["Product"], email: null },
+  {
+    id: "00000000-0000-4000-8000-000000000005",
+    display_name: "Casey Customer Success",
+    role_labels: ["Customer success"],
+    email: null,
+  },
+];
+
+/** A solution in `launchFixture`. */
+export const launchSolution: Solution = { ...solutionFixture, launch_id: launchFixture.id };

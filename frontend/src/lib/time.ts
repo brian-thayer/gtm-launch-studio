@@ -18,6 +18,16 @@ export function formatDateTime(iso: string): string {
   return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/**
+ * "12 Feb 2026" from a date with no time ("2026-02-12", a launch's target date). It is read as written, not
+ * as a moment, so the viewer's time zone can't move it to the day before. Anything else is returned as is.
+ */
+export function formatDate(isoDate: string): string {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  if (!parts) return isoDate;
+  return `${Number(parts[3])} ${MONTHS[Number(parts[2]) - 1]} ${parts[1]}`;
+}
+
 /** "5 minutes ago", "in 2 hours", "now": for a tooltip next to a local timestamp. */
 export function relativeTime(iso: string, now: number = Date.now()): string {
   const seconds = Math.round((new Date(iso).getTime() - now) / 1000);

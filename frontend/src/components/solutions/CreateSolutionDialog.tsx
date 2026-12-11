@@ -16,17 +16,22 @@ import { Input } from "@/components/ui/input";
 import { useCreateSolution } from "@/hooks/useSolutions";
 import { errorMessage } from "@/lib/errors";
 
-/** The Create solution button and its dialog. A new solution opens on its own page, ready for context. */
+/**
+ * The Create solution button and its dialog. A new solution opens on its own page, ready for context. With a
+ * `launchId` the solution is created inside that launch.
+ */
 export function CreateSolutionDialog({
   disabled = false,
   describedBy,
+  launchId,
 }: {
   disabled?: boolean;
   /** The id of the text that says why the button is disabled. */
   describedBy?: string;
+  launchId?: string;
 }) {
   const navigate = useNavigate();
-  const create = useCreateSolution();
+  const create = useCreateSolution(launchId);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -67,7 +72,9 @@ export function CreateSolutionDialog({
           <DialogHeader>
             <DialogTitle>Create solution</DialogTitle>
             <DialogDescription>
-              Give the solution a name. You add its context on the next page.
+              {launchId
+                ? "Give the solution a name. It is created in this launch, and you add its context on the next page."
+                : "Give the solution a name. You add its context on the next page."}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1">

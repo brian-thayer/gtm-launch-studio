@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Link, Navigate } from "@tanstack/react-router";
+import { Link, Navigate, useRouterState } from "@tanstack/react-router";
 import { BookOpen, ChevronsUpDown, History, House, Layers, type LucideIcon } from "lucide-react";
 import type { Me } from "@/api/types";
 import { BrandLogo } from "@/components/brand";
@@ -28,15 +28,25 @@ function NavItem({
   icon: Icon,
   label,
   exact = false,
+  alsoActiveUnder,
 }: {
   to: "/" | "/activity" | "/catalog" | "/solutions";
   icon: LucideIcon;
   label: string;
   exact?: boolean;
+  /** A path prefix that also marks this item as the current one: Home is the launches dashboard, so it is current on a launch's page. */
+  alsoActiveUnder?: string;
 }) {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const alsoActive = alsoActiveUnder !== undefined && pathname.startsWith(alsoActiveUnder);
   return (
     <li>
-      <Link to={to} activeOptions={{ exact }} className={navLinkClass}>
+      <Link
+        to={to}
+        activeOptions={{ exact }}
+        className={cn(navLinkClass, alsoActive && "bg-primary/10 font-medium text-primary")}
+        aria-current={alsoActive ? "true" : undefined}
+      >
         <Icon aria-hidden className="size-4 shrink-0" />
         {label}
       </Link>
@@ -115,7 +125,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         </Link>
         <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-2">
           <ul className="space-y-1">
-            <NavItem to="/" icon={House} label="Home" exact />
+            <NavItem to="/" icon={House} label="Home" exact alsoActiveUnder="/launches/" />
             {can(me, "solution:read") && (
               <NavItem to="/solutions" icon={Layers} label="Solutions" />
             )}

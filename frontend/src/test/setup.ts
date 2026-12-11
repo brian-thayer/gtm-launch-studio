@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, vi } from "vitest";
 import { applyTheme } from "@/theme/branding";
 import { server } from "./server";
@@ -20,6 +20,11 @@ vi.mock("@/api/client", async (importOriginal) => {
     }),
   };
 });
+
+// The first test of a file renders the whole app cold, and with every test file running in parallel that can
+// take longer than Testing Library's 1 s default for `findBy` and `waitFor`. A passing test is no slower for
+// the higher limit; only a failing one waits.
+configure({ asyncUtilTimeout: 5000 });
 
 // The router restores scroll positions; jsdom doesn't implement scrolling and complains each time.
 window.scrollTo = () => {};

@@ -1,6 +1,6 @@
 # S27b: Launches dashboard and launch page shell
 
-Status: todo
+Status: done
 Milestone: ML
 Depends on: S16b
 Human in the loop: yes (review the dashboard and launch page structure before the board is built on it)
@@ -75,3 +75,25 @@ Manual check: run `powershell -File scripts/dev.ps1`, log in as Priya Marketing,
 - Approvals (S38b).
 
 ## Notes
+
+**Still needs the user (Human in the loop).** Review the structure before the board (S27f) and the import (S27d) are built on it: the dashboard cards, the launch page header (breadcrumb, target date, Rename and Archive), the Solutions and Team tabs. Screenshots were taken from the e2e backend and read; the manual check (`powershell -File scripts/dev.ps1`, log in as Priya Marketing, create a launch, add Pat Product, then open it as Pat) is the user's to run.
+
+**Deviations**
+- **The name hint is generic, and warnings show only after creation.** The card asks for the config example "before and after creation". No S16b endpoint checks a name or exposes the example, and the example lives in `config/launch_naming.yaml` (invariant 7). So the hint says a non-matching name is still created with a warning; the API's own text (with the example) shows in the "Launch created" dialog and on the launch page. Follow-up: a naming-rules endpoint or a name check, to show the example up front.
+- **Hook names.** `useRenameLaunch` (card: `useUpdateLaunch`), `useAddMember` and `useRemoveMember` (`useLaunchMembers`), `useRemoveAlias` (`useLaunchAliases`; no add: aliases come from the import mapping, S17b). `useMoveSolution()` takes the solution at call time because one dialog serves every row. `useCreateSolution(launchId?)` in `useSolutions.ts` creates inside a launch.
+- **Rename and Archive launch** are in the page header, owner-only. The card lists their hooks but no UI. The API can't unarchive, so an archived launch has no way back in the UI (the dialog says its page still opens from a link).
+- **Admin is `user:admin`.** `canManageLaunch` (`lib/launches.ts`) treats `user:admin` as admin, where the backend checks the admin role. They agree because only the admin role holds that permission.
+- **Dashboard reads.** Each launch card calls `useLaunch(id)` for its `name_warnings` (one request per launch), and counts come from filtering `GET /api/solutions` by `launch_id`, as the list endpoint carries neither.
+- **A dialog bug the e2e caught.** `CreateLaunchDialog` first lived inside the empty state, which the first created launch replaced, so the warning vanished. It is now a root around the section with `CreateLaunchButton` triggers (as `AhaImportDialog`), and `SolutionsTab` keeps one Create solution button in its header. Unit tests start from an empty world to pin both.
+- **Test setup.** `src/test/setup.ts` sets Testing Library's `asyncUtilTimeout` to 5000 ms. The first test of a file renders the app cold, and with every file in parallel it passed the 1 s default now and then (ActivityPage's first test, then LaunchPage's). `server.ts` also gained empty `GET /api/launches` and `GET /api/solutions` defaults, because Home reads both.
+- **Size.** About 1,300 lines of production code against 500 to 700; most of it is Rename and Archive (`LaunchActions.tsx`) and the member combobox (`UserCombobox.tsx`).
+- The empty-state copy comes from the card and mentions importing an Aha! export, which arrives with S27d.
+- The Aha! reference column shows "(None)" for every row until S17b adds the field.
+
+**Review** (`code-reviewer`: PASS WITH NITS, nothing blocking). Its nits are recorded above (the name hint, `user:admin`, the N+1, the global timeout, the size, the hook names) or in the follow-ups below.
+
+**Follow-ups**
+- Backend: put `name_warnings` and `solution_count` in the `GET /api/launches` answer (removes the N+1 and the client-side count); add `can_manage` to `LaunchDetailResponse` (so the UI doesn't repeat `can_manage`); add a way to read a launch's solutions (or a `launch_id` filter on `GET /api/solutions`); add a naming-rules read or a name check; add unarchive. Together they are one small backend step before S27f.
+- **A solution that is in no launch can't be moved into one from the UI.** "Move to launch" is only on a launch's Solutions tab, and a solution made before launches shows under "Not in a launch". Add Move to launch to the solution page or the Solutions page (reuse `MoveSolutionDialog` with the current launch optional).
+- The member picker sends one request per keystroke (no debounce) and lists at most 20 people (the API default); a launch with many members will want a limit and paging.
+- `e2e/auth.spec.ts` "an admin sees other users' actions under their own names" failed once in a parallel full run (it passed alone and on the rerun): it looks for Val's login on the Activity feed's first page while other specs write events into the same database.

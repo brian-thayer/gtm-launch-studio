@@ -11,10 +11,14 @@ import type {
   Branding,
   Fact,
   Job,
+  Launch,
+  LaunchDetail,
   Me,
+  NameWarning,
   PackSummary,
   Plan,
   Solution,
+  UserEntry,
 } from "@/api/types";
 import {
   ahaImported,
@@ -25,8 +29,13 @@ import {
   catalogOverview,
   devOptions,
   devUsers,
+  directoryUsers,
   draftDetail,
   emptyBranding,
+  launchDetailFixture,
+  launchFixture,
+  launchSolution,
+  otherLaunchFixture,
   planItem,
   reloadOk,
   solutionFacts,
@@ -51,6 +60,15 @@ export const healthHandler = http.get("*/api/health", () =>
     catalog_version: "0123456789ab",
   }),
 );
+
+/**
+ * The two lists the Home dashboard reads (`GET /api/launches`, `GET /api/solutions`), both empty. `server.ts`
+ * installs them, so a test that lands on Home with no launch data of its own still has an answer.
+ */
+export const emptyDashboardHandlers: HttpHandler[] = [
+  http.get("*/api/launches", () => HttpResponse.json([])),
+  http.get("*/api/solutions", () => HttpResponse.json([])),
+];
 
 /**
  * Sign-in state for one test. `me` is who the session starts as (`null`: nobody). Logging in as one of
@@ -159,6 +177,18 @@ export interface Call {
   body?: unknown;
 }
 
+/** Records a write in `calls` (method, path and JSON body) and returns the body, for a handler to use. */
+function recorder(calls: Call[]) {
+  return async (request: Request) => {
+    const url = new URL(request.url);
+    const body = request.headers.get("content-type")?.includes("json")
+      ? await request.json()
+      : undefined;
+    calls.push({ method: request.method, path: url.pathname, body });
+    return body;
+  };
+}
+
 /** A solution with a tier, two sources of facts, a plan with one asset in each state, and no jobs or drafts yet. */
 export function solutionWorld(overrides: Partial<SolutionWorld> = {}): SolutionWorld {
   return {
@@ -180,14 +210,7 @@ export function solutionWorld(overrides: Partial<SolutionWorld> = {}): SolutionW
  */
 export function solutionHandlers(world: SolutionWorld, calls: Call[] = []): HttpHandler[] {
   const base = "*/api/solutions/:id";
-  const record = async (request: Request) => {
-    const url = new URL(request.url);
-    const text = request.headers.get("content-type")?.includes("json")
-      ? await request.json()
-      : undefined;
-    calls.push({ method: request.method, path: url.pathname, body: text });
-    return text;
-  };
+  const record = recorder(calls);
   return [
     http.get("*/api/solutions", () => HttpResponse.json([world.solution])),
     http.post("*/api/solutions", async ({ request }) => {
@@ -303,6 +326,191 @@ export function ahaHandlers(calls: Call[] = []): HttpHandler[] {
     http.post("*/api/aha/import", async ({ request }) => {
       calls.push({ method: "POST", path: "/api/aha/import", body: await request.json() });
       return HttpResponse.json(ahaImported);
+    }),
+  ];
+}
+
+/** What the launch endpoints answer. A test changes it (or a handler does) to move the state forward. */
+export interface LaunchWorld {
+  /** `GET /api/launches`: the launches the signed-in person belongs to (archived ones are left out). */
+  launches: Launch[];
+  /** `GET /api/launches/:id`, by launch ID. A launch with no entry answers 404, as it does to a non-member. */
+  details: Record<string, LaunchDetail>;
+  /** `GET /api/solutions`: every solution the person can open, in a launch or not. */
+  solutions: Solution[];
+  /** The people the member picker finds (`GET /api/users`). */
+  users: UserEntry[];
+  /** The warnings that creating a launch answers with. */
+  createWarnings: NameWarning[];
+}
+
+/** Two launches (Priya owns both, Pat is a member of the first) and one solution in the first. */
+export function launchWorld(overrides: Partial<LaunchWorld> = {}): LaunchWorld {
+  return {
+    launches: [launchFixture, otherLaunchFixture],
+    details: {
+      [launchFixture.id]: launchDetailFixture,
+      [otherLaunchFixture.id]: {
+        launch: otherLaunchFixture,
+        members: [launchDetailFixture.members[0]!],
+        aliases: [],
+        name_warnings: [],
+      },
+    },
+    solutions: [launchSolution],
+    users: directoryUsers,
+    createWarnings: [],
+    ...overrides,
+  };
+}
+
+/**
+ * The launch endpoints over one `world`, plus `GET /api/solutions` (every solution in `world.solutions`),
+ * `PUT .../tier` and `PUT .../launch`, which change a solution there. Reads answer from the world, and a
+ * write records a `Call` and changes it the way the backend would. Creating a launch makes `new-launch`
+ * (owned by the first member of `launchDetailFixture`); creating a solution in a launch makes
+ * `new-solution`. Put `solutionHandlers(...)` after these when a test opens a solution's page.
+ */
+export function launchHandlers(world: LaunchWorld, calls: Call[] = []): HttpHandler[] {
+  const record = recorder(calls);
+  const base = "*/api/launches/:id";
+  const gone = () => HttpResponse.json({ detail: "no such launch" }, { status: 404 });
+  const setLaunch = (launch: Launch) => {
+    world.launches = world.launches.map((known) => (known.id === launch.id ? launch : known));
+    const detail = world.details[launch.id];
+    if (detail) world.details[launch.id] = { ...detail, launch };
+  };
+  const setSolution = (id: string, change: Partial<Solution>) => {
+    world.solutions = world.solutions.map((s) => (s.id === id ? { ...s, ...change } : s));
+    return world.solutions.find((s) => s.id === id);
+  };
+
+  return [
+    http.get("*/api/launches", () =>
+      HttpResponse.json(world.launches.filter((launch) => !launch.archived_at)),
+    ),
+    http.post("*/api/launches", async ({ request }) => {
+      const body = (await record(request)) as {
+        name: string;
+        description: string | null;
+        target_date: string | null;
+      };
+      if (world.launches.some((launch) => launch.name === body.name)) {
+        return HttpResponse.json(
+          { detail: "a launch with this name already exists" },
+          { status: 409 },
+        );
+      }
+      const launch: Launch = {
+        ...launchFixture,
+        id: "new-launch",
+        name: body.name,
+        description: body.description,
+        target_date: body.target_date,
+      };
+      world.launches = [launch, ...world.launches];
+      world.details[launch.id] = {
+        launch,
+        members: [launchDetailFixture.members[0]!],
+        aliases: [],
+        name_warnings: world.createWarnings,
+      };
+      return HttpResponse.json({ launch, warnings: world.createWarnings }, { status: 201 });
+    }),
+    http.get(base, ({ params }) => {
+      const detail = world.details[String(params.id)];
+      return detail ? HttpResponse.json(detail) : gone();
+    }),
+    http.patch(base, async ({ request, params }) => {
+      const body = (await record(request)) as { name: string };
+      const detail = world.details[String(params.id)];
+      if (!detail) return gone();
+      setLaunch({ ...detail.launch, name: body.name });
+      return HttpResponse.json(world.details[String(params.id)]);
+    }),
+    http.post(`${base}/archive`, async ({ request, params }) => {
+      await record(request);
+      const detail = world.details[String(params.id)];
+      if (!detail) return gone();
+      const archived = { ...detail.launch, archived_at: "2026-12-11T09:00:00Z" };
+      setLaunch(archived);
+      return HttpResponse.json(archived);
+    }),
+    http.post(`${base}/members`, async ({ request, params }) => {
+      const body = (await record(request)) as { user_id: string; role: "owner" | "member" };
+      const detail = world.details[String(params.id)];
+      const user = world.users.find((candidate) => candidate.id === body.user_id);
+      if (!detail) return gone();
+      if (!user) return HttpResponse.json({ detail: "no such user" }, { status: 422 });
+      const member = {
+        id: user.id,
+        display_name: user.display_name,
+        role_labels: user.role_labels,
+        role: body.role,
+      };
+      world.details[String(params.id)] = {
+        ...detail,
+        members: [...detail.members.filter((known) => known.id !== user.id), member],
+      };
+      return HttpResponse.json(member, { status: 201 });
+    }),
+    http.delete(`${base}/members/:userId`, async ({ request, params }) => {
+      await record(request);
+      const detail = world.details[String(params.id)];
+      if (!detail) return gone();
+      const member = detail.members.find((known) => known.id === params.userId);
+      const owners = detail.members.filter((known) => known.role === "owner");
+      if (member?.role === "owner" && owners.length === 1) {
+        return HttpResponse.json(
+          { detail: "the last owner can't be removed: make someone else an owner first" },
+          { status: 409 },
+        );
+      }
+      world.details[String(params.id)] = {
+        ...detail,
+        members: detail.members.filter((known) => known.id !== params.userId),
+      };
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.delete(`${base}/aliases/:aliasId`, async ({ request, params }) => {
+      await record(request);
+      const detail = world.details[String(params.id)];
+      if (!detail) return gone();
+      world.details[String(params.id)] = {
+        ...detail,
+        aliases: detail.aliases.filter((alias) => alias.id !== params.aliasId),
+      };
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.post(`${base}/solutions`, async ({ request, params }) => {
+      const body = (await record(request)) as { name: string };
+      const created: Solution = {
+        ...launchSolution,
+        id: "new-solution",
+        name: body.name,
+        tier_key: null,
+        launch_id: String(params.id),
+      };
+      world.solutions = [created, ...world.solutions];
+      return HttpResponse.json(created, { status: 201 });
+    }),
+    http.get("*/api/users", ({ request }) => {
+      const q = new URL(request.url).searchParams.get("q") ?? "";
+      calls.push({ method: "GET", path: "/api/users", body: { q } });
+      return HttpResponse.json(
+        world.users.filter((user) => user.display_name.toLowerCase().includes(q.toLowerCase())),
+      );
+    }),
+    http.get("*/api/solutions", () => HttpResponse.json(world.solutions)),
+    http.put("*/api/solutions/:id/launch", async ({ request, params }) => {
+      const body = (await record(request)) as { launch_id: string | null };
+      const moved = setSolution(String(params.id), { launch_id: body.launch_id });
+      return moved ? HttpResponse.json(moved) : HttpResponse.json({}, { status: 404 });
+    }),
+    http.put("*/api/solutions/:id/tier", async ({ request, params }) => {
+      const body = (await record(request)) as { tier_key: string };
+      const changed = setSolution(String(params.id), { tier_key: body.tier_key });
+      return changed ? HttpResponse.json(changed) : HttpResponse.json({}, { status: 404 });
     }),
   ];
 }

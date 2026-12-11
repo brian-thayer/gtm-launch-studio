@@ -36,7 +36,7 @@ When rules conflict, the guide's order is: accessibility, then clarity, then con
 |---|---|---|
 | Log in, Log out | Sign in, Login, Sign out | Buttons and text. "login" is only a noun or adjective ("login options") |
 | Create | New | Bringing a new item into existence |
-| Add / Remove | | Putting an existing item into a container, or taking it out (a note or document on a solution) |
+| Add / Remove | | Putting an existing item into a container, or taking it out (a note or document on a solution, a member of a launch) |
 | Delete | | Erasing for good. Pair it with Create, never with Add |
 | Copy | | Clipboard only. An in-place copy is "Duplicate" (never "Clone") |
 | Close | OK | Leaving an information dialog |
@@ -85,4 +85,5 @@ When rules conflict, the guide's order is: accessibility, then clarity, then con
 
 ## Page and section names (p109-111)
 - Name a page by what the user does there: Overview, Details, Activity, Settings. Avoid "General" and "Advanced".
-- This app's main areas: Home, Solutions, Catalog, Activity. Inside a solution: Context, Plan, Drafts.
+- This app's main areas: Home (the launches dashboard), Solutions, Catalog, Activity. Inside a launch: Solutions, Team. Inside a solution: Context, Plan, Drafts.
+- A **launch** is the team's container of solutions; call it "launch" everywhere, never "release" or "project". Launch actions are "Create launch", "Rename launch", "Archive launch", "Add member", "Remove member" and "Move to launch". A name warning is the API's own sentence, shown with an icon and the words "Naming warning".

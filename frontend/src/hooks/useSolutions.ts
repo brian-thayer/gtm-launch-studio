@@ -18,7 +18,7 @@ export function useRefreshSolutions() {
     ]);
 }
 
-/** `GET /api/solutions`: every solution, newest first. */
+/** `GET /api/solutions`: every solution the person can open, newest first. */
 export function useSolutions() {
   return useQuery({
     queryKey: SOLUTIONS_KEY,
@@ -49,11 +49,23 @@ export function useFacts(id: string) {
   });
 }
 
-export function useCreateSolution() {
+/**
+ * Creates a solution. With a `launchId` it is created inside that launch (`POST /api/launches/{id}/solutions`,
+ * which needs membership), otherwise in no launch. A launch's solutions are read from the solutions list, so
+ * refreshing that list is all either path needs.
+ */
+export function useCreateSolution(launchId?: string) {
   const refresh = useRefreshSolutions();
   return useMutation({
     mutationFn: async (name: string) =>
-      unwrap(await api.POST("/api/solutions", { body: { name } })),
+      launchId
+        ? unwrap(
+            await api.POST("/api/launches/{launch_id}/solutions", {
+              params: { path: { launch_id: launchId } },
+              body: { name },
+            }),
+          )
+        : unwrap(await api.POST("/api/solutions", { body: { name } })),
     onSuccess: refresh,
   });
 }

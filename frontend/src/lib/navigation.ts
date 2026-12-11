@@ -6,6 +6,10 @@ export type LoginError = (typeof LOGIN_ERRORS)[number];
 export const SOLUTION_TABS = ["context", "plan", "drafts"] as const;
 export type SolutionTab = (typeof SOLUTION_TABS)[number];
 
+/** The tabs of a launch's page, in the order they show. The open one is kept in the URL as `?tab=`. */
+export const LAUNCH_TABS = ["solutions", "team"] as const;
+export type LaunchTab = (typeof LAUNCH_TABS)[number];
+
 /** The longest `next` the backend accepts: it travels in the session cookie, which browsers cap at about 4 KB. */
 const MAX_NEXT_LENGTH = 512;
 

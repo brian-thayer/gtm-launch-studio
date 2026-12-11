@@ -11,15 +11,18 @@ import { AppLayout } from "@/components/AppLayout";
 import { ServerErrorPage } from "@/components/ServerErrorPage";
 import { meQuery } from "@/hooks/useMe";
 import {
+  LAUNCH_TABS,
   LOGIN_ERRORS,
   safeNext,
   SOLUTION_TABS,
+  type LaunchTab,
   type LoginError,
   type SolutionTab,
 } from "@/lib/navigation";
 import { ActivityPage } from "@/pages/ActivityPage";
 import { CatalogPage } from "@/pages/CatalogPage";
 import { HomePage } from "@/pages/HomePage";
+import { LaunchPage } from "@/pages/LaunchPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 import { SolutionPage } from "@/pages/SolutionPage";
@@ -115,6 +118,16 @@ const solutionRoute = createRoute({
   component: SolutionPage,
 });
 
+const launchRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: "/launches/$launchId",
+  // The open tab lives in the URL. Any other value is dropped, so the page opens on Solutions.
+  validateSearch: (search: Record<string, unknown>): { tab?: LaunchTab } => ({
+    tab: LAUNCH_TABS.find((known) => known === search.tab),
+  }),
+  component: LaunchPage,
+});
+
 // Unknown paths sit under the guard too: a signed-out visitor gets the login page, not a 404.
 const notFoundRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
@@ -130,6 +143,7 @@ const routeTree = rootRoute.addChildren([
     catalogRoute,
     solutionsRoute,
     solutionRoute,
+    launchRoute,
     notFoundRoute,
   ]),
 ]);

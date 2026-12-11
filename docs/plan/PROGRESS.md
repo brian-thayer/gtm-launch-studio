@@ -1058,3 +1058,33 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - backend (from `backend/`): `uv run gtm db upgrade` (0011 to 0012, then `gtm db current` at head); `uv run pytest -q` 1818 passed, 1 deselected (the Bedrock test), 127 of them new (126 in five new test files, one in `test_migrations.py`); `ruff check`, `ruff format --check`, `pyright` (0 errors) and `lint-imports` (5 contracts kept) clean.
   - `uv run gtm openapi` equals `frontend/openapi.json`; `npm run gen:api` and `npm run typecheck` clean; `npm run test` 214 passed, `lint` and `format:check` clean.
   - A mutation check (removing the access check in `DraftService.get_version`) failed the stranger case of the access matrix, so it bites.
+
+## S27b Launches dashboard and launch page shell (2026-12-11)
+
+- Built (frontend only; the S16b endpoints through the generated client):
+  - **Home is the launches dashboard** (`pages/HomePage.tsx`): "Your launches" cards (name link, target date, solution count, a "Naming warning" badge with the API's text), a "Not in a launch" card that links to `/solutions`, an empty state with Create launch, and the Catalog and Activity cards made smaller. `AppLayout` marks Home current on `/launches/...`.
+  - **Launch page** at `/launches/$launchId?tab=solutions|team` (`pages/LaunchPage.tsx`): breadcrumb, target date, Rename and Archive launch (owner-only), the API's naming warning, and "Launch not found" for a 404 (what a non-member gets).
+  - **Solutions tab:** this launch's solutions with a tier select and Set tier button (the Plan tab's call; `TierSelect` extracted from `PlanTab` and shared), an Aha! reference column that reads "(None)" until S17b, Create solution in the launch, and Move to launch (a controlled dialog over the user's other launches).
+  - **Team tab:** members with an Owner badge and role labels, Add member (an ARIA combobox over `GET /api/users`, plus an owner or member choice), Remove member (confirmation; the API's reason shows when the last owner is refused), and the Aha! launch names with Remove.
+  - Owner-only controls are disabled for a member and point at one `PermissionNote`. `canManageLaunch` (owner of the launch, or `user:admin`) decides, and it is presentation only.
+  - `hooks/useLaunches.ts`, test fixtures and `launchHandlers`/`launchWorld`, `e2e/launches.spec.ts` (Priya creates a launch and adds Pat, Pat sees it, Val doesn't and gets "Launch not found"), and the conventions in `frontend/CLAUDE.md` and `docs/ux-content-rules.md`.
+- Deviations (full list in the card's Notes):
+  - the name hint is generic and the warnings show only after creation, because no endpoint checks a name or exposes the example;
+  - hook names differ (`useRenameLaunch`, `useAddMember`, `useRemoveMember`, `useRemoveAlias`);
+  - Rename and Archive have a UI the card didn't spell out (the API can't unarchive);
+  - the dashboard makes one detail request per launch and counts solutions client-side;
+  - `src/test/setup.ts` raises Testing Library's `asyncUtilTimeout` to 5 s for every test, because the first test of a file flaked at the 1 s default under parallel load;
+  - about 1,300 lines of production code against 500 to 700.
+- The e2e caught a bug the unit tests missed: a dialog inside the empty state vanished when the first created launch replaced it (the trap `frontend/CLAUDE.md` already records for the Aha! import). Fixed with a dialog root and `CreateLaunchButton`s, and pinned with tests that start from an empty world.
+- **Needs the user:** review the dashboard and launch page structure (screenshots were checked against the e2e backend; the manual `scripts/dev.ps1` run is theirs).
+- Follow-ups (all in the card's Notes):
+  - one small backend step before S27f: `name_warnings`, `solution_count` and `can_manage` in the answers, a launch's solutions, a naming-rules read, unarchive;
+  - a solution in no launch can't be moved into one from the UI yet;
+  - the member picker has no debounce or paging;
+  - `auth.spec.ts` "an admin sees other users' actions" flaked once in a parallel run.
+- Review: `code-reviewer` gave PASS WITH NITS, nothing blocking; the nits are the deviations and follow-ups above.
+- Verification (from `frontend/`):
+  - `npm run test`: 22 files, 267 passed (three full runs in a row after the timeout change). It was 214 before the step.
+  - `npm run lint`, `npm run typecheck` and `npm run format:check`: clean.
+  - `npm run e2e`: 13 passed, including `launches.spec.ts`.
+  - The backend and the generated client are unchanged, so the OpenAPI contract test is unaffected (the reviewer ran it: passed).

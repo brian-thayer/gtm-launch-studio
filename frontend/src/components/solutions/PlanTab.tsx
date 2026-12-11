@@ -11,9 +11,9 @@ import {
 } from "lucide-react";
 import type { Job, Plan, PlanItem, Solution } from "@/api/types";
 import { ErrorAlert, FieldLabel, PermissionNote } from "@/components/solutions/shared";
+import { TierSelect } from "@/components/solutions/TierSelect";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import {
   Table,
@@ -131,20 +131,13 @@ function TierSection({
       <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
         <div className="w-64 space-y-1">
           <FieldLabel htmlFor="tier-select">Select a tier</FieldLabel>
-          <Select
+          <TierSelect
             id="tier-select"
             value={value}
-            onChange={(event) => setChoice(event.target.value)}
+            onChange={setChoice}
             disabled={!canWrite}
-            aria-describedby={canWrite ? "tier-help" : noPermissionId}
-          >
-            <option value="">(None)</option>
-            {tiers.map((tier) => (
-              <option key={tier.key} value={tier.key}>
-                {tier.label}
-              </option>
-            ))}
-          </Select>
+            describedBy={canWrite ? "tier-help" : noPermissionId}
+          />
         </div>
         <Button
           type="submit"

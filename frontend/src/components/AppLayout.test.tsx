@@ -1,8 +1,14 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
-import { adminMe, brandedTheme, viewerMe } from "@/test/fixtures";
-import { brandingHandler, catalogHandlers, sessionHandlers } from "@/test/handlers";
+import { adminMe, brandedTheme, launchFixture, priyaMe, viewerMe } from "@/test/fixtures";
+import {
+  brandingHandler,
+  catalogHandlers,
+  launchHandlers,
+  launchWorld,
+  sessionHandlers,
+} from "@/test/handlers";
 import { renderApp } from "@/test/renderApp";
 import { server } from "@/test/server";
 
@@ -73,6 +79,29 @@ describe("AppLayout", () => {
 
     const nav = await screen.findByRole("navigation", { name: "Main" });
     expect(within(nav).queryByText("Catalog")).not.toBeInTheDocument();
+  });
+
+  it("marks Home as the current item on a launch's page, and on no other", async () => {
+    server.use(
+      ...sessionHandlers({ me: priyaMe }),
+      ...catalogHandlers(),
+      ...launchHandlers(launchWorld()),
+    );
+    const { user, router } = renderApp(`/launches/${launchFixture.id}`);
+
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    expect(within(nav).getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "true");
+    expect(within(nav).getByRole("link", { name: "Solutions" })).not.toHaveAttribute(
+      "aria-current",
+    );
+
+    await user.click(within(nav).getByRole("link", { name: "Solutions" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/solutions"));
+    expect(within(nav).getByRole("link", { name: "Home" })).not.toHaveAttribute("aria-current");
+    expect(within(nav).getByRole("link", { name: "Solutions" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 
   it("shows who is signed in and their roles in the top bar", async () => {

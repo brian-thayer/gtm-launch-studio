@@ -1,12 +1,19 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { BookOpen, History, Layers, Rocket, type LucideIcon } from "lucide-react";
-import { BrandIcon, PageHeader } from "@/components/brand";
+import { BookOpen, History, Rocket, TriangleAlert, type LucideIcon } from "lucide-react";
+import type { Launch } from "@/api/types";
+import { BrandIcon, EmptyState, PageHeader } from "@/components/brand";
+import { CreateLaunchButton, CreateLaunchDialog } from "@/components/launches/CreateLaunchDialog";
+import { NameWarnings } from "@/components/launches/NameWarnings";
+import { ErrorAlert, PermissionNote } from "@/components/solutions/shared";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useHealth } from "@/hooks/useHealth";
+import { useLaunch, useLaunches } from "@/hooks/useLaunches";
 import { can, useMe } from "@/hooks/useMe";
+import { useSolutions } from "@/hooks/useSolutions";
+import { errorMessage } from "@/lib/errors";
+import { formatDate } from "@/lib/time";
 
 function ApiStatusBadge() {
   const { isPending, isError } = useHealth();
@@ -45,12 +52,12 @@ function AreaCard({
   link: ReactNode;
 }) {
   return (
-    <Card>
-      <CardHeader className="flex-row items-center gap-4">
-        <BrandIcon slot={slot} fallback={fallback} />
+    <Card className="gap-4 py-4">
+      <CardHeader className="flex-row items-center gap-3">
+        <BrandIcon slot={slot} fallback={fallback} className="size-10" />
         <div className="space-y-1">
           <CardTitle>
-            <h2 className="text-lg">{title}</h2>
+            <h2 className="text-base">{title}</h2>
           </CardTitle>
           <CardDescription>{description}</CardDescription>
         </div>
@@ -62,6 +69,127 @@ function AreaCard({
 
 const linkClass = "text-sm font-medium text-primary underline underline-offset-4";
 
+const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+/**
+ * One launch on the dashboard. The solution count is passed in (counted from the solutions list, the one
+ * place the launch's solutions are read from). The name warnings are the API's: the launch's detail is read
+ * here, so the launch page opens from the same cache.
+ */
+function LaunchCard({ launch, solutionCount }: { launch: Launch; solutionCount: number | null }) {
+  const warnings = useLaunch(launch.id).data?.name_warnings ?? [];
+  return (
+    <Card className="gap-3 py-5">
+      <CardHeader>
+        <CardTitle>
+          <h3 className="text-lg">
+            <Link
+              to="/launches/$launchId"
+              params={{ launchId: launch.id }}
+              className="text-primary underline underline-offset-4"
+            >
+              {launch.name}
+            </Link>
+          </h3>
+        </CardTitle>
+        <CardDescription>{launch.description ?? "Description not provided"}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-2 text-sm">
+        <p>
+          Target date: {launch.target_date ? formatDate(launch.target_date) : "(None)"}
+          {solutionCount !== null && <> · {plural(solutionCount, "solution")}</>}
+        </p>
+        {warnings.length > 0 && (
+          <div className="space-y-1">
+            <Badge variant="outline">
+              <TriangleAlert aria-hidden />
+              Naming warning
+            </Badge>
+            <NameWarnings warnings={warnings} className="space-y-1 text-muted-foreground" />
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** The user's launches as cards, the "Not in a launch" card, and the way to create a launch. */
+function LaunchesSection() {
+  const { data: me } = useMe();
+  const launches = useLaunches();
+  const solutions = useSolutions();
+  const canWrite = can(me, "context:write");
+
+  const countFor = (launchId: string) =>
+    solutions.data ? solutions.data.filter((s) => s.launch_id === launchId).length : null;
+  const unassigned = solutions.data?.filter((s) => s.launch_id === null).length ?? 0;
+
+  // The dialog wraps the section, so it stays open while the empty state gives way to the list.
+  return (
+    <CreateLaunchDialog>
+      <section aria-labelledby="launches-heading" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="launches-heading" className="text-xl">
+            Your launches
+          </h2>
+          {launches.data && launches.data.length > 0 && (
+            <CreateLaunchButton disabled={!canWrite} describedBy="launch-permission" />
+          )}
+        </div>
+        {launches.data && launches.data.length > 0 && !canWrite && (
+          <PermissionNote id="launch-permission">
+            You can read launches but not create them. Contact your administrator to get access.
+          </PermissionNote>
+        )}
+        {launches.isPending && <p role="status">Loading launches...</p>}
+        {launches.isError && (
+          <ErrorAlert>{errorMessage(launches.error, "load launches")}</ErrorAlert>
+        )}
+        {launches.data?.length === 0 && (
+          <EmptyState
+            icon={<BrandIcon slot="empty" fallback={Rocket} />}
+            title="No launches yet"
+            description={
+              canWrite
+                ? "Launches you create or are added to appear here. Create a launch or import an Aha! export to start."
+                : "Launches you are added to appear here. Ask the launch owner to add you."
+            }
+            action={canWrite ? <CreateLaunchButton /> : undefined}
+          />
+        )}
+        {launches.data && launches.data.length > 0 && (
+          <ul className="grid gap-4 md:grid-cols-2" aria-label="Launches">
+            {launches.data.map((launch) => (
+              <li key={launch.id}>
+                <LaunchCard launch={launch} solutionCount={countFor(launch.id)} />
+              </li>
+            ))}
+          </ul>
+        )}
+        {unassigned > 0 && (
+          <Card className="gap-3 py-5">
+            <CardHeader>
+              <CardTitle>
+                <h3 className="text-lg">Not in a launch</h3>
+              </CardTitle>
+              <CardDescription>
+                {plural(unassigned, "solution")} not in a launch. Anyone who can read solutions can
+                open them.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Link to="/solutions" className={linkClass}>
+                Open solutions
+              </Link>
+            </CardContent>
+          </Card>
+        )}
+      </section>
+    </CreateLaunchDialog>
+  );
+}
+
+/** Home is the launches dashboard: the user's launches first, then the catalog and activity. */
 export function HomePage() {
   const { data: me } = useMe();
   return (
@@ -73,22 +201,8 @@ export function HomePage() {
         icon={<BrandIcon slot="welcome" fallback={Rocket} className="size-16" />}
         actions={<ApiStatusBadge />}
       />
+      {can(me, "solution:read") && <LaunchesSection />}
       <div className="grid gap-4 md:grid-cols-2">
-        {can(me, "solution:read") && (
-          <div className="md:col-span-2">
-            <AreaCard
-              slot="solutions"
-              fallback={Layers}
-              title="Solutions"
-              description="Add context to a solution, set its tier and generate the drafts that tier needs."
-              link={
-                <Button asChild>
-                  <Link to="/solutions">Open solutions</Link>
-                </Button>
-              }
-            />
-          </div>
-        )}
         {can(me, "catalog:read") && (
           <AreaCard
             slot="catalog"

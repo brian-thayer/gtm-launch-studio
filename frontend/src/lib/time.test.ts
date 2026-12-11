@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDateTime, relativeTime } from "./time";
+import { formatDate, formatDateTime, relativeTime } from "./time";
 
 describe("formatDateTime", () => {
   // Built from local fields, so the test holds in any time zone.
@@ -9,6 +9,21 @@ describe("formatDateTime", () => {
     [new Date(2025, 11, 31, 23, 59), "31 Dec 2025, 23:59"],
   ])("%s reads %j", (date, expected) => {
     expect(formatDateTime(date.toISOString())).toBe(expected);
+  });
+});
+
+describe("formatDate", () => {
+  it.each([
+    ["2027-03-01", "1 Mar 2027"],
+    ["2026-12-31", "31 Dec 2026"],
+    ["2026-02-12", "12 Feb 2026"],
+  ])("%s reads %j", (isoDate, expected) => {
+    expect(formatDate(isoDate)).toBe(expected);
+  });
+
+  it("returns anything that is not a plain date as it is", () => {
+    expect(formatDate("soon")).toBe("soon");
+    expect(formatDate("2026-12-31T10:00:00Z")).toBe("2026-12-31T10:00:00Z");
   });
 });
 
