@@ -325,6 +325,11 @@ export const solutionFixture: Solution = {
   created_at: "2026-12-01T09:00:00Z",
   updated_at: "2026-12-02T14:30:00Z",
   launch_id: null,
+  aha_solution_id: null,
+  aha_reference: null,
+  last_import_id: null,
+  last_import_at: null,
+  changed_in_last_import: false,
 };
 
 export const noTierSolution: Solution = {
@@ -578,6 +583,7 @@ export const ahaImported: AhaImportResult = {
   tier_hint: "tier_big",
   reference_changed: false,
   linked: false,
+  retired: [],
   source: { id: "src-aha", kind: "aha_file", label: "Widget", seq: 3 },
 };
 

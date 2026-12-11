@@ -64,6 +64,15 @@ class SqlSolutionRepository:
         self._flush_unique()
         return _solution(row)
 
+    def get_many(self, solution_ids: Collection[str]) -> dict[str, Solution]:
+        wanted = sorted(set(solution_ids))
+        found: dict[str, Solution] = {}
+        for start in range(0, len(wanted), _IN_CHUNK):
+            chunk = wanted[start : start + _IN_CHUNK]
+            for row in self._session.scalars(select(SolutionRow).where(SolutionRow.id.in_(chunk))):
+                found[row.id] = _solution(row)
+        return found
+
     def find_by_aha(self, solution_ids: Collection[str], references: Collection[str]) -> list[Solution]:
         found: dict[str, SolutionRow] = {}
         ids, refs = sorted(set(solution_ids)), sorted(set(references))
@@ -181,6 +190,7 @@ class SqlContextRepository:
         at: datetime,
         blob_key: str | None = None,
         meta: dict[str, Any] | None = None,
+        import_id: str | None = None,
     ) -> ContextSource:
         # Removed sources keep their row, so the maximum covers them and a number is never reused.
         highest = self._session.scalar(
@@ -193,6 +203,7 @@ class SqlContextRepository:
             label=label,
             blob_key=blob_key,
             meta=meta,
+            import_id=import_id,
             created_by_user_id=created_by_user_id,
             created_at=at,
         )
@@ -255,6 +266,7 @@ class SqlContextRepository:
         fact = self._session.scalar(
             select(FactRow).where(FactRow.solution_id == solution_id, FactRow.keypath == keypath)
         )
+        replaces: int | None = None
         if fact is None:
             fact = FactRow(solution_id=solution_id, keypath=keypath)
             self._session.add(fact)
@@ -262,15 +274,10 @@ class SqlContextRepository:
         else:
             # Compared with the version a reader sees now, not the latest row: a value supplied again after
             # its source was removed has to become visible again.
-            current = self._session.scalar(
-                select(FactVersionRow)
-                .join(SourceRow, SourceRow.id == FactVersionRow.source_id)
-                .where(FactVersionRow.fact_id == fact.id, SourceRow.removed_at.is_(None))
-                .order_by(FactVersionRow.version.desc())
-                .limit(1)
-            )
-            if current is not None and current.value_hash == digest:
+            current = self._visible_version(fact.id)
+            if current is not None and not current.retired and current.value_hash == digest:
                 return _fact_version(current), False
+            replaces = current.version if current is not None else None
         highest = self._session.scalar(
             select(func.max(FactVersionRow.version)).where(FactVersionRow.fact_id == fact.id)
         )
@@ -283,10 +290,52 @@ class SqlContextRepository:
             value_hash=digest,
             context_key=context_key,
             confirmed=confirmed,
+            replaces_version=replaces,
         )
         self._session.add(row)
         self._session.flush()
         return _fact_version(row), True
+
+    def retire_fact(self, solution_id: str, keypath: str, *, source_id: str) -> FactVersion | None:
+        source = self._session.get(SourceRow, source_id)
+        if source is None or source.solution_id != solution_id:
+            raise ValueError("the source does not belong to this solution")
+        fact = self._session.scalar(
+            select(FactRow).where(FactRow.solution_id == solution_id, FactRow.keypath == keypath)
+        )
+        if fact is None:
+            return None
+        current = self._visible_version(fact.id)
+        if current is None or current.retired:
+            return None
+        highest = self._session.scalar(
+            select(func.max(FactVersionRow.version)).where(FactVersionRow.fact_id == fact.id)
+        )
+        row = FactVersionRow(
+            fact_id=fact.id,
+            version=(highest or 0) + 1,
+            source_id=source_id,
+            label=current.label,  # the tombstone keeps the name the fact had, so a report can still show it
+            value="",
+            value_hash=value_hash(""),
+            context_key=current.context_key,
+            confirmed=True,
+            retired=True,
+            replaces_version=current.version,
+        )
+        self._session.add(row)
+        self._session.flush()
+        return _fact_version(row)
+
+    def _visible_version(self, fact_id: str) -> FactVersionRow | None:
+        """The version a reader sees now: the highest whose source is not removed (a tombstone included)."""
+        return self._session.scalar(
+            select(FactVersionRow)
+            .join(SourceRow, SourceRow.id == FactVersionRow.source_id)
+            .where(FactVersionRow.fact_id == fact_id, SourceRow.removed_at.is_(None))
+            .order_by(FactVersionRow.version.desc())
+            .limit(1)
+        )
 
     def current_facts(self, solution_id: str) -> list[FactView]:
         newest = (
@@ -306,7 +355,7 @@ class SqlContextRepository:
                 and_(newest.c.fact_id == FactVersionRow.fact_id, newest.c.version == FactVersionRow.version),
             )
             .join(SourceRow, SourceRow.id == FactVersionRow.source_id)
-            .where(FactRow.solution_id == solution_id)
+            .where(FactRow.solution_id == solution_id, FactVersionRow.retired.is_(False))
         )
         return self._views(query)
 
@@ -386,6 +435,7 @@ def _source(row: SourceRow) -> ContextSource:
         created_at=row.created_at,
         removed_at=row.removed_at,
         removed_by_user_id=row.removed_by_user_id,
+        import_id=row.import_id,
     )
 
 
@@ -401,6 +451,8 @@ def _fact_version(row: FactVersionRow) -> FactVersion:
         context_key=row.context_key,
         confirmed=row.confirmed,
         created_at=row.created_at,
+        retired=row.retired,
+        replaces_version=row.replaces_version,
     )
 
 

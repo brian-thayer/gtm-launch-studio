@@ -18,6 +18,7 @@ from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.context import ContextService
 from gtm_studio.services.directory import DirectoryService
 from gtm_studio.services.drafts import DraftService
+from gtm_studio.services.imports import ImportService
 from gtm_studio.services.jobs import JobService
 from gtm_studio.services.launches import LaunchService
 from gtm_studio.services.llm import LlmService
@@ -125,6 +126,15 @@ def get_aha_import_service(
 
 
 AhaImportServiceDep = Annotated[AhaImportService, Depends(get_aha_import_service)]
+
+
+def get_import_service(uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)]) -> ImportService:
+    """The reads over import records (S17c): a launch's import history, a change report, a solution's latest
+    import."""
+    return ImportService(uow_factory)
+
+
+ImportServiceDep = Annotated[ImportService, Depends(get_import_service)]
 
 
 def get_job_service(

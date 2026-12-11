@@ -1074,6 +1074,65 @@
         "title": "DocumentResponse",
         "type": "object"
       },
+      "FactChangeResponse": {
+        "description": "One fact an import added, changed or retired. ``old`` is null for an added fact and ``new`` for a\nretired one. These are values the users supplied.",
+        "properties": {
+          "change_ratio": {
+            "description": "0.0 for the same text to 1.0 for nothing in common.",
+            "title": "Change Ratio",
+            "type": "number"
+          },
+          "keypath": {
+            "title": "Keypath",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "added",
+              "changed",
+              "retired"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "new": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New"
+          },
+          "old": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old"
+          }
+        },
+        "required": [
+          "keypath",
+          "label",
+          "kind",
+          "old",
+          "new",
+          "change_ratio"
+        ],
+        "title": "FactChangeResponse",
+        "type": "object"
+      },
       "FactCountsResponse": {
         "properties": {
           "added": {
@@ -1084,6 +1143,11 @@
             "title": "Changed",
             "type": "integer"
           },
+          "retired": {
+            "description": "Stored Aha! facts the row no longer carries: an import would retire them.",
+            "title": "Retired",
+            "type": "integer"
+          },
           "unchanged": {
             "title": "Unchanged",
             "type": "integer"
@@ -1092,7 +1156,8 @@
         "required": [
           "added",
           "changed",
-          "unchanged"
+          "unchanged",
+          "retired"
         ],
         "title": "FactCountsResponse",
         "type": "object"
@@ -1509,6 +1574,44 @@
         "title": "IconEntry",
         "type": "object"
       },
+      "ImportRecordResponse": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "filename": {
+            "description": "The uploaded file's display name.",
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "imported_by": {
+            "$ref": "#/components/schemas/ImportedByResponse"
+          },
+          "sheet": {
+            "title": "Sheet",
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/ImportSummaryResponse"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "imported_by",
+          "filename",
+          "sheet",
+          "summary"
+        ],
+        "title": "ImportRecordResponse",
+        "type": "object"
+      },
       "ImportRequest": {
         "properties": {
           "blob_key": {
@@ -1590,6 +1693,18 @@
             "title": "Created Solution",
             "type": "boolean"
           },
+          "import_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The import record, when anything was written; its change report names it.",
+            "title": "Import Id"
+          },
           "linked": {
             "default": false,
             "title": "Linked",
@@ -1599,6 +1714,15 @@
             "default": false,
             "title": "Reference Changed",
             "type": "boolean"
+          },
+          "retired": {
+            "default": [],
+            "description": "Fact IDs of Aha! facts the row no longer carries: they are no longer current.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Retired",
+            "type": "array"
           },
           "solution_id": {
             "title": "Solution Id",
@@ -1643,6 +1767,63 @@
           "tier_hint"
         ],
         "title": "ImportResponse",
+        "type": "object"
+      },
+      "ImportSummaryResponse": {
+        "description": "Counts over the launch's own solutions: a file can span several launches.",
+        "properties": {
+          "facts_added": {
+            "title": "Facts Added",
+            "type": "integer"
+          },
+          "facts_changed": {
+            "title": "Facts Changed",
+            "type": "integer"
+          },
+          "facts_retired": {
+            "title": "Facts Retired",
+            "type": "integer"
+          },
+          "solutions_created": {
+            "title": "Solutions Created",
+            "type": "integer"
+          },
+          "solutions_unchanged": {
+            "title": "Solutions Unchanged",
+            "type": "integer"
+          },
+          "solutions_updated": {
+            "title": "Solutions Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "solutions_created",
+          "solutions_updated",
+          "solutions_unchanged",
+          "facts_added",
+          "facts_changed",
+          "facts_retired"
+        ],
+        "title": "ImportSummaryResponse",
+        "type": "object"
+      },
+      "ImportedByResponse": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "display_name"
+        ],
+        "title": "ImportedByResponse",
         "type": "object"
       },
       "Issue": {
@@ -2071,6 +2252,18 @@
       "LaunchImportResponse": {
         "description": "What the import did, in one transaction. A skipped row is listed with the reason, never an error.",
         "properties": {
+          "import_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The import record. Null when the import changed nothing.",
+            "title": "Import Id"
+          },
           "launches_created": {
             "items": {
               "$ref": "#/components/schemas/LaunchCreatedResponse"
@@ -3427,6 +3620,57 @@
         "title": "SkippedRowResponse",
         "type": "object"
       },
+      "SolutionChangesResponse": {
+        "properties": {
+          "aha_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aha Reference"
+          },
+          "facts": {
+            "description": "Empty for a solution that moved out of the launch or that you can no longer see.",
+            "items": {
+              "$ref": "#/components/schemas/FactChangeResponse"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "outcome": {
+            "enum": [
+              "created",
+              "updated",
+              "unchanged",
+              "moved_in",
+              "moved_out"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "solution_id": {
+            "title": "Solution Id",
+            "type": "string"
+          },
+          "solution_name": {
+            "title": "Solution Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "solution_id",
+          "solution_name",
+          "aha_reference",
+          "outcome",
+          "facts"
+        ],
+        "title": "SolutionChangesResponse",
+        "type": "object"
+      },
       "SolutionCreate": {
         "properties": {
           "description": {
@@ -3536,6 +3780,35 @@
       },
       "SolutionResponse": {
         "properties": {
+          "aha_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Aha! Solution reference # it was imported from.",
+            "title": "Aha Reference"
+          },
+          "aha_solution_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Aha! Solution ID it was imported from, if any.",
+            "title": "Aha Solution Id"
+          },
+          "changed_in_last_import": {
+            "description": "That import added, changed or retired at least one fact for this solution.",
+            "title": "Changed In Last Import",
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -3559,6 +3832,30 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "last_import_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Import At"
+          },
+          "last_import_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest Aha! import that handled this solution.",
+            "title": "Last Import Id"
           },
           "launch_id": {
             "anyOf": [
@@ -3625,7 +3922,12 @@
           "created_by_user_id",
           "created_at",
           "updated_at",
-          "launch_id"
+          "launch_id",
+          "aha_solution_id",
+          "aha_reference",
+          "last_import_id",
+          "last_import_at",
+          "changed_in_last_import"
         ],
         "title": "SolutionResponse",
         "type": "object"
@@ -4615,7 +4917,7 @@
     },
     "/api/aha/import": {
       "post": {
-        "description": "Turn one row of an uploaded export into facts: every non-empty cell, under its own header. Into the\nsolution that holds the row's Aha! Solution ID, a new one, or (with `solution_id`) a solution made by\nhand that takes the row's identifiers; a value already there adds nothing. It never sets the tier and\nstarts nothing.",
+        "description": "Turn one row of an uploaded export into facts: every non-empty cell, under its own header. Into the\nsolution that holds the row's Aha! Solution ID, a new one, or (with `solution_id`) a solution made by\nhand that takes the row's identifiers; a value already there adds nothing, and an Aha! fact the row no\nlonger carries is retired (its history stays). It never sets the tier and starts nothing.",
         "operationId": "aha_import_row",
         "requestBody": {
           "content": {
@@ -5799,6 +6101,118 @@
         ]
       }
     },
+    "/api/launches/{launch_id}/imports": {
+      "get": {
+        "description": "The imports that put a solution in the launch, kept one there or took one out, newest first. Each\nsummary counts only this launch's solutions.",
+        "operationId": "imports_list_imports",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "launch_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Launch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ImportRecordResponse"
+                  },
+                  "title": "Response Imports List Imports",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such launch, or you are not in it."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Imports",
+        "tags": [
+          "imports"
+        ]
+      }
+    },
+    "/api/launches/{launch_id}/imports/{import_id}/changes": {
+      "get": {
+        "description": "What the import did to each of the launch's solutions: created, updated, unchanged or moved in or\nout, with the facts it added, changed (old value to new) and retired. The values are the ones people\nsupplied.",
+        "operationId": "imports_import_changes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "launch_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Launch Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SolutionChangesResponse"
+                  },
+                  "title": "Response Imports Import Changes",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such launch or import, an import that did not touch it, or you are not in it."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Changes",
+        "tags": [
+          "imports"
+        ]
+      }
+    },
     "/api/launches/{launch_id}/members": {
       "post": {
         "description": "Add a person (an owner or an admin), or change the role of someone already in the launch.",
@@ -5970,7 +6384,7 @@
     },
     "/api/solutions": {
       "get": {
-        "description": "Every solution, newest first.",
+        "description": "Every solution, newest first, each with the newest Aha! import that handled it.",
         "operationId": "solutions_list_all",
         "responses": {
           "200": {

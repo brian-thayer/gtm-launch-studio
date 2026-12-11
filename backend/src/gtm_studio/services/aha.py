@@ -44,7 +44,9 @@ from gtm_studio.domain.aha import (
     launch_value,
     match_row,
     plan_row,
+    protected_slugs,
     required_columns,
+    retired_keypaths,
     row_columns,
     row_ids,
     row_label,
@@ -83,6 +85,7 @@ from gtm_studio.domain.aha_launch import (
 )
 from gtm_studio.domain.audit import AuditAction
 from gtm_studio.domain.catalog import Tier
+from gtm_studio.domain.changes import ImportSolutionRow, StoredOutcome, summarize
 from gtm_studio.domain.clock import utcnow
 from gtm_studio.domain.documents import display_file_name, file_suffix
 from gtm_studio.domain.errors import ConflictError, InvalidInputError, NotFoundError, NotPermittedError
@@ -93,6 +96,7 @@ from gtm_studio.domain.solution import (
     LABEL_MAX_CHARS,
     NAME_MAX_CHARS,
     SOLUTION_ENTITY,
+    FactView,
     Solution,
     SourceRef,
     fact_display_id,
@@ -127,6 +131,58 @@ class _Written:
     added: list[str]
     changed: list[str]
     unchanged: list[str]
+    retired: list[str] = field(default_factory=list[str])
+
+
+@dataclass
+class _ImportRecord:
+    """The ``aha_imports`` row of one import, made the first time something is written (a source, or at the
+    end for an import that only moved solutions or made launches), so an import that changes nothing leaves
+    no record. ``rows`` collects what happened to each solution handled."""
+
+    upload_id: str
+    sheet: str
+    user_id: str
+    at: datetime
+    id: str | None = None
+    rows: list[ImportSolutionRow] = field(default_factory=list[ImportSolutionRow])
+
+    def ensure(self, uow: UnitOfWork) -> str:
+        if self.id is None:
+            self.id = uow.aha_imports.create(self.upload_id, self.sheet, self.user_id, at=self.at).id
+        return self.id
+
+    def close(self, uow: UnitOfWork, *, wrote: bool) -> str | None:
+        """Save the per-solution rows and the counts, when anything was written. None otherwise."""
+        if not wrote and self.id is None:
+            return None
+        import_id = self.ensure(uow)
+        uow.aha_imports.add_solutions(import_id, self.rows)
+        uow.aha_imports.set_summary(import_id, summarize(self.rows).as_dict())
+        return import_id
+
+    def row(
+        self,
+        solution_id: str,
+        outcome: StoredOutcome,
+        written: "_Written",
+        *,
+        launch_id: str | None,
+        from_launch_id: str | None,
+        moved: bool,
+    ) -> None:
+        self.rows.append(
+            ImportSolutionRow(
+                solution_id,
+                outcome,
+                launch_id,
+                from_launch_id,
+                moved,
+                len(written.added),
+                len(written.changed),
+                len(written.retired),
+            )
+        )
 
 
 @dataclass
@@ -371,9 +427,9 @@ class AhaImportService:
             if solution is not None and not env.can_use(solution.launch_id):
                 matched, solution, reason = RowMatch("conflict"), None, REASON_NOT_YOURS
             drafts = plan_row(plan.table, i, config)
-            facts = _fact_counts(uow, solution, drafts)
+            facts = _fact_counts(uow, solution, drafts, plan.columns)
             kind = matched.kind
-            if kind == "update" and facts.added == 0 and facts.changed == 0:
+            if kind == "update" and facts.added == 0 and facts.changed == 0 and facts.retired == 0:
                 kind = "unchanged"
             target = targets.get(plan.groups[i], SKIP)
             moves = (
@@ -416,10 +472,13 @@ class AhaImportService:
     ) -> AhaImported:
         """Turn one row of an export ``actor`` uploaded into facts, in the solution that holds the row's
         Aha! Solution ID (a new one when none does, named after the row) or in ``solution_id``, a solution
-        made by hand that takes the row's identifiers. One ``aha_file`` source holds the new and changed
-        values; a value that is already the fact's current one adds nothing, and a column this file lacks
-        keeps its earlier facts. When nothing is new or changed (and no solution is created or linked) nothing
-        is written, not even a source or an audit event.
+        made by hand that takes the row's identifiers. One ``aha_file`` source, tied to the import's record,
+        holds the new and changed values and a tombstone for each Aha! fact the row no longer carries (a
+        column this file lacks, a cell that was emptied or that grew or shrank into other pieces); a value
+        that is already the fact's current one adds nothing. A column left out on purpose (in
+        ``exclude_columns``, or an ignored one not in ``include_ignored``) keeps its facts. When nothing is
+        new, changed or gone (and no solution is created or linked) nothing is written, not even a source, a
+        record or an audit event.
 
         ``NotFoundError`` for an upload that isn't ``actor``'s, a solution or a catalog that doesn't exist;
         ``InvalidInputError`` for a sheet, row or column that isn't in the file, a row with no values, a row
@@ -451,6 +510,7 @@ class AhaImportService:
         label = row_label(table, row_index, config)
         hint = _tier_hint(table, row_index, columns, config, tiers)
         now = self._clock()
+        record = _ImportRecord(upload.id, sheet, actor.id, now)
 
         with self._uow_factory() as uow:
             existing = None
@@ -517,7 +577,22 @@ class AhaImportService:
                 exclude=exclude_columns,
                 created=created is not None,
                 flags={"reference_changed": reference_changed, "linked": linked},
+                record=record,
             )
+            wrote = created is not None or written.source is not None or linked or reference_changed
+            if created is not None:
+                outcome: StoredOutcome = "created"
+            else:
+                outcome = "updated" if wrote else "unchanged"
+            record.row(
+                target.id,
+                outcome,
+                written,
+                launch_id=target.launch_id,
+                from_launch_id=target.launch_id,
+                moved=False,
+            )
+            import_id = record.close(uow, wrote=wrote)
         return AhaImported(
             solution_id=target.id,
             created_solution=created is not None,
@@ -528,6 +603,8 @@ class AhaImportService:
             tier_hint=hint,
             reference_changed=reference_changed,
             linked=linked,
+            retired=tuple(written.retired),
+            import_id=import_id,
         )
 
     # ------------------------------------------------------------------ launch import
@@ -590,22 +667,30 @@ class AhaImportService:
                 by_ref={s.aha_reference: s.id for s in found if s.aha_reference},
                 solutions={s.id: s for s in found},
                 now=now,
+                record=_ImportRecord(upload.id, request.sheet, actor.id, now),
             )
             outcome = _Outcome(launches_created=list(created_launches))
             for choice in choices:
                 reason = self._import_one(uow, context, choice, outcome)
                 if reason is not None:
                     outcome.skipped.append(RowSkipped(choice.index, reason))
-            if outcome.wrote_anything():
+            wrote = outcome.wrote_anything()
+            import_id = context.record.close(uow, wrote=wrote)
+            if wrote:
                 uow.audit.record(
                     actor,
                     AuditAction.IMPORT_LAUNCH_ROWS,
                     AHA_UPLOAD_ENTITY,
                     upload.id,
-                    details={"blob_key": request.blob_key, "sheet": request.sheet, **outcome.counts()},
+                    details={
+                        "blob_key": request.blob_key,
+                        "sheet": request.sheet,
+                        "import_id": import_id,
+                        **outcome.counts(),
+                    },
                 )
         log.info("aha_launch_import", rows=len(choices), **outcome.counts())
-        return outcome.result()
+        return outcome.result(import_id)
 
     def _validated_rows(self, request: LaunchImportRequest, row_count: int) -> list[RowChoice]:
         """The ticked rows by index, once each. ``InvalidInputError`` for a row outside the sheet, a repeated
@@ -743,6 +828,16 @@ class AhaImportService:
             exclude=ctx.request.exclude,
             created=existing is None,
             flags={"reference_changed": reference_changed, "linked": linking, "launch_id": launch.id},
+            record=ctx.record,
+        )
+        touched = existing is None or written.source is not None or linking or reference_changed
+        ctx.record.row(
+            solution.id,
+            "created" if existing is None else "updated" if touched else "unchanged",
+            written,
+            launch_id=launch.id,
+            from_launch_id=existing.launch_id if existing is not None else None,
+            moved=moving,
         )
         if existing is not None:
             outcome.updated.append(
@@ -772,14 +867,23 @@ class AhaImportService:
         exclude: Collection[str],
         created: bool,
         flags: Mapping[str, Any],
+        record: _ImportRecord,
     ) -> _Written:
-        """One row's facts into ``target``, in the caller's unit of work: one ``aha_file`` source holding
-        the new and changed values, and ``import.aha_row_imported`` with the counts. When every value is
-        already the fact's current one (and the solution already existed) nothing is written."""
-        current = {fact.keypath: fact.value_hash for fact in uow.context.current_facts(target)}
-        if not created and all(current.get(d.keypath) == value_hash(d.value) for d in drafts):
+        """One row's facts into ``target``, in the caller's unit of work: one ``aha_file`` source (tied to
+        the import record) holding the new and changed values and a tombstone for each Aha! fact the row no
+        longer carries, and ``import.aha_row_imported`` with the counts. When every value is already the
+        fact's current one, nothing is gone and the solution already existed, nothing is written."""
+        views = uow.context.current_facts(target)
+        current = {fact.keypath: fact.value_hash for fact in views}
+        retiring = _facts_to_retire(views, drafts, columns, include_ignored, exclude)
+        if (
+            not created
+            and not retiring
+            and all(current.get(d.keypath) == value_hash(d.value) for d in drafts)
+        ):
             return _Written(None, [], [], [fact_display_id(d.keypath) for d in drafts])
         shown = label or f"Row {row_index + 1}"
+        import_id = record.ensure(uow)
         source = uow.context.add_source(
             target,
             "aha_file",
@@ -788,6 +892,7 @@ class AhaImportService:
             at=self._clock(),
             blob_key=upload.blob_key,
             meta=_source_meta(sheet, row_index, label, columns, include_ignored, exclude),
+            import_id=import_id,
         )
         added: list[str] = []
         changed: list[str] = []
@@ -803,6 +908,11 @@ class AhaImportService:
             )
             bucket = unchanged if not written else changed if draft.keypath in current else added
             bucket.append(fact_display_id(draft.keypath))
+        retired = [
+            fact_display_id(keypath)
+            for keypath in retiring
+            if uow.context.retire_fact(target, keypath, source_id=source.id) is not None
+        ]
         uow.audit.record(
             actor,
             AuditAction.IMPORT_AHA_ROW_IMPORTED,
@@ -816,6 +926,8 @@ class AhaImportService:
                 "added": len(added),
                 "changed": len(changed),
                 "unchanged": len(unchanged),
+                "retired": len(retired),
+                "import_id": import_id,
                 "created_solution": created,
                 **flags,
             },
@@ -825,6 +937,7 @@ class AhaImportService:
             added,
             changed,
             unchanged,
+            retired,
         )
 
     def _store_upload(self, actor: Actor, name: str, data: bytes, sheets: int) -> str:
@@ -876,6 +989,7 @@ class _ImportContext:
     by_ref: dict[str, str]
     solutions: dict[str, Solution]
     now: datetime
+    record: _ImportRecord
 
 
 @dataclass
@@ -908,7 +1022,7 @@ class _Outcome:
             "skipped": len(self.skipped),
         }
 
-    def result(self) -> LaunchImported:
+    def result(self, import_id: str | None) -> LaunchImported:
         return LaunchImported(
             tuple(self.launches_created),
             tuple(self.created),
@@ -916,6 +1030,7 @@ class _Outcome:
             tuple(self.moved),
             tuple(self.tiers),
             tuple(self.skipped),
+            import_id,
         )
 
 
@@ -947,11 +1062,32 @@ def _plan_sheet(table: SheetTable, config: AhaColumnsConfig) -> _Plan:
     )
 
 
-def _fact_counts(uow: UnitOfWork, solution: Solution | None, drafts: Sequence[FactDraft]) -> FactCounts:
-    """How many of the row's facts are new, different from the stored ones, or already the same."""
+def _facts_to_retire(
+    views: Sequence[FactView],
+    drafts: Sequence[FactDraft],
+    columns: Sequence[ColumnInfo],
+    include_ignored: Collection[str],
+    exclude: Collection[str],
+) -> list[str]:
+    """The Aha! facts the solution holds now that the row no longer carries. A note, a document and the
+    profile are never listed, and neither is a column this import leaves out on purpose."""
+    return retired_keypaths(
+        [view.keypath for view in views if view.source.kind == "aha_file"],
+        [draft.keypath for draft in drafts],
+        protected_slugs(columns, include_ignored, exclude),
+    )
+
+
+def _fact_counts(
+    uow: UnitOfWork, solution: Solution | None, drafts: Sequence[FactDraft], columns: Sequence[ColumnInfo]
+) -> FactCounts:
+    """How many of the row's facts are new, different from the stored ones, or already the same, and how
+    many stored Aha! facts the row no longer carries."""
     if solution is None:
         return FactCounts(len(drafts), 0, 0)
-    current = {fact.keypath: fact.value_hash for fact in uow.context.current_facts(solution.id)}
+    views = uow.context.current_facts(solution.id)
+    current = {fact.keypath: fact.value_hash for fact in views}
+    retired = len(_facts_to_retire(views, drafts, columns, (), ()))
     added = changed = unchanged = 0
     for draft in drafts:
         stored = current.get(draft.keypath)
@@ -961,7 +1097,7 @@ def _fact_counts(uow: UnitOfWork, solution: Solution | None, drafts: Sequence[Fa
             changed += 1
         else:
             unchanged += 1
-    return FactCounts(added, changed, unchanged)
+    return FactCounts(added, changed, unchanged, retired)
 
 
 def _require_columns(table: SheetTable, config: AhaColumnsConfig, where: RowColumns | None = None) -> None:

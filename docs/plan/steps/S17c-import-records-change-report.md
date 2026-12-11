@@ -1,6 +1,6 @@
 # S17c: Import records, per-import change report and fact retirement
 
-Status: todo
+Status: done
 Milestone: ML
 Depends on: S17b
 Human in the loop: no
@@ -41,12 +41,12 @@ Every Aha! import is a record. For each solution it changed, the app can say whi
 - **Tombstones:** written only for keypaths that came from Aha! for that solution. Notes, documents and the competitor profile are never retired by an import.
 
 ## Acceptance criteria
-- [ ] A cell that grows from one piece (`aha.x`) to three (`aha.x.1` … `.3`) leaves exactly the three current. A cell that shrinks from three to one leaves exactly `aha.x`. This covers both cases from the S17 Notes.
-- [ ] A column that disappears from the re-exported row is retired. Its history is kept (all versions are readable), and it is gone from `current_facts` and from new snapshots.
-- [ ] The change report for a re-import of `multi_sheet.xlsx`, with 3 edited cells, 1 removed column and 1 new row, lists exactly those changes with old and new values.
-- [ ] An import that changes nothing for a solution reports it `unchanged` and writes no source and no fact version.
-- [ ] Every fact version written by an import can be traced to its `aha_imports` row and the importing user.
-- [ ] A non-member gets 404 for the launch's imports.
+- [x] A cell that grows from one piece (`aha.x`) to three (`aha.x.1` … `.3`) leaves exactly the three current. A cell that shrinks from three to one leaves exactly `aha.x`. This covers both cases from the S17 Notes.
+- [x] A column that disappears from the re-exported row is retired. Its history is kept (all versions are readable), and it is gone from `current_facts` and from new snapshots.
+- [x] The change report for a re-import of `multi_sheet.xlsx`, with 3 edited cells, 1 removed column and 1 new row, lists exactly those changes with old and new values.
+- [x] An import that changes nothing for a solution reports it `unchanged` and writes no source and no fact version.
+- [x] Every fact version written by an import can be traced to its `aha_imports` row and the importing user.
+- [x] A non-member gets 404 for the launch's imports.
 
 ## Verification
 ```bash
@@ -60,3 +60,23 @@ uv run gtm openapi > ../frontend/openapi.json && cd ../frontend && npm run gen:a
 - Retiring notes or documents (S23).
 
 ## Notes
+**Done 2026-12-11.** All six acceptance criteria have a test: grow and shrink, a removed column, the `multi_sheet.xlsx` report (3 edits, 1 removed column, 1 new row), an unchanged import, tracing a version to its import and user, and a 404 for a non-member.
+
+### Deviations
+- **`change_ratio` turns `autojunk` off.** The card's formula uses the default `SequenceMatcher(None, old, new)`. With `autojunk` on, a one-word edit to a 348-character text scored 0.86 instead of about 0.01, because the common letters are treated as junk once a string passes 200 characters. A test pins the case.
+- **Two columns the card did not list.** `fact_versions.replaces_version` records which version a write replaced as a reader saw it. The report joins on it instead of on `version - 1`, because after a source is removed the previous version is not always the one before (the first review found "changed" with old equal to new). Its second table is `aha_import_solutions`: one row per solution an import handled (outcome, launch, where it came from, whether it moved, the counts), which is what makes a per-launch report possible when one file spans several launches.
+- **`retired_keypaths` takes a third argument, `protected`.** A column left out on purpose (a header in `exclude`, or an ignored column that is not in `include_ignored`) is not "gone from the file", so its facts stay.
+- **The tombstone filter is in `SqlContextRepository.current_facts`**, not in `domain/solution.py`: the domain has no function that picks the current version.
+- **An import that changes nothing writes no record**, as in S17b (no source, version or audit event). The card's "reports it `unchanged`" is true inside a record that does exist (a multi-solution import where this solution did not change); a file with no change at all is not in the history. Flip this if the team wants a "nothing changed" line.
+- **`aha_imports.summary` is whole-import**; the endpoints recompute each launch's summary from its own rows so a file that spans launches never shows another launch's counts. The stored one is not exposed.
+- **`aha_imports.at` is made strictly increasing** (the newest existing plus one microsecond on a tie) so the history order does not depend on the Windows clock.
+- **New response fields:** `retired` and `import_id` on `ImportResponse` and `LaunchImportResponse`, and `retired` on `FactCountsResponse`. The frontend test fixtures gained them (no UI change).
+- **The old "a missing column keeps its fact" behaviour is reversed**, as the criteria require. `test_aha_import.py` was updated on purpose.
+
+### Follow-ups
+- `change_ratio` compares whole texts: not free on very long ones. S37 may want to store it on the version.
+- The 422 body for missing columns is still not a typed OpenAPI model (S27d).
+- The single-row `import_row` path retires columns too: importing a different export shape into the same solution retires the columns the new shape lacks. That is the rule, but S27d's wizard should say so before it runs.
+- A source written before `0014` belongs to no import, so a solution imported earlier has no `last_import_id` until it is imported again.
+- Show `changed_in_last_import` and the report in the UI (S27d); decide whether S32c's "draft what changed" reads `changes` or the snapshot diff.
+- A "nothing changed" import leaves no history line (see Deviations).

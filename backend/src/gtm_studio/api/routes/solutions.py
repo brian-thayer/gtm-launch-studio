@@ -10,7 +10,13 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, File, Path, Response, UploadFile, status
 
-from gtm_studio.api.deps import ContextServiceDep, LaunchServiceDep, SolutionServiceDep, get_settings
+from gtm_studio.api.deps import (
+    ContextServiceDep,
+    ImportServiceDep,
+    LaunchServiceDep,
+    SolutionServiceDep,
+    get_settings,
+)
 from gtm_studio.api.schemas.launches import SolutionLaunchSet
 from gtm_studio.api.schemas.solutions import (
     DocumentResponse,
@@ -24,6 +30,8 @@ from gtm_studio.api.schemas.solutions import (
 )
 from gtm_studio.auth.deps import require
 from gtm_studio.domain.identity import Actor, Permission
+from gtm_studio.domain.solution import Solution
+from gtm_studio.services.imports import ImportService
 from gtm_studio.settings import Settings
 
 router = APIRouter(prefix="/solutions", tags=["solutions"])
@@ -34,6 +42,11 @@ SolutionId = Annotated[str, Path(max_length=36)]
 NO_SOLUTION: dict[int | str, dict[str, Any]] = {404: {"description": "No such solution."}}
 
 
+def _with_import(solution: Solution, imports: ImportService) -> SolutionResponse:
+    """The solution with the newest Aha! import that handled it."""
+    return SolutionResponse.from_solution(solution, imports.last_import_for([solution.id]).get(solution.id))
+
+
 @router.post("", response_model=SolutionResponse, status_code=status.HTTP_201_CREATED)
 def create(body: SolutionCreate, actor: Writer, solutions: SolutionServiceDep) -> SolutionResponse:
     """A new solution with no tier and no context."""
@@ -41,14 +54,20 @@ def create(body: SolutionCreate, actor: Writer, solutions: SolutionServiceDep) -
 
 
 @router.get("", response_model=list[SolutionResponse])
-def list_all(actor: Reader, solutions: SolutionServiceDep) -> list[SolutionResponse]:
-    """Every solution, newest first."""
-    return [SolutionResponse.from_solution(s) for s in solutions.list_for_actor(actor)]
+def list_all(
+    actor: Reader, solutions: SolutionServiceDep, imports: ImportServiceDep
+) -> list[SolutionResponse]:
+    """Every solution, newest first, each with the newest Aha! import that handled it."""
+    found = solutions.list_for_actor(actor)
+    last = imports.last_import_for([s.id for s in found])
+    return [SolutionResponse.from_solution(s, last.get(s.id)) for s in found]
 
 
 @router.get("/{solution_id}", response_model=SolutionResponse, responses=NO_SOLUTION)
-def get(solution_id: SolutionId, actor: Reader, solutions: SolutionServiceDep) -> SolutionResponse:
-    return SolutionResponse.from_solution(solutions.get(solution_id, actor=actor))
+def get(
+    solution_id: SolutionId, actor: Reader, solutions: SolutionServiceDep, imports: ImportServiceDep
+) -> SolutionResponse:
+    return _with_import(solutions.get(solution_id, actor=actor), imports)
 
 
 @router.post(
@@ -127,10 +146,14 @@ def remove_source(
     },
 )
 def set_tier(
-    solution_id: SolutionId, body: TierSet, actor: Writer, solutions: SolutionServiceDep
+    solution_id: SolutionId,
+    body: TierSet,
+    actor: Writer,
+    solutions: SolutionServiceDep,
+    imports: ImportServiceDep,
 ) -> SolutionResponse:
     """Set the tier (a key of the loaded catalog). It is audited and starts nothing."""
-    return SolutionResponse.from_solution(solutions.set_tier(actor, solution_id, body.tier_key))
+    return _with_import(solutions.set_tier(actor, solution_id, body.tier_key), imports)
 
 
 @router.put(
@@ -142,11 +165,15 @@ def set_tier(
     },
 )
 def set_launch(
-    solution_id: SolutionId, body: SolutionLaunchSet, actor: Writer, launches: LaunchServiceDep
+    solution_id: SolutionId,
+    body: SolutionLaunchSet,
+    actor: Writer,
+    launches: LaunchServiceDep,
+    imports: ImportServiceDep,
 ) -> SolutionResponse:
     """Put the solution in a launch, take it out (`launch_id` null) or move it between two. It needs an owner
     (or an admin) of every launch it leaves or enters, and it is audited."""
-    return SolutionResponse.from_solution(launches.move_solution(actor, solution_id, body.launch_id))
+    return _with_import(launches.move_solution(actor, solution_id, body.launch_id), imports)
 
 
 @router.put(

@@ -9,7 +9,7 @@ columns, never a timestamp (the Windows clock ties).
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, ForeignKey, Index, Integer, String, Text, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from gtm_studio.db.base import Base, IdMixin, TimestampMixin, UTCDateTime, utcnow
@@ -65,6 +65,8 @@ class ContextSource(IdMixin, Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     removed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
     removed_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), default=None)
+    # The Aha! import that wrote this source (S17c); NULL for a note, a document or the profile.
+    import_id: Mapped[str | None] = mapped_column(ForeignKey("aha_imports.id"), default=None, index=True)
 
 
 class Fact(IdMixin, Base):
@@ -91,6 +93,13 @@ class FactVersion(IdMixin, Base):
     value_hash: Mapped[str] = mapped_column(String(64))
     context_key: Mapped[str | None] = mapped_column(String(100), default=None)
     confirmed: Mapped[bool] = mapped_column(Boolean, default=True)
+    # A tombstone (S17c): the import found the fact gone from the row. Its value is empty and a fact whose
+    # current version is one is not current. The earlier versions stay.
+    retired: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # The version this one replaced **as a reader saw it** when it was written: the highest version whose
+    # source was not removed then (NULL when there was none). It is not always `version - 1`, because a
+    # removed source's version is skipped. An import's change report reads it, so it says what the writer did.
+    replaces_version: Mapped[int | None] = mapped_column(Integer, default=None)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 

@@ -14,6 +14,7 @@ from gtm_studio.domain.asset import Asset, AssetVersionView, NewAssetVersion
 from gtm_studio.domain.audit import AuditEventView, AuditFilters
 from gtm_studio.domain.catalog import Catalog, Issue
 from gtm_studio.domain.catalog_rules import SERVED_SUFFIXES
+from gtm_studio.domain.changes import FactStep, ImportEntry, ImportRecord, ImportSolutionRow, LastImport
 from gtm_studio.domain.documents import BlobRef, ExtractedDocument
 from gtm_studio.domain.identity import Actor, RoleRecord, RoleSource, UserRecord
 from gtm_studio.domain.jobs import JobView, NewJob
@@ -212,6 +213,42 @@ class AhaUploadRepository(Protocol):
         ...
 
 
+class AhaImportRepository(Protocol):
+    """Import records (S17c). Flushes and never commits. Nothing is edited after the import's transaction
+    commits; ``set_summary`` is for the transaction that created the record."""
+
+    def create(self, upload_id: str, sheet: str, user_id: str, *, at: datetime) -> ImportRecord:
+        """A new import record with an empty summary."""
+        ...
+
+    def set_summary(self, import_id: str, summary: dict[str, int]) -> None: ...
+
+    def add_solutions(self, import_id: str, rows: Sequence[ImportSolutionRow]) -> None:
+        """One row for each solution the import handled (a solution at most once per import)."""
+        ...
+
+    def get(self, import_id: str) -> ImportRecord | None: ...
+
+    def for_launch(self, launch_id: str) -> list[ImportEntry]:
+        """Every import that put a solution in the launch, kept it there, or took one out, newest first (ties
+        by ID). Each entry holds only the rows that concern this launch."""
+        ...
+
+    def solution_rows(self, import_id: str, launch_id: str | None = None) -> list[ImportSolutionRow]:
+        """The import's per-solution rows, ordered by solution ID; with ``launch_id`` only those that
+        put a solution in the launch or took one out of it."""
+        ...
+
+    def fact_steps(self, import_id: str, solution_ids: Collection[str]) -> list[FactStep]:
+        """Each fact version the import wrote for these solutions, with the version before it."""
+        ...
+
+    def last_for(self, solution_ids: Collection[str]) -> dict[str, LastImport]:
+        """For each solution an import handled, the newest such import. Solutions no import handled are
+        absent. A batch read: one query per chunk of IDs, not one per solution."""
+        ...
+
+
 class SolutionRepository(Protocol):
     """Solutions. Flushes and never commits; the unit of work does."""
 
@@ -230,6 +267,10 @@ class SolutionRepository(Protocol):
         ...
 
     def get(self, solution_id: str) -> Solution | None: ...
+
+    def get_many(self, solution_ids: Collection[str]) -> dict[str, Solution]:
+        """The solutions that exist, by ID. An unknown ID is absent."""
+        ...
 
     def find_by_aha(self, solution_ids: Collection[str], references: Collection[str]) -> list[Solution]:
         """Every solution that holds one of these Aha! Solution IDs or one of these reference #s (an ID and
@@ -357,9 +398,11 @@ class ContextRepository(Protocol):
         at: datetime,
         blob_key: str | None = None,
         meta: dict[str, Any] | None = None,
+        import_id: str | None = None,
     ) -> ContextSource:
         """Add a source. Its ``seq`` is one more than the highest the solution has ever used, removed
-        sources included, so a number is never reused. ``None`` for the creator is the system."""
+        sources included, so a number is never reused. ``None`` for the creator is the system.
+        ``import_id`` is the Aha! import that wrote it."""
         ...
 
     def get_source(self, solution_id: str, source_id: str) -> ContextSource | None:
@@ -395,9 +438,15 @@ class ContextRepository(Protocol):
         must belong to the solution."""
         ...
 
+    def retire_fact(self, solution_id: str, keypath: str, *, source_id: str) -> FactVersion | None:
+        """Write a tombstone, version n+1 with an empty value and ``retired`` set, for a fact a reader sees
+        now. None, and nothing written, when there is no such fact or its current version already is a
+        tombstone. The earlier versions stay readable. The source must belong to the solution."""
+        ...
+
     def current_facts(self, solution_id: str) -> list[FactView]:
         """Each fact at its current version, ordered by source ``seq`` then keypath. A fact whose sources
-        are all removed is left out."""
+        are all removed is left out, and so is one whose current version is a tombstone."""
         ...
 
     def get_snapshot(self, snapshot_id: str) -> Snapshot | None: ...
@@ -499,6 +548,9 @@ class UnitOfWork(Protocol):
 
     @property
     def aha_uploads(self) -> AhaUploadRepository: ...
+
+    @property
+    def aha_imports(self) -> AhaImportRepository: ...
 
     @property
     def assets(self) -> AssetRepository: ...

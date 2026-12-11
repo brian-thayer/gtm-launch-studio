@@ -138,6 +138,13 @@ class ImportResponse(BaseModel):
     tier_hint: str | None
     reference_changed: bool = False  # the row's reference # replaced the one stored for its Solution ID
     linked: bool = False  # a solution made by hand took the row's Aha! identifiers
+    retired: list[str] = Field(
+        default=[],
+        description="Fact IDs of Aha! facts the row no longer carries: they are no longer current.",
+    )
+    import_id: str | None = Field(
+        default=None, description="The import record, when anything was written; its change report names it."
+    )
 
     @classmethod
     def from_imported(cls, imported: AhaImported) -> "ImportResponse":
@@ -151,6 +158,8 @@ class ImportResponse(BaseModel):
             tier_hint=imported.tier_hint,
             reference_changed=imported.reference_changed,
             linked=imported.linked,
+            retired=list(imported.retired),
+            import_id=imported.import_id,
         )
 
 
@@ -249,10 +258,15 @@ class FactCountsResponse(BaseModel):
     added: int
     changed: int
     unchanged: int
+    retired: int = Field(
+        description="Stored Aha! facts the row no longer carries: an import would retire them."
+    )
 
     @classmethod
     def from_counts(cls, counts: FactCounts) -> "FactCountsResponse":
-        return cls(added=counts.added, changed=counts.changed, unchanged=counts.unchanged)
+        return cls(
+            added=counts.added, changed=counts.changed, unchanged=counts.unchanged, retired=counts.retired
+        )
 
 
 class LaunchRowResponse(BaseModel):
@@ -400,10 +414,14 @@ class LaunchImportResponse(BaseModel):
     solutions_moved: list[SolutionMovedResponse]
     tiers_set: list[TierSetResponse]
     skipped: list[SkippedRowResponse]
+    import_id: str | None = Field(
+        default=None, description="The import record. Null when the import changed nothing."
+    )
 
     @classmethod
     def from_imported(cls, done: LaunchImported) -> "LaunchImportResponse":
         return cls(
+            import_id=done.import_id,
             launches_created=[
                 LaunchCreatedResponse(launch_id=x.launch_id, name=x.name) for x in done.launches_created
             ],

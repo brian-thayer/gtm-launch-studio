@@ -6,7 +6,7 @@ from typing import Self
 from sqlalchemy.orm import Session, sessionmaker
 
 from gtm_studio.audit.sql_audit_log import SqlAuditLog
-from gtm_studio.db.repositories.aha import SqlAhaUploadRepository
+from gtm_studio.db.repositories.aha import SqlAhaImportRepository, SqlAhaUploadRepository
 from gtm_studio.db.repositories.asset import SqlAssetRepository
 from gtm_studio.db.repositories.identity import SqlIdentityRepository
 from gtm_studio.db.repositories.job import SqlJobRepository
@@ -22,8 +22,8 @@ class SqlUnitOfWork:
     ...     uow.session.add(...)
 
     Repositories and the audit log are built over ``session`` and exposed as properties (``identity``,
-    ``audit``, ``llm_calls``, ``solutions``, ``launches``, ``context``, ``aha_uploads``, ``assets``,
-    ``jobs``), so an
+    ``audit``, ``llm_calls``, ``solutions``, ``launches``, ``context``, ``aha_uploads``, ``aha_imports``,
+    ``assets``, ``jobs``), so an
     audit event commits or rolls back with the change it records. Not reusable while entered, and not
     thread-safe: make one per use case through a ``UnitOfWorkFactory``.
     """
@@ -65,6 +65,10 @@ class SqlUnitOfWork:
     @property
     def aha_uploads(self) -> SqlAhaUploadRepository:
         return SqlAhaUploadRepository(self.session)
+
+    @property
+    def aha_imports(self) -> SqlAhaImportRepository:
+        return SqlAhaImportRepository(self.session)
 
     @property
     def assets(self) -> SqlAssetRepository:

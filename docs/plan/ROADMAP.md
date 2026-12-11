@@ -97,7 +97,7 @@ The dashboard lists the user's launches with aggregate readiness. Access is by l
 | S16b | Launches: model, membership, access, naming rules and aliases (backend) | done | S43b | confirm the naming pattern and non-launch values |
 | S27b | Launches dashboard and launch page shell | done (2026-12-11; the user's review of the page structure is open, see the card's Notes) | S16b | review the page structure |
 | S17b | File-first Aha! import grouped by launch, required Solution ID and reference #, moves, tier | done (2026-12-11) | S16b | confirm the aliases in `config/aha_columns.yaml` `row_fields` (the re-exported sample arrived) |
-| S17c | Import records, per-import change report, fact retirement | todo | S17b | |
+| S17c | Import records, per-import change report, fact retirement | done (2026-12-11) | S17b | |
 | S27d | Aha! import wizard and import history | todo | S17c, S27b | |
 | S32c | Launch board read model, launch activity, selective launch-wide drafting | todo | S17c | pick the per-request job cap |
 | S27f | Launch board UI and dashboard readiness (**checkpoint L1**) | todo | S32c, S27d | **review the launch flow on MockLLM** |
@@ -165,7 +165,7 @@ Status of each step: **MV** = built in the generate-first slice, trimmed (see it
 - **From the generate-first slice (ADR-0007), hosting readiness:**
   - Per-solution ownership and sharing: in MV any signed-in reader sees every solution (S16). **Scheduled in ML (S16b):** launch membership. Solutions outside any launch stay open.
   - Upload retention, virus scanning and replacing a document with a new revision (S21).
-  - **Facts can't be retired (S17, before S32 reads snapshots). Scheduled in ML (S17c).** a cell that grows past the chunk limit between two Aha! imports into one solution leaves its old whole-cell fact (`aha.<slug>`) current beside the new `aha.<slug>.1`, `.2` pieces, and a cell that shrinks leaves a stale `.n`, so a snapshot can hold old and new text for one column. Needs a way to retire a fact (S23 corrections, or S17b); decide before generation reads snapshots. Detail: S17 card Notes.
+  - ~~**Facts can't be retired (S17, before S32 reads snapshots).**~~ Done in S17c: a re-imported row retires the `aha.*` facts it no longer carries with a tombstone version, so a cell that grows or shrinks leaves exactly the current pieces. Notes, documents and the profile are never retired by an import (S23 covers corrections).
   - **Unmapped deck layouts (S40c follow-up):** when a catalog sets `office.deck_template` but maps only some `office.layouts` keys, an unmapped key falls back to python-pptx's default layout name (`powerpoint._DEFAULT_LAYOUTS`), which a corporate template will not have, so that key is still a 422 at download. The load-time check covers only the names the catalog writes. The real catalog maps all eight keys. Check the fallback names too, or make an unmapped key an error when a template is set.
   - Tier-setting by the tier decider's approver roles only (S36, now in ML); in MV any holder of `context:write` sets it.
   - Dollar cost per call and per run from a pricing config, and a per-job and per-day budget cap (S29b); MV logs tokens and caps `max_tokens` and the context size.

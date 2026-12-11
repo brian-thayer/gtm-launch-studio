@@ -57,8 +57,8 @@ export interface paths {
          * Import Row
          * @description Turn one row of an uploaded export into facts: every non-empty cell, under its own header. Into the
          *     solution that holds the row's Aha! Solution ID, a new one, or (with `solution_id`) a solution made by
-         *     hand that takes the row's identifiers; a value already there adds nothing. It never sets the tier and
-         *     starts nothing.
+         *     hand that takes the row's identifiers; a value already there adds nothing, and an Aha! fact the row no
+         *     longer carries is retired (its history stays). It never sets the tier and starts nothing.
          */
         post: operations["aha_import_row"];
         delete?: never;
@@ -587,6 +587,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/launches/{launch_id}/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Imports
+         * @description The imports that put a solution in the launch, kept one there or took one out, newest first. Each
+         *     summary counts only this launch's solutions.
+         */
+        get: operations["imports_list_imports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/launches/{launch_id}/imports/{import_id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Import Changes
+         * @description What the import did to each of the launch's solutions: created, updated, unchanged or moved in or
+         *     out, with the facts it added, changed (old value to new) and retired. The values are the ones people
+         *     supplied.
+         */
+        get: operations["imports_import_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/launches/{launch_id}/members": {
         parameters: {
             query?: never;
@@ -656,7 +699,7 @@ export interface paths {
         };
         /**
          * List All
-         * @description Every solution, newest first.
+         * @description Every solution, newest first, each with the newest Aha! import that handled it.
          */
         get: operations["solutions_list_all"];
         put?: never;
@@ -1421,12 +1464,42 @@ export interface components {
             fact_count: number;
             source: components["schemas"]["SourceResponse"];
         };
+        /**
+         * FactChangeResponse
+         * @description One fact an import added, changed or retired. ``old`` is null for an added fact and ``new`` for a
+         *     retired one. These are values the users supplied.
+         */
+        FactChangeResponse: {
+            /**
+             * Change Ratio
+             * @description 0.0 for the same text to 1.0 for nothing in common.
+             */
+            change_ratio: number;
+            /** Keypath */
+            keypath: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "added" | "changed" | "retired";
+            /** Label */
+            label: string;
+            /** New */
+            new: string | null;
+            /** Old */
+            old: string | null;
+        };
         /** FactCountsResponse */
         FactCountsResponse: {
             /** Added */
             added: number;
             /** Changed */
             changed: number;
+            /**
+             * Retired
+             * @description Stored Aha! facts the row no longer carries: an import would retire them.
+             */
+            retired: number;
             /** Unchanged */
             unchanged: number;
         };
@@ -1592,6 +1665,25 @@ export interface components {
              */
             tags: string[];
         };
+        /** ImportRecordResponse */
+        ImportRecordResponse: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Filename
+             * @description The uploaded file's display name.
+             */
+            filename: string;
+            /** Id */
+            id: string;
+            imported_by: components["schemas"]["ImportedByResponse"];
+            /** Sheet */
+            sheet: string;
+            summary: components["schemas"]["ImportSummaryResponse"];
+        };
         /** ImportRequest */
         ImportRequest: {
             /** Blob Key */
@@ -1625,6 +1717,11 @@ export interface components {
             /** Created Solution */
             created_solution: boolean;
             /**
+             * Import Id
+             * @description The import record, when anything was written; its change report names it.
+             */
+            import_id?: string | null;
+            /**
              * Linked
              * @default false
              */
@@ -1634,6 +1731,12 @@ export interface components {
              * @default false
              */
             reference_changed: boolean;
+            /**
+             * Retired
+             * @description Fact IDs of Aha! facts the row no longer carries: they are no longer current.
+             * @default []
+             */
+            retired: string[];
             /** Solution Id */
             solution_id: string;
             source: components["schemas"]["SourceResponse"] | null;
@@ -1641,6 +1744,31 @@ export interface components {
             tier_hint: string | null;
             /** Unchanged */
             unchanged: string[];
+        };
+        /**
+         * ImportSummaryResponse
+         * @description Counts over the launch's own solutions: a file can span several launches.
+         */
+        ImportSummaryResponse: {
+            /** Facts Added */
+            facts_added: number;
+            /** Facts Changed */
+            facts_changed: number;
+            /** Facts Retired */
+            facts_retired: number;
+            /** Solutions Created */
+            solutions_created: number;
+            /** Solutions Unchanged */
+            solutions_unchanged: number;
+            /** Solutions Updated */
+            solutions_updated: number;
+        };
+        /** ImportedByResponse */
+        ImportedByResponse: {
+            /** Display Name */
+            display_name: string;
+            /** Id */
+            id: string;
         };
         /**
          * Issue
@@ -1783,6 +1911,11 @@ export interface components {
          * @description What the import did, in one transaction. A skipped row is listed with the reason, never an error.
          */
         LaunchImportResponse: {
+            /**
+             * Import Id
+             * @description The import record. Null when the import changed nothing.
+             */
+            import_id?: string | null;
             /** Launches Created */
             launches_created: components["schemas"]["LaunchCreatedResponse"][];
             /** Skipped */
@@ -2246,6 +2379,25 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** SolutionChangesResponse */
+        SolutionChangesResponse: {
+            /** Aha Reference */
+            aha_reference: string | null;
+            /**
+             * Facts
+             * @description Empty for a solution that moved out of the launch or that you can no longer see.
+             */
+            facts: components["schemas"]["FactChangeResponse"][];
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "created" | "updated" | "unchanged" | "moved_in" | "moved_out";
+            /** Solution Id */
+            solution_id: string;
+            /** Solution Name */
+            solution_name: string;
+        };
         /** SolutionCreate */
         SolutionCreate: {
             /** Description */
@@ -2284,6 +2436,21 @@ export interface components {
         /** SolutionResponse */
         SolutionResponse: {
             /**
+             * Aha Reference
+             * @description The Aha! Solution reference # it was imported from.
+             */
+            aha_reference: string | null;
+            /**
+             * Aha Solution Id
+             * @description The Aha! Solution ID it was imported from, if any.
+             */
+            aha_solution_id: string | null;
+            /**
+             * Changed In Last Import
+             * @description That import added, changed or retired at least one fact for this solution.
+             */
+            changed_in_last_import: boolean;
+            /**
              * Created At
              * Format: date-time
              */
@@ -2294,6 +2461,13 @@ export interface components {
             description: string | null;
             /** Id */
             id: string;
+            /** Last Import At */
+            last_import_at: string | null;
+            /**
+             * Last Import Id
+             * @description The newest Aha! import that handled this solution.
+             */
+            last_import_id: string | null;
             /** Launch Id */
             launch_id: string | null;
             /** Name */
@@ -3719,6 +3893,83 @@ export interface operations {
                 content?: never;
             };
             /** @description No such launch, or you are not in it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    imports_list_imports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                launch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportRecordResponse"][];
+                };
+            };
+            /** @description No such launch, or you are not in it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    imports_import_changes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                launch_id: string;
+                import_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SolutionChangesResponse"][];
+                };
+            };
+            /** @description No such launch or import, an import that did not touch it, or you are not in it. */
             404: {
                 headers: {
                     [name: string]: unknown;

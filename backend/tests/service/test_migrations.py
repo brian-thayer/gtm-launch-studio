@@ -14,6 +14,7 @@ import gtm_studio.db.models  # noqa: F401  (registers every table on Base.metada
 from gtm_studio.db import migrate
 from gtm_studio.db.base import Base, UTCDateTime
 from gtm_studio.db.engine import make_engine
+from gtm_studio.db.models.aha import AhaImport, AhaImportSolution, AhaUpload
 from gtm_studio.db.models.app_meta import INSTALL_ID_KEY, AppMeta
 from gtm_studio.db.models.asset import Asset, AssetVersion
 from gtm_studio.db.models.identity import User
@@ -22,8 +23,6 @@ from gtm_studio.db.models.llm import LlmCall
 from gtm_studio.db.models.solution import (
     ContextSnapshot,
     ContextSource,
-    Fact,
-    FactVersion,
     Solution,
 )
 from gtm_studio.db.models.solution import SolutionOptionalAsset as OptionalAsset
@@ -51,6 +50,32 @@ def _solution_before_launches(session: Session, user_id: str) -> str:
     return solution_id
 
 
+def _note_with_one_fact(session: Session, solution_id: str, user_id: str) -> tuple[str, str, str]:
+    """A note source with one fact and one version, by plain SQL: the ORM rows also write columns added after
+    0009 (``import_id``, ``retired``). Returns the source, fact and version IDs."""
+    source_id, fact_id, version_id = (str(uuid.uuid4()) for _ in range(3))
+    at = "2026-01-01 00:00:00"  # a string: sqlite3's own datetime adapter is deprecated
+    session.execute(
+        text(
+            "INSERT INTO context_sources (id, solution_id, seq, kind, label, created_by_user_id, created_at)"
+            " VALUES (:id, :solution, 1, 'note', 'N', :user, :at)"
+        ),
+        {"id": source_id, "solution": solution_id, "user": user_id, "at": at},
+    )
+    session.execute(
+        text("INSERT INTO facts (id, solution_id, keypath, created_at) VALUES (:id, :s, 'note.1', :at)"),
+        {"id": fact_id, "s": solution_id, "at": at},
+    )
+    session.execute(
+        text(
+            "INSERT INTO fact_versions (id, fact_id, version, source_id, label, value, value_hash, "
+            "confirmed, created_at) VALUES (:id, :fact, 1, :source, 'N', 'v', 'h', 1, :at)"
+        ),
+        {"id": version_id, "fact": fact_id, "source": source_id, "at": at},
+    )
+    return source_id, fact_id, version_id
+
+
 @pytest.fixture
 def migrated_engine(settings: Settings) -> Iterator[Engine]:
     """Overrides conftest's copy of the template database: these tests are about Alembic, so they run it."""
@@ -70,7 +95,7 @@ def test_a_fresh_database_is_not_migrated_and_asking_does_not_create_it(
 
 
 def test_upgrade_creates_app_meta_with_an_install_id(settings: Settings, migrated_engine: Engine) -> None:
-    assert migrate.current(settings) == "0013_solution_aha_ids" == migrate.head(settings)
+    assert migrate.current(settings) == "0014_aha_imports" == migrate.head(settings)
     assert {
         "app_meta",
         "alembic_version",
@@ -212,19 +237,8 @@ def test_a_database_at_0009_with_facts_upgrades_to_0010_and_stores_a_system_sour
             session.add(user)
             session.flush()
             solution_id = _solution_before_launches(session, user.id)
-            source = ContextSource(
-                solution_id=solution_id, seq=1, kind="note", label="N", created_by_user_id=user.id
-            )
-            fact = Fact(solution_id=solution_id, keypath="note.1")
-            session.add_all([source, fact])
-            session.flush()
-            session.add(
-                FactVersion(
-                    fact_id=fact.id, version=1, source_id=source.id, label="N", value="v", value_hash="h"
-                )
-            )
+            source_id, _fact_id, _version_id = _note_with_one_fact(session, solution_id, user.id)
             session.commit()
-            source_id = source.id
 
         migrate.upgrade(settings)
 
@@ -306,7 +320,7 @@ def test_a_database_at_0011_upgrades_to_0012_and_its_solutions_stay_in_no_launch
 
         migrate.upgrade(settings)
 
-        assert migrate.current(settings) == "0013_solution_aha_ids"
+        assert migrate.current(settings) == "0014_aha_imports"
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM solutions")).scalar() == 1  # (0013 keeps it)
             assert connection.execute(text("SELECT id, launch_id FROM solutions")).all() == [
@@ -362,7 +376,7 @@ def test_a_database_at_0012_upgrades_to_0013_and_its_solutions_have_no_aha_ids(s
 
         migrate.upgrade(settings)
 
-        assert migrate.current(settings) == "0013_solution_aha_ids"
+        assert migrate.current(settings) == "0014_aha_imports"
         with engine.connect() as connection:
             assert connection.execute(
                 text("SELECT id, aha_solution_id, aha_reference FROM solutions")
@@ -388,6 +402,51 @@ def test_a_database_at_0012_upgrades_to_0013_and_its_solutions_have_no_aha_ids(s
                 Solution(name="C", created_by_user_id=user_id, aha_solution_id="2", aha_reference="X-1")
             )
             with pytest.raises(IntegrityError):  # and so is one reference #
+                session.commit()
+    finally:
+        engine.dispose()
+
+
+def test_a_database_at_0013_upgrades_to_0014_and_its_facts_are_not_retired(settings: Settings) -> None:
+    """``context_sources`` gains a nullable ``import_id`` and ``fact_versions`` a ``retired`` flag (S17c).
+    Both tables are referenced by others, so each copy-and-rename needs foreign keys off (``env.py``): no row
+    may be lost, an existing fact version is not a tombstone, an existing source belongs to no import, and an
+    import records a solution once."""
+    migrate.upgrade(settings, "0013_solution_aha_ids")
+    engine = make_engine(settings)
+    try:
+        with Session(engine) as session:
+            user = User(email="a@example.test", display_name="A", auth_provider="dev")
+            session.add(user)
+            session.flush()
+            solution_id = _solution_before_launches(session, user.id)
+            source_id, _fact_id, version_id = _note_with_one_fact(session, solution_id, user.id)
+            session.commit()
+            user_id = user.id
+
+        migrate.upgrade(settings)
+
+        assert migrate.current(settings) == "0014_aha_imports"
+        with engine.connect() as connection:
+            assert connection.execute(text("SELECT id, import_id FROM context_sources")).all() == [
+                (source_id, None)
+            ]
+            assert connection.execute(
+                text("SELECT id, retired, replaces_version FROM fact_versions")
+            ).all() == [(version_id, 0, None)]
+            assert connection.execute(text("PRAGMA foreign_key_check")).fetchall() == []
+        assert {"aha_imports", "aha_import_solutions"} <= _tables(engine)
+        with Session(engine) as session:
+            upload = AhaUpload(blob_key="ab/cd/x.csv", filename="x.csv", size=1, uploaded_by_user_id=user_id)
+            session.add(upload)
+            session.flush()
+            record = AhaImport(upload_id=upload.id, sheet="CSV", imported_by_user_id=user_id, at=utcnow())
+            session.add(record)
+            session.flush()
+            session.add(AhaImportSolution(import_id=record.id, solution_id=solution_id, outcome="created"))
+            session.commit()
+            session.add(AhaImportSolution(import_id=record.id, solution_id=solution_id, outcome="updated"))
+            with pytest.raises(IntegrityError):  # one row per solution and import
                 session.commit()
     finally:
         engine.dispose()

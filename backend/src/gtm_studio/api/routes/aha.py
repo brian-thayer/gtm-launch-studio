@@ -75,8 +75,8 @@ def preview(
 def import_row(body: ImportRequest, actor: ImportWriter, service: AhaImportServiceDep) -> ImportResponse:
     """Turn one row of an uploaded export into facts: every non-empty cell, under its own header. Into the
     solution that holds the row's Aha! Solution ID, a new one, or (with `solution_id`) a solution made by
-    hand that takes the row's identifiers; a value already there adds nothing. It never sets the tier and
-    starts nothing."""
+    hand that takes the row's identifiers; a value already there adds nothing, and an Aha! fact the row no
+    longer carries is retired (its history stays). It never sets the tier and starts nothing."""
     imported = service.import_row(
         actor,
         body.blob_key,

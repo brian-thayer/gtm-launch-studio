@@ -57,6 +57,7 @@ What the user's real exports show (checked 2026-12-10):
 - Each import is an `aha_imports` row, and every fact version it writes links to it through its context source.
 - A re-imported row retires `aha.*` facts that are absent from it, by writing a tombstone version that keeps the history. This closes the "facts can't be retired" debt.
 - Per import, the app reports which facts were added, changed (old → new) and retired for each solution, who imported them and when.
+- An `aha_import_solutions` row per solution an import handled (outcome, launch, where it came from, counts) lets one file that spans several launches be reported per launch without showing another launch's counts. `fact_versions.replaces_version` records which version a write replaced as a reader saw it, so the report says what the writer did even after a source is removed (S17c).
 
 **Review (S36).**
 - `asset_reviews` is append-only.

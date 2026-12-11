@@ -181,13 +181,15 @@ class AhaImported:
 
     solution_id: str
     created_solution: bool
-    source: SourceRef | None  # None when nothing was added or changed, so no source was written
+    source: SourceRef | None  # None when nothing was added, changed or retired, so no source was written
     added: tuple[str, ...]
     changed: tuple[str, ...]
     unchanged: tuple[str, ...]
     tier_hint: str | None
     reference_changed: bool = False  # the row's Solution reference # replaced the one stored for its ID
     linked: bool = False  # a solution made by hand took the row's Aha! identifiers
+    retired: tuple[str, ...] = ()  # facts the earlier imports wrote that this row no longer carries (S17c)
+    import_id: str | None = None  # the import record, when anything was written
 
 
 # ---------------------------------------------------------------- headers
@@ -329,6 +331,46 @@ def plan_row(
                 )
             )
     return drafts
+
+
+def column_slug(keypath: str) -> str | None:
+    """The column slug of an Aha! fact's keypath (``aha.text`` and ``aha.text.2`` are both ``text``). None for
+    any other keypath: a note, a document or the competitor profile is never an import's to retire."""
+    if not keypath.startswith(KEYPATH_PREFIX):
+        return None
+    return keypath[len(KEYPATH_PREFIX) :].split(".", 1)[0] or None
+
+
+def protected_slugs(
+    columns: Sequence[ColumnInfo], include_ignored: Collection[str] = (), exclude: Collection[str] = ()
+) -> set[str]:
+    """The slugs of the columns this import leaves out **on purpose**: one the request excludes, and one the
+    config ignores that the request didn't ask for. Their earlier facts are not retired, because the file
+    didn't say they are gone: the person chose not to import them this time."""
+    return {
+        info.slug
+        for info in columns
+        if info.header in exclude or (info.role == "ignored" and info.header not in include_ignored)
+    }
+
+
+def retired_keypaths(
+    previous_keypaths: Collection[str],
+    planned_keypaths: Collection[str],
+    protected: Collection[str] = (),
+) -> list[str]:
+    """The Aha! facts a re-imported row no longer carries: keypaths the earlier imports wrote that the new
+    row doesn't plan. That covers a column the new export lacks, a cell that was emptied, and a cell that
+    grew or shrank (``aha.x`` becomes ``aha.x.1`` to ``.3``, and back). Only ``aha.*`` keypaths are ever
+    returned, and never one of a ``protected`` column (see ``protected_slugs``). Each once, in the order
+    given."""
+    planned, left_out = set(planned_keypaths), set(protected)
+    retired: dict[str, None] = {}
+    for keypath in previous_keypaths:
+        slug = column_slug(keypath)
+        if slug is not None and keypath not in planned and slug not in left_out:
+            retired[keypath] = None
+    return list(retired)
 
 
 def row_label(table: SheetTable, row_index: int, config: AhaColumnsConfig) -> str | None:

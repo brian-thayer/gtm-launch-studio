@@ -75,6 +75,7 @@ class FactCounts:
     added: int
     changed: int
     unchanged: int
+    retired: int = 0  # facts the earlier imports wrote that the row no longer carries (S17c)
 
 
 @dataclass(frozen=True)
@@ -187,3 +188,4 @@ class LaunchImported:
     solutions_moved: tuple[SolutionMoved, ...]
     tiers_set: tuple[TierApplied, ...]
     skipped: tuple[RowSkipped, ...]
+    import_id: str | None = None  # the import record; None when the import changed nothing

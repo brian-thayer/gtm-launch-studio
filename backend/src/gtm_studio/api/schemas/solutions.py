@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from gtm_studio.domain.changes import LastImport
 from gtm_studio.domain.documents import DocumentAdded
 from gtm_studio.domain.solution import (
     DESCRIPTION_MAX_CHARS,
@@ -53,9 +54,16 @@ class SolutionResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     launch_id: str | None
+    aha_solution_id: str | None = Field(description="The Aha! Solution ID it was imported from, if any.")
+    aha_reference: str | None = Field(description="The Aha! Solution reference # it was imported from.")
+    last_import_id: str | None = Field(description="The newest Aha! import that handled this solution.")
+    last_import_at: datetime | None
+    changed_in_last_import: bool = Field(
+        description="That import added, changed or retired at least one fact for this solution."
+    )
 
     @classmethod
-    def from_solution(cls, solution: Solution) -> "SolutionResponse":
+    def from_solution(cls, solution: Solution, last_import: LastImport | None = None) -> "SolutionResponse":
         return cls(
             id=solution.id,
             name=solution.name,
@@ -67,6 +75,11 @@ class SolutionResponse(BaseModel):
             created_at=solution.created_at,
             updated_at=solution.updated_at,
             launch_id=solution.launch_id,
+            aha_solution_id=solution.aha_solution_id,
+            aha_reference=solution.aha_reference,
+            last_import_id=last_import.import_id if last_import else None,
+            last_import_at=last_import.at if last_import else None,
+            changed_in_last_import=last_import.changed if last_import else False,
         )
 
 

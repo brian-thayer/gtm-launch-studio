@@ -303,6 +303,8 @@ def test_the_audit_event_has_counts_and_never_a_cells_text(
         "added": 4,
         "changed": 0,
         "unchanged": 0,
+        "retired": 0,
+        "import_id": result.import_id,
         "created_solution": True,
         "reference_changed": False,
         "linked": False,
@@ -356,7 +358,7 @@ def test_importing_the_same_row_twice_changes_nothing(
     assert all(f.version == 1 for f in before.values())
 
 
-def test_a_second_file_with_extra_and_missing_columns_keeps_the_same_fact_ids(
+def test_a_second_file_keeps_fact_ids_adds_new_columns_and_retires_the_missing_one(
     aha: AhaImportService, pmm: Actor, uow_factory: UnitOfWorkFactory
 ) -> None:
     first = aha.import_row(pmm, upload(aha, pmm, csv_bytes(HEADERS, ROW)), "CSV", 0)
@@ -372,16 +374,10 @@ def test_a_second_file_with_extra_and_missing_columns_keeps_the_same_fact_ids(
 
     assert result.added == ("F:aha.region",)
     assert result.changed == ("F:aha.description",)
+    assert result.retired == ("F:aha.colour",)  # S17c: a column the new export lacks is retired
     assert set(result.unchanged) == {"F:aha.launch_tier", "F:aha.solution_name"}
     stored = facts(uow_factory, first.solution_id)
-    assert set(stored) == {
-        "aha.solution_name",
-        "aha.description",
-        "aha.launch_tier",
-        "aha.colour",  # the column the new file lacks keeps its earlier fact
-        "aha.region",
-    }
-    assert stored["aha.colour"].value == "Blue"
+    assert set(stored) == {"aha.solution_name", "aha.description", "aha.launch_tier", "aha.region"}
     assert stored["aha.description"].value == "A guided setup, now in two steps."
     assert stored["aha.description"].version == 2  # a changed value is a new version, not a new fact
     assert stored["aha.launch_tier"].version == 1

@@ -111,6 +111,7 @@ class ContextSource:
     created_at: datetime
     removed_at: datetime | None
     removed_by_user_id: str | None
+    import_id: str | None = None  # the Aha! import that wrote it (S17c); None for a note, document or profile
 
     @property
     def is_removed(self) -> bool:
@@ -141,6 +142,10 @@ class FactVersion:
     context_key: str | None  # the catalog key an alias tagged it with (S17)
     confirmed: bool  # true in V1: the user supplied it
     created_at: datetime
+    # A tombstone (S17c): the import that wrote it found the fact gone from the row. Its value is empty, and
+    # a fact whose current version is one is not current. The earlier versions stay readable.
+    retired: bool = False
+    replaces_version: int | None = None  # the version this one replaced as a reader saw it (None: none)
 
 
 @dataclass(frozen=True)

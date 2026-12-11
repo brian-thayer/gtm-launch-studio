@@ -996,6 +996,7 @@ def test_the_audit_trail_names_who_and_holds_counts_never_a_cells_text(
     assert import_event.details == {
         "blob_key": import_event.details["blob_key"],
         "sheet": "CSV",
+        "import_id": import_event.details["import_id"],
         "launches_created": 1,
         "solutions_created": 1,
         "solutions_updated": 0,
