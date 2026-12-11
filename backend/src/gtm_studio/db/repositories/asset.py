@@ -47,6 +47,8 @@ class SqlAssetRepository:
             missing_inputs=new.missing_inputs,
             llm_call_id=new.llm_call_id,
             created_by_user_id=new.created_by_user_id,
+            aha_solution_id=new.aha_solution_id,
+            aha_reference=new.aha_reference,
             created_at=at,
         )
         self._session.add(row)
@@ -105,4 +107,6 @@ def _version(row: AssetVersionRow, asset: Asset) -> AssetVersionView:
         llm_call_id=row.llm_call_id,
         created_by_user_id=row.created_by_user_id,
         created_at=row.created_at,
+        aha_solution_id=row.aha_solution_id,
+        aha_reference=row.aha_reference,
     )

@@ -626,6 +626,21 @@
         "title": "AvailableLaterResponse",
         "type": "object"
       },
+      "Body_aha_launch_preview": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "One .csv or .xlsx Aha! export.",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_aha_launch_preview",
+        "type": "object"
+      },
       "Body_aha_preview": {
         "properties": {
           "file": {
@@ -1059,6 +1074,29 @@
         "title": "DocumentResponse",
         "type": "object"
       },
+      "FactCountsResponse": {
+        "properties": {
+          "added": {
+            "title": "Added",
+            "type": "integer"
+          },
+          "changed": {
+            "title": "Changed",
+            "type": "integer"
+          },
+          "unchanged": {
+            "title": "Unchanged",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "added",
+          "changed",
+          "unchanged"
+        ],
+        "title": "FactCountsResponse",
+        "type": "object"
+      },
       "FactResponse": {
         "description": "A fact at its current version. ``id`` is the ``F:<keypath>`` a draft cites.",
         "properties": {
@@ -1274,6 +1312,98 @@
         "title": "GoldExample",
         "type": "object"
       },
+      "GroupChoiceBody": {
+        "properties": {
+          "aha_value": {
+            "maxLength": 200,
+            "title": "Aha Value",
+            "type": "string"
+          },
+          "save_alias": {
+            "default": false,
+            "title": "Save Alias",
+            "type": "boolean"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToLaunch"
+              },
+              {
+                "$ref": "#/components/schemas/ToNewLaunch"
+              },
+              {
+                "const": "skip",
+                "type": "string"
+              }
+            ],
+            "title": "Target"
+          }
+        },
+        "required": [
+          "aha_value",
+          "target"
+        ],
+        "title": "GroupChoiceBody",
+        "type": "object"
+      },
+      "GroupMatchResponse": {
+        "description": "How a launch-name value relates to the live launches: `exact` name, saved `alias`, a `near` match to\nsuggest (never applied by itself), a `non_launch` value such as a backlog bucket, or `none`.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "exact",
+              "alias",
+              "near",
+              "non_launch",
+              "none"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "launch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Launch Id"
+          },
+          "launch_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Launch Name"
+          },
+          "suggestion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggestion"
+          }
+        },
+        "required": [
+          "kind",
+          "launch_id",
+          "launch_name",
+          "suggestion"
+        ],
+        "title": "GroupMatchResponse",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1458,6 +1588,16 @@
           },
           "created_solution": {
             "title": "Created Solution",
+            "type": "boolean"
+          },
+          "linked": {
+            "default": false,
+            "title": "Linked",
+            "type": "boolean"
+          },
+          "reference_changed": {
+            "default": false,
+            "title": "Reference Changed",
             "type": "boolean"
           },
           "solution_id": {
@@ -1760,6 +1900,24 @@
         "title": "LaunchCreated",
         "type": "object"
       },
+      "LaunchCreatedResponse": {
+        "properties": {
+          "launch_id": {
+            "title": "Launch Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "launch_id",
+          "name"
+        ],
+        "title": "LaunchCreatedResponse",
+        "type": "object"
+      },
       "LaunchDetailResponse": {
         "properties": {
           "aliases": {
@@ -1794,6 +1952,234 @@
           "name_warnings"
         ],
         "title": "LaunchDetailResponse",
+        "type": "object"
+      },
+      "LaunchGroupResponse": {
+        "properties": {
+          "aha_value": {
+            "title": "Aha Value",
+            "type": "string"
+          },
+          "conforms": {
+            "title": "Conforms",
+            "type": "boolean"
+          },
+          "default_target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToLaunch"
+              },
+              {
+                "$ref": "#/components/schemas/ToNewLaunch"
+              },
+              {
+                "const": "skip",
+                "type": "string"
+              }
+            ],
+            "title": "Default Target"
+          },
+          "match": {
+            "$ref": "#/components/schemas/GroupMatchResponse"
+          },
+          "member": {
+            "title": "Member",
+            "type": "boolean"
+          },
+          "normalized": {
+            "title": "Normalized",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "aha_value",
+          "normalized",
+          "row_count",
+          "conforms",
+          "match",
+          "default_target",
+          "member"
+        ],
+        "title": "LaunchGroupResponse",
+        "type": "object"
+      },
+      "LaunchImportBody": {
+        "description": "Only rows listed here with `include: true` are imported. A row whose launch name has no entry in\n`groups` is skipped.",
+        "properties": {
+          "blob_key": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Blob Key",
+            "type": "string"
+          },
+          "exclude": {
+            "default": [],
+            "items": {
+              "maxLength": 150,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Exclude",
+            "type": "array"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/GroupChoiceBody"
+            },
+            "maxItems": 200,
+            "title": "Groups",
+            "type": "array"
+          },
+          "include_ignored": {
+            "default": [],
+            "items": {
+              "maxLength": 150,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Include Ignored",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RowChoiceBody"
+            },
+            "maxItems": 5000,
+            "title": "Rows",
+            "type": "array"
+          },
+          "sheet": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Sheet",
+            "type": "string"
+          }
+        },
+        "required": [
+          "blob_key",
+          "sheet",
+          "groups",
+          "rows"
+        ],
+        "title": "LaunchImportBody",
+        "type": "object"
+      },
+      "LaunchImportResponse": {
+        "description": "What the import did, in one transaction. A skipped row is listed with the reason, never an error.",
+        "properties": {
+          "launches_created": {
+            "items": {
+              "$ref": "#/components/schemas/LaunchCreatedResponse"
+            },
+            "title": "Launches Created",
+            "type": "array"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/SkippedRowResponse"
+            },
+            "title": "Skipped",
+            "type": "array"
+          },
+          "solutions_created": {
+            "items": {
+              "$ref": "#/components/schemas/SolutionCreatedResponse"
+            },
+            "title": "Solutions Created",
+            "type": "array"
+          },
+          "solutions_moved": {
+            "items": {
+              "$ref": "#/components/schemas/SolutionMovedResponse"
+            },
+            "title": "Solutions Moved",
+            "type": "array"
+          },
+          "solutions_updated": {
+            "items": {
+              "$ref": "#/components/schemas/SolutionUpdatedResponse"
+            },
+            "title": "Solutions Updated",
+            "type": "array"
+          },
+          "tiers_set": {
+            "items": {
+              "$ref": "#/components/schemas/TierSetResponse"
+            },
+            "title": "Tiers Set",
+            "type": "array"
+          }
+        },
+        "required": [
+          "launches_created",
+          "solutions_created",
+          "solutions_updated",
+          "solutions_moved",
+          "tiers_set",
+          "skipped"
+        ],
+        "title": "LaunchImportResponse",
+        "type": "object"
+      },
+      "LaunchPreviewResponse": {
+        "properties": {
+          "blob_key": {
+            "title": "Blob Key",
+            "type": "string"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/LaunchGroupResponse"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/LaunchRowResponse"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "sheet": {
+            "title": "Sheet",
+            "type": "string"
+          },
+          "sheets": {
+            "items": {
+              "$ref": "#/components/schemas/SheetResponse"
+            },
+            "title": "Sheets",
+            "type": "array"
+          },
+          "total_rows": {
+            "title": "Total Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "blob_key",
+          "sheets",
+          "sheet",
+          "groups",
+          "rows",
+          "total_rows",
+          "page",
+          "page_size"
+        ],
+        "title": "LaunchPreviewResponse",
         "type": "object"
       },
       "LaunchRename": {
@@ -1882,6 +2268,135 @@
           "archived_at"
         ],
         "title": "LaunchResponse",
+        "type": "object"
+      },
+      "LaunchRowResponse": {
+        "properties": {
+          "aha_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aha Reference"
+          },
+          "aha_solution_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aha Solution Id"
+          },
+          "blocked_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Reason"
+          },
+          "current_launch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Launch Id"
+          },
+          "current_launch_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Launch Name"
+          },
+          "facts": {
+            "$ref": "#/components/schemas/FactCountsResponse"
+          },
+          "group": {
+            "title": "Group",
+            "type": "string"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "match": {
+            "enum": [
+              "new",
+              "update",
+              "unchanged",
+              "reference_changed",
+              "conflict",
+              "missing_id"
+            ],
+            "title": "Match",
+            "type": "string"
+          },
+          "moves": {
+            "title": "Moves",
+            "type": "boolean"
+          },
+          "solution_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Solution Id"
+          },
+          "tier_hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tier Hint"
+          }
+        },
+        "required": [
+          "index",
+          "aha_solution_id",
+          "aha_reference",
+          "label",
+          "group",
+          "match",
+          "solution_id",
+          "current_launch_id",
+          "current_launch_name",
+          "moves",
+          "tier_hint",
+          "blocked_reason",
+          "facts"
+        ],
+        "title": "LaunchRowResponse",
         "type": "object"
       },
       "MatrixGateOut": {
@@ -2179,6 +2694,34 @@
           "why_not"
         ],
         "title": "NeighbourTier",
+        "type": "object"
+      },
+      "NewLaunch": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "target_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Date"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "NewLaunch",
         "type": "object"
       },
       "NoteCreate": {
@@ -2677,6 +3220,47 @@
         "title": "RoleInfo",
         "type": "object"
       },
+      "RowChoiceBody": {
+        "properties": {
+          "apply_tier": {
+            "default": false,
+            "title": "Apply Tier",
+            "type": "boolean"
+          },
+          "confirm_move": {
+            "default": false,
+            "title": "Confirm Move",
+            "type": "boolean"
+          },
+          "include": {
+            "default": true,
+            "title": "Include",
+            "type": "boolean"
+          },
+          "index": {
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "link_to_solution_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link To Solution Id"
+          }
+        },
+        "required": [
+          "index"
+        ],
+        "title": "RowChoiceBody",
+        "type": "object"
+      },
       "RowRefResponse": {
         "properties": {
           "index": {
@@ -2792,6 +3376,14 @@
             "title": "Columns",
             "type": "array"
           },
+          "missing_required": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Required",
+            "type": "array"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -2815,6 +3407,24 @@
           "rows"
         ],
         "title": "SheetResponse",
+        "type": "object"
+      },
+      "SkippedRowResponse": {
+        "properties": {
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "reason"
+        ],
+        "title": "SkippedRowResponse",
         "type": "object"
       },
       "SolutionCreate": {
@@ -2844,6 +3454,29 @@
         "title": "SolutionCreate",
         "type": "object"
       },
+      "SolutionCreatedResponse": {
+        "properties": {
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "launch_id": {
+            "title": "Launch Id",
+            "type": "string"
+          },
+          "solution_id": {
+            "title": "Solution Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "solution_id",
+          "launch_id"
+        ],
+        "title": "SolutionCreatedResponse",
+        "type": "object"
+      },
       "SolutionLaunchSet": {
         "properties": {
           "launch_id": {
@@ -2864,6 +3497,41 @@
           "launch_id"
         ],
         "title": "SolutionLaunchSet",
+        "type": "object"
+      },
+      "SolutionMovedResponse": {
+        "properties": {
+          "from_launch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Launch Id"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "solution_id": {
+            "title": "Solution Id",
+            "type": "string"
+          },
+          "to_launch_id": {
+            "title": "To Launch Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "solution_id",
+          "from_launch_id",
+          "to_launch_id"
+        ],
+        "title": "SolutionMovedResponse",
         "type": "object"
       },
       "SolutionResponse": {
@@ -2960,6 +3628,39 @@
           "launch_id"
         ],
         "title": "SolutionResponse",
+        "type": "object"
+      },
+      "SolutionUpdatedResponse": {
+        "properties": {
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "linked": {
+            "title": "Linked",
+            "type": "boolean"
+          },
+          "reference_changed": {
+            "title": "Reference Changed",
+            "type": "boolean"
+          },
+          "solution_id": {
+            "title": "Solution Id",
+            "type": "string"
+          },
+          "unchanged": {
+            "title": "Unchanged",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "index",
+          "solution_id",
+          "unchanged",
+          "reference_changed",
+          "linked"
+        ],
+        "title": "SolutionUpdatedResponse",
         "type": "object"
       },
       "SourceResponse": {
@@ -3221,6 +3922,29 @@
         "title": "TierSet",
         "type": "object"
       },
+      "TierSetResponse": {
+        "properties": {
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "solution_id": {
+            "title": "Solution Id",
+            "type": "string"
+          },
+          "tier_key": {
+            "title": "Tier Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "solution_id",
+          "tier_key"
+        ],
+        "title": "TierSetResponse",
+        "type": "object"
+      },
       "TimingOut": {
         "description": "Planning context, never an approval gate. Offsets are signed days from the anchor.",
         "properties": {
@@ -3262,6 +3986,37 @@
           "core_due_days"
         ],
         "title": "TimingOut",
+        "type": "object"
+      },
+      "ToLaunch": {
+        "additionalProperties": false,
+        "description": "Send a group's rows to an existing launch (the importer must be a member).",
+        "properties": {
+          "launch_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Launch Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "launch_id"
+        ],
+        "title": "ToLaunch",
+        "type": "object"
+      },
+      "ToNewLaunch": {
+        "additionalProperties": false,
+        "description": "Create a launch for a group's rows. The importer becomes its owner.",
+        "properties": {
+          "create": {
+            "$ref": "#/components/schemas/NewLaunch"
+          }
+        },
+        "required": [
+          "create"
+        ],
+        "title": "ToNewLaunch",
         "type": "object"
       },
       "Trigger": {
@@ -3860,7 +4615,7 @@
     },
     "/api/aha/import": {
       "post": {
-        "description": "Turn one row of an uploaded export into facts: every non-empty cell, under its own header. Into a new\nsolution (no `solution_id`) or an existing one; a value already there adds nothing. It never sets the\ntier and starts nothing.",
+        "description": "Turn one row of an uploaded export into facts: every non-empty cell, under its own header. Into the\nsolution that holds the row's Aha! Solution ID, a new one, or (with `solution_id`) a solution made by\nhand that takes the row's identifiers; a value already there adds nothing. It never sets the tier and\nstarts nothing.",
         "operationId": "aha_import_row",
         "requestBody": {
           "content": {
@@ -3886,11 +4641,178 @@
           "404": {
             "description": "Not your upload, no such solution, or no catalog is loaded."
           },
+          "409": {
+            "description": "The row's Solution ID and reference # belong to different solutions."
+          },
           "422": {
-            "description": "A sheet, row or column that isn't in the file, or a row with no values."
+            "description": "A sheet, row or column that isn't in the file, a row with no values or no Solution ID or reference #, or a sheet without those columns."
           }
         },
         "summary": "Import Row",
+        "tags": [
+          "aha"
+        ]
+      }
+    },
+    "/api/aha/launch-import": {
+      "post": {
+        "description": "Import the ticked rows of an uploaded export in one transaction: a failure writes nothing. Each\nlaunch group goes to a launch you belong to, a launch created for it (you become its owner) or nowhere.\nEach row becomes the solution that holds its Aha! Solution ID, or a new one. Rows it can't import are\nlisted in `skipped` with a reason. A tier is set only for a row with `apply_tier`. It never starts\ndrafting.",
+        "operationId": "aha_launch_import",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LaunchImportBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchImportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not your upload, a launch you are not a member of, or no catalog is loaded."
+          },
+          "409": {
+            "description": "A launch name that is taken, or an archived launch."
+          },
+          "422": {
+            "description": "A sheet, row, column or launch name the request gets wrong, more rows than the import limit, or a sheet without the Solution ID and Solution reference # columns."
+          }
+        },
+        "summary": "Launch Import",
+        "tags": [
+          "aha"
+        ]
+      }
+    },
+    "/api/aha/launch-preview": {
+      "post": {
+        "description": "Store the upload and show it as a launch import would treat it: the launch groups, each with how its\nname matches a launch and where it goes by default (Skip for a backlog value or a blank), and one page\nof rows, each with how it matches a stored solution (by Aha! Solution ID) and why it can't be imported.\nNothing is imported.",
+        "operationId": "aha_launch_preview",
+        "parameters": [
+          {
+            "description": "The sheet to read.",
+            "in": "query",
+            "name": "sheet",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The sheet to read.",
+              "title": "Sheet"
+            }
+          },
+          {
+            "description": "Show only the groups that name this launch.",
+            "in": "query",
+            "name": "launch_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 36,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Show only the groups that name this launch.",
+              "title": "Launch Id"
+            }
+          },
+          {
+            "description": "Show only the rows of this launch group (its `normalized` key).",
+            "in": "query",
+            "name": "group",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Show only the rows of this launch group (its `normalized` key).",
+              "title": "Group"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_aha_launch_preview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchPreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No catalog is loaded, or you are not a member of the `launch_id` launch."
+          },
+          "413": {
+            "description": "The file is larger than the Aha! upload limit."
+          },
+          "422": {
+            "description": "Not a .csv or .xlsx export, content that doesn't match its type, a file over a limit (sheets, rows, columns), a sheet or row that isn't in the file, or a sheet without the Solution ID and Solution reference # columns (the body then also has `missing_required` and `expected_headers`)."
+          }
+        },
+        "summary": "Launch Preview",
         "tags": [
           "aha"
         ]
@@ -3968,7 +4890,7 @@
             "description": "The file is larger than the Aha! upload limit."
           },
           "422": {
-            "description": "Not a .csv or .xlsx export, content that doesn't match its type, a file over a limit (sheets, rows, columns), or a sheet or row that isn't in the file."
+            "description": "Not a .csv or .xlsx export, content that doesn't match its type, a file over a limit (sheets, rows, columns), a sheet or row that isn't in the file, or a sheet without the Solution ID and Solution reference # columns (the body then also has `missing_required` and `expected_headers`)."
           }
         },
         "summary": "Preview",

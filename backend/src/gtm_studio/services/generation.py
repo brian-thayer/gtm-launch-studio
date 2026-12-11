@@ -199,6 +199,8 @@ class GenerationService:
             missing_inputs=list(draft.missing_inputs),
             llm_call_id=recorded.call_id,
             created_by_user_id=actor.id if actor else None,
+            aha_solution_id=solution.aha_solution_id,
+            aha_reference=solution.aha_reference,
         )
         usage = recorded.result.usage
         with self._uow_factory() as uow:

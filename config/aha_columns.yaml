@@ -15,6 +15,25 @@
 #     warning in the log, so a typo never blocks an import.
 #   - No company or product names here: this file is configuration, not taxonomy.
 
+# The columns the app reads itself from every row, apart from the facts (the cells are still imported as facts
+# like any other column). ADR-0010:
+#   - `solution_id` and `solution_reference` identify the solution a row is. Both are required: a sheet
+#     without them is refused, and a row with either one blank can't be imported. Name both or neither.
+#   - `launch_name` is the launch a row belongs to. Aliases are in precedence order: the first non-blank value
+#     wins, so the roll-up name only counts when the product launch name is blank.
+#   - `required: true` refuses a sheet that has none of the aliases as a header. Matching ignores case and
+#     punctuation, so `Solution reference #` also covers `Solution reference`: list a header once. Quote a
+#     header that has a `#` in it.
+row_fields:
+  solution_id:
+    aliases: [Solution ID]
+    required: true
+  solution_reference:
+    aliases: ["Solution reference #"]
+    required: true
+  launch_name:
+    aliases: [Product launch name, Roll-up product launch name, Release]
+
 # What to call a row in the picker: the first non-empty cell among these columns, in this order. It is only a
 # label for choosing a row (and the name of a solution created from it); it never appears in a fact ID.
 row_name:

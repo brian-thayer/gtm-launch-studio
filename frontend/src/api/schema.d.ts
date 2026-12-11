@@ -55,11 +55,59 @@ export interface paths {
         put?: never;
         /**
          * Import Row
-         * @description Turn one row of an uploaded export into facts: every non-empty cell, under its own header. Into a new
-         *     solution (no `solution_id`) or an existing one; a value already there adds nothing. It never sets the
-         *     tier and starts nothing.
+         * @description Turn one row of an uploaded export into facts: every non-empty cell, under its own header. Into the
+         *     solution that holds the row's Aha! Solution ID, a new one, or (with `solution_id`) a solution made by
+         *     hand that takes the row's identifiers; a value already there adds nothing. It never sets the tier and
+         *     starts nothing.
          */
         post: operations["aha_import_row"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/aha/launch-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Launch Import
+         * @description Import the ticked rows of an uploaded export in one transaction: a failure writes nothing. Each
+         *     launch group goes to a launch you belong to, a launch created for it (you become its owner) or nowhere.
+         *     Each row becomes the solution that holds its Aha! Solution ID, or a new one. Rows it can't import are
+         *     listed in `skipped` with a reason. A tier is set only for a row with `apply_tier`. It never starts
+         *     drafting.
+         */
+        post: operations["aha_launch_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/aha/launch-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Launch Preview
+         * @description Store the upload and show it as a launch import would treat it: the launch groups, each with how its
+         *     name matches a launch and where it goes by default (Skip for a backlog value or a blank), and one page
+         *     of rows, each with how it matches a stored solution (by Aha! Solution ID) and why it can't be imported.
+         *     Nothing is imported.
+         */
+        post: operations["aha_launch_preview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1179,6 +1227,14 @@ export interface components {
             /** Why */
             why: string;
         };
+        /** Body_aha_launch_preview */
+        Body_aha_launch_preview: {
+            /**
+             * File
+             * @description One .csv or .xlsx Aha! export.
+             */
+            file: string;
+        };
         /** Body_aha_preview */
         Body_aha_preview: {
             /**
@@ -1365,6 +1421,15 @@ export interface components {
             fact_count: number;
             source: components["schemas"]["SourceResponse"];
         };
+        /** FactCountsResponse */
+        FactCountsResponse: {
+            /** Added */
+            added: number;
+            /** Changed */
+            changed: number;
+            /** Unchanged */
+            unchanged: number;
+        };
         /**
          * FactResponse
          * @description A fact at its current version. ``id`` is the ``F:<keypath>`` a draft cites.
@@ -1446,6 +1511,36 @@ export interface components {
             title: string;
             /** Why Good */
             why_good: string[];
+        };
+        /** GroupChoiceBody */
+        GroupChoiceBody: {
+            /** Aha Value */
+            aha_value: string;
+            /**
+             * Save Alias
+             * @default false
+             */
+            save_alias: boolean;
+            /** Target */
+            target: components["schemas"]["ToLaunch"] | components["schemas"]["ToNewLaunch"] | "skip";
+        };
+        /**
+         * GroupMatchResponse
+         * @description How a launch-name value relates to the live launches: `exact` name, saved `alias`, a `near` match to
+         *     suggest (never applied by itself), a `non_launch` value such as a backlog bucket, or `none`.
+         */
+        GroupMatchResponse: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "exact" | "alias" | "near" | "non_launch" | "none";
+            /** Launch Id */
+            launch_id: string | null;
+            /** Launch Name */
+            launch_name: string | null;
+            /** Suggestion */
+            suggestion: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1529,6 +1624,16 @@ export interface components {
             changed: string[];
             /** Created Solution */
             created_solution: boolean;
+            /**
+             * Linked
+             * @default false
+             */
+            linked: boolean;
+            /**
+             * Reference Changed
+             * @default false
+             */
+            reference_changed: boolean;
             /** Solution Id */
             solution_id: string;
             source: components["schemas"]["SourceResponse"] | null;
@@ -1615,6 +1720,13 @@ export interface components {
             /** Warnings */
             warnings: components["schemas"]["NameWarningResponse"][];
         };
+        /** LaunchCreatedResponse */
+        LaunchCreatedResponse: {
+            /** Launch Id */
+            launch_id: string;
+            /** Name */
+            name: string;
+        };
         /** LaunchDetailResponse */
         LaunchDetailResponse: {
             /** Aliases */
@@ -1624,6 +1736,84 @@ export interface components {
             members: components["schemas"]["MemberResponse"][];
             /** Name Warnings */
             name_warnings: components["schemas"]["NameWarningResponse"][];
+        };
+        /** LaunchGroupResponse */
+        LaunchGroupResponse: {
+            /** Aha Value */
+            aha_value: string;
+            /** Conforms */
+            conforms: boolean;
+            /** Default Target */
+            default_target: components["schemas"]["ToLaunch"] | components["schemas"]["ToNewLaunch"] | "skip";
+            match: components["schemas"]["GroupMatchResponse"];
+            /** Member */
+            member: boolean;
+            /** Normalized */
+            normalized: string;
+            /** Row Count */
+            row_count: number;
+        };
+        /**
+         * LaunchImportBody
+         * @description Only rows listed here with `include: true` are imported. A row whose launch name has no entry in
+         *     `groups` is skipped.
+         */
+        LaunchImportBody: {
+            /** Blob Key */
+            blob_key: string;
+            /**
+             * Exclude
+             * @default []
+             */
+            exclude: string[];
+            /** Groups */
+            groups: components["schemas"]["GroupChoiceBody"][];
+            /**
+             * Include Ignored
+             * @default []
+             */
+            include_ignored: string[];
+            /** Rows */
+            rows: components["schemas"]["RowChoiceBody"][];
+            /** Sheet */
+            sheet: string;
+        };
+        /**
+         * LaunchImportResponse
+         * @description What the import did, in one transaction. A skipped row is listed with the reason, never an error.
+         */
+        LaunchImportResponse: {
+            /** Launches Created */
+            launches_created: components["schemas"]["LaunchCreatedResponse"][];
+            /** Skipped */
+            skipped: components["schemas"]["SkippedRowResponse"][];
+            /** Solutions Created */
+            solutions_created: components["schemas"]["SolutionCreatedResponse"][];
+            /** Solutions Moved */
+            solutions_moved: components["schemas"]["SolutionMovedResponse"][];
+            /** Solutions Updated */
+            solutions_updated: components["schemas"]["SolutionUpdatedResponse"][];
+            /** Tiers Set */
+            tiers_set: components["schemas"]["TierSetResponse"][];
+        };
+        /** LaunchPreviewResponse */
+        LaunchPreviewResponse: {
+            /** Blob Key */
+            blob_key: string;
+            /** Groups */
+            groups: components["schemas"]["LaunchGroupResponse"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Rows */
+            rows: components["schemas"]["LaunchRowResponse"][];
+            /** Sheet */
+            sheet: string;
+            /** Sheets */
+            sheets: components["schemas"]["SheetResponse"][];
+            /** Total Rows */
+            total_rows: number;
         };
         /** LaunchRename */
         LaunchRename: {
@@ -1654,6 +1844,37 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** LaunchRowResponse */
+        LaunchRowResponse: {
+            /** Aha Reference */
+            aha_reference: string | null;
+            /** Aha Solution Id */
+            aha_solution_id: string | null;
+            /** Blocked Reason */
+            blocked_reason: string | null;
+            /** Current Launch Id */
+            current_launch_id: string | null;
+            /** Current Launch Name */
+            current_launch_name: string | null;
+            facts: components["schemas"]["FactCountsResponse"];
+            /** Group */
+            group: string;
+            /** Index */
+            index: number;
+            /** Label */
+            label: string;
+            /**
+             * Match
+             * @enum {string}
+             */
+            match: "new" | "update" | "unchanged" | "reference_changed" | "conflict" | "missing_id";
+            /** Moves */
+            moves: boolean;
+            /** Solution Id */
+            solution_id: string | null;
+            /** Tier Hint */
+            tier_hint: string | null;
         };
         /** MatrixGateOut */
         MatrixGateOut: {
@@ -1767,6 +1988,13 @@ export interface components {
              */
             tier: string;
             why_not: components["schemas"]["Claim"];
+        };
+        /** NewLaunch */
+        NewLaunch: {
+            /** Name */
+            name: string;
+            /** Target Date */
+            target_date?: string | null;
         };
         /** NoteCreate */
         NoteCreate: {
@@ -1937,6 +2165,28 @@ export interface components {
             /** Label */
             label: string;
         };
+        /** RowChoiceBody */
+        RowChoiceBody: {
+            /**
+             * Apply Tier
+             * @default false
+             */
+            apply_tier: boolean;
+            /**
+             * Confirm Move
+             * @default false
+             */
+            confirm_move: boolean;
+            /**
+             * Include
+             * @default true
+             */
+            include: boolean;
+            /** Index */
+            index: number;
+            /** Link To Solution Id */
+            link_to_solution_id?: string | null;
+        };
         /** RowRefResponse */
         RowRefResponse: {
             /** Index */
@@ -1977,12 +2227,24 @@ export interface components {
         SheetResponse: {
             /** Columns */
             columns: string[];
+            /**
+             * Missing Required
+             * @default []
+             */
+            missing_required: string[];
             /** Name */
             name: string;
             /** Row Count */
             row_count: number;
             /** Rows */
             rows: components["schemas"]["RowRefResponse"][];
+        };
+        /** SkippedRowResponse */
+        SkippedRowResponse: {
+            /** Index */
+            index: number;
+            /** Reason */
+            reason: string;
         };
         /** SolutionCreate */
         SolutionCreate: {
@@ -1991,6 +2253,15 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** SolutionCreatedResponse */
+        SolutionCreatedResponse: {
+            /** Index */
+            index: number;
+            /** Launch Id */
+            launch_id: string;
+            /** Solution Id */
+            solution_id: string;
+        };
         /** SolutionLaunchSet */
         SolutionLaunchSet: {
             /**
@@ -1998,6 +2269,17 @@ export interface components {
              * @description The launch to put the solution in, or null to take it out of its launch.
              */
             launch_id: string | null;
+        };
+        /** SolutionMovedResponse */
+        SolutionMovedResponse: {
+            /** From Launch Id */
+            from_launch_id: string | null;
+            /** Index */
+            index: number;
+            /** Solution Id */
+            solution_id: string;
+            /** To Launch Id */
+            to_launch_id: string;
         };
         /** SolutionResponse */
         SolutionResponse: {
@@ -2027,6 +2309,19 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** SolutionUpdatedResponse */
+        SolutionUpdatedResponse: {
+            /** Index */
+            index: number;
+            /** Linked */
+            linked: boolean;
+            /** Reference Changed */
+            reference_changed: boolean;
+            /** Solution Id */
+            solution_id: string;
+            /** Unchanged */
+            unchanged: boolean;
         };
         /** SourceResponse */
         SourceResponse: {
@@ -2144,6 +2439,15 @@ export interface components {
             /** Tier Key */
             tier_key: string;
         };
+        /** TierSetResponse */
+        TierSetResponse: {
+            /** Index */
+            index: number;
+            /** Solution Id */
+            solution_id: string;
+            /** Tier Key */
+            tier_key: string;
+        };
         /**
          * TimingOut
          * @description Planning context, never an approval gate. Offsets are signed days from the anchor.
@@ -2157,6 +2461,21 @@ export interface components {
             core_due_days: number | null;
             /** Plan Start Days */
             plan_start_days: number | null;
+        };
+        /**
+         * ToLaunch
+         * @description Send a group's rows to an existing launch (the importer must be a member).
+         */
+        ToLaunch: {
+            /** Launch Id */
+            launch_id: string;
+        };
+        /**
+         * ToNewLaunch
+         * @description Create a launch for a group's rows. The importer becomes its owner.
+         */
+        ToNewLaunch: {
+            create: components["schemas"]["NewLaunch"];
         };
         /** Trigger */
         Trigger: {
@@ -2436,7 +2755,113 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A sheet, row or column that isn't in the file, or a row with no values. */
+            /** @description The row's Solution ID and reference # belong to different solutions. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A sheet, row or column that isn't in the file, a row with no values or no Solution ID or reference #, or a sheet without those columns. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    aha_launch_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LaunchImportBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaunchImportResponse"];
+                };
+            };
+            /** @description Not your upload, a launch you are not a member of, or no catalog is loaded. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A launch name that is taken, or an archived launch. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A sheet, row, column or launch name the request gets wrong, more rows than the import limit, or a sheet without the Solution ID and Solution reference # columns. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    aha_launch_preview: {
+        parameters: {
+            query?: {
+                /** @description The sheet to read. */
+                sheet?: string | null;
+                /** @description Show only the groups that name this launch. */
+                launch_id?: string | null;
+                /** @description Show only the rows of this launch group (its `normalized` key). */
+                group?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_aha_launch_preview"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaunchPreviewResponse"];
+                };
+            };
+            /** @description No catalog is loaded, or you are not a member of the `launch_id` launch. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The file is larger than the Aha! upload limit. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a .csv or .xlsx export, content that doesn't match its type, a file over a limit (sheets, rows, columns), a sheet or row that isn't in the file, or a sheet without the Solution ID and Solution reference # columns (the body then also has `missing_required` and `expected_headers`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2486,7 +2911,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not a .csv or .xlsx export, content that doesn't match its type, a file over a limit (sheets, rows, columns), or a sheet or row that isn't in the file. */
+            /** @description Not a .csv or .xlsx export, content that doesn't match its type, a file over a limit (sheets, rows, columns), a sheet or row that isn't in the file, or a sheet without the Solution ID and Solution reference # columns (the body then also has `missing_required` and `expected_headers`). */
             422: {
                 headers: {
                     [name: string]: unknown;

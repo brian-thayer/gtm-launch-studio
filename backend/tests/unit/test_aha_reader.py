@@ -57,7 +57,7 @@ def test_the_multi_sheet_workbook_reads_every_sheet() -> None:
 def test_the_epic_shaped_export_reads_with_a_long_cell_in_pieces() -> None:
     table = one("shape_epics.csv", (FIXTURES / "shape_epics.csv").read_bytes())
 
-    assert len(table.headers) == 14
+    assert len(table.headers) == 16  # 14 as exported, plus the Solution ID and reference # (S17b)
     assert len(table.rows) == 3
     description = table.headers.index("Solution description")
     pieces = table.rows[0][description]

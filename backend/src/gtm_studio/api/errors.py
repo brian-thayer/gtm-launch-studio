@@ -36,7 +36,7 @@ async def _domain_error(_request: Request, exc: Exception) -> JSONResponse:
     code = next(code for kind, code in STATUS_FOR.items() if isinstance(exc, kind))
     # A busy tool is the one 503 that says when to come back.
     headers = {"Retry-After": str(exc.retry_after_seconds)} if isinstance(exc, BusyError) else None
-    return JSONResponse({"detail": exc.detail}, status_code=code, headers=headers)
+    return JSONResponse({**exc.extra, "detail": exc.detail}, status_code=code, headers=headers)
 
 
 def register_exception_handlers(app: FastAPI) -> None:

@@ -26,6 +26,10 @@ class Solution(IdMixin, TimestampMixin, Base):
     created_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
     # The launch it belongs to (S16b, ADR-0010). NULL is a solution in no launch: open, as before.
     launch_id: Mapped[str | None] = mapped_column(ForeignKey("launches.id"), default=None, index=True)
+    # The Aha! Solution ID and Solution reference # of the record it was imported from (S17b, ADR-0010).
+    # NULL for a solution made by hand; unique, so one Aha! record is one solution.
+    aha_solution_id: Mapped[str | None] = mapped_column(String(100), default=None, unique=True)
+    aha_reference: Mapped[str | None] = mapped_column(String(100), default=None, unique=True)
 
 
 class SolutionOptionalAsset(IdMixin, TimestampMixin, Base):

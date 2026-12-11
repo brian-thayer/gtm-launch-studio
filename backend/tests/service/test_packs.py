@@ -4,6 +4,7 @@ has no draft (and why), and a read that writes and starts nothing."""
 
 import shutil
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -165,6 +166,32 @@ def test_the_latest_version_of_an_asset_is_the_one_in_the_pack(
     contents = packs.gather(solution.id)
 
     assert [(a.asset_key, a.version.version) for a in contents.assets] == [("brief", 2)]
+
+
+def test_a_draft_carries_the_aha_ids_the_solution_had_when_it_was_written(
+    uow_factory: UnitOfWorkFactory,
+    catalog: CatalogService,
+    packs: PackService,
+    draft: Callable[..., Solution],
+    pmm: Actor,
+    settings: Settings,
+) -> None:
+    unlinked = draft(["brief"])
+    with uow_factory() as uow:
+        uow.solutions.set_aha_ids(unlinked.id, "7100000000000000001", "SOL-1", at=datetime.now(UTC))
+    JobService(uow_factory, catalog, ContextService(uow_factory, catalog=catalog)).enqueue_generation(
+        pmm, unlinked.id, ["brief"], regenerate=True
+    )
+    run_worker(settings, llm_client=MockLLM(), once=True)
+
+    with uow_factory() as uow:
+        versions = {v.version: v for v in uow.assets.list_versions(unlinked.id)}
+
+    # The first draft was written before the link and keeps saying so; the redraft names the Aha! solution.
+    assert (versions[1].aha_solution_id, versions[1].aha_reference) == (None, None)
+    assert (versions[2].aha_solution_id, versions[2].aha_reference) == ("7100000000000000001", "SOL-1")
+    (latest,) = packs.gather(unlinked.id).assets
+    assert latest.version.aha_reference == "SOL-1"
 
 
 def test_a_draft_says_when_the_context_has_changed_since(

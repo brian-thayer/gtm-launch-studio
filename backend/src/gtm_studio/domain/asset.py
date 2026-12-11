@@ -37,6 +37,8 @@ class NewAssetVersion:
     missing_inputs: list[str]
     llm_call_id: str | None
     created_by_user_id: str | None  # None when the system drafted it (`gtm solution generate`)
+    aha_solution_id: str | None = None  # the solution's Aha! identifiers, copied when it was drafted
+    aha_reference: str | None = None
 
 
 @dataclass(frozen=True)
@@ -91,3 +93,5 @@ class AssetVersionView:
     llm_call_id: str | None
     created_by_user_id: str | None
     created_at: datetime
+    aha_solution_id: str | None = None
+    aha_reference: str | None = None

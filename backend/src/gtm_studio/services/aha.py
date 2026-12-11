@@ -1,12 +1,18 @@
-"""Aha! export import: preview an uploaded file, then turn one row into facts (ADR-0007).
+"""Aha! export import: preview an uploaded file, then turn rows into solutions and facts (ADR-0007, ADR-0010).
 
-The preview stores the upload (audited) and shows how every column would be read; nothing is written to a
-solution until a person imports a row. Importing never sets the tier and never starts anything (invariant
-2): the file's tier column is only a hint. Every state change is audited in the unit of work that makes it,
-and the audit ``details`` hold IDs, counts and the sheet name, never a cell's text.
+Two ways in, one rule. ``import_row`` takes one row; ``launch_import`` takes a whole export in one reviewed
+step: the rows are grouped by the launch name they carry, each group maps to a launch, a new launch or Skip,
+and every row becomes (or updates) the solution that holds its Aha! **Solution ID**. Both need the identifier
+columns (``config/aha_columns.yaml``), so the two paths can't diverge.
+
+Importing never sets a tier unless the person ticked it for that row, and never starts generation (invariant
+2). Every state change is audited in the unit of work that makes it. A launch import is **one transaction**:
+a failure leaves nothing written. The audit ``details`` hold IDs, counts and the sheet name, never a cell's
+text.
 """
 
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
@@ -22,36 +28,156 @@ from gtm_studio.domain.aha import (
     AhaUpload,
     ColumnInfo,
     ColumnPreview,
+    FactDraft,
+    IdPair,
+    MissingColumnsError,
+    RowColumns,
+    RowMatch,
     RowRef,
     SelectedRow,
     SheetSummary,
     SheetTable,
     cell_text,
     classify_columns,
+    expected_headers,
+    file_duplicates,
+    launch_value,
+    match_row,
     plan_row,
+    required_columns,
+    row_columns,
+    row_ids,
     row_label,
     tier_hint,
+)
+from gtm_studio.domain.aha_launch import (
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE,
+    REASON_ARCHIVED,
+    REASON_BAD_LINK,
+    REASON_CANNOT_MOVE,
+    REASON_CONFLICT,
+    REASON_MISSING_ID,
+    REASON_NO_TARGET,
+    REASON_NO_VALUES,
+    REASON_NOT_YOURS,
+    REASON_REPEATED,
+    REASON_SKIPPED_GROUP,
+    REASON_TOO_MANY_FACTS,
+    SKIP,
+    FactCounts,
+    GroupMatch,
+    GroupTarget,
+    LaunchCreated,
+    LaunchGroup,
+    LaunchImported,
+    LaunchImportRequest,
+    LaunchPreview,
+    LaunchRow,
+    RowChoice,
+    RowSkipped,
+    SolutionCreated,
+    SolutionMoved,
+    SolutionUpdated,
+    TierApplied,
 )
 from gtm_studio.domain.audit import AuditAction
 from gtm_studio.domain.catalog import Tier
 from gtm_studio.domain.clock import utcnow
 from gtm_studio.domain.documents import display_file_name, file_suffix
-from gtm_studio.domain.errors import InvalidInputError, NotFoundError
-from gtm_studio.domain.identity import Actor
-from gtm_studio.domain.solution import LABEL_MAX_CHARS, NAME_MAX_CHARS, SourceRef, fact_display_id, value_hash
+from gtm_studio.domain.errors import ConflictError, InvalidInputError, NotFoundError, NotPermittedError
+from gtm_studio.domain.identity import Actor, Permission
+from gtm_studio.domain.launch import Launch, LaunchAlias
+from gtm_studio.domain.launch_naming import NamingRules, conforms, match, normalize
+from gtm_studio.domain.solution import (
+    LABEL_MAX_CHARS,
+    NAME_MAX_CHARS,
+    SOLUTION_ENTITY,
+    Solution,
+    SourceRef,
+    fact_display_id,
+    value_hash,
+)
 from gtm_studio.services.catalog import CatalogService
-from gtm_studio.services.launches import LaunchAccess
-from gtm_studio.services.ports import AhaTableReader, BlobStore, UnitOfWorkFactory
-from gtm_studio.services.solutions import SOLUTION_ENTITY
+from gtm_studio.services.launches import (
+    LaunchAccess,
+    add_alias_in,
+    create_launch_in,
+    may_move,
+    move_solution_in,
+)
+from gtm_studio.services.ports import AhaTableReader, BlobStore, UnitOfWork, UnitOfWorkFactory
+from gtm_studio.services.solutions import set_tier_in
 
 log = structlog.get_logger()
 
 AHA_UPLOAD_ENTITY = "aha_upload"  # audit_events.entity_type, and the entity_id is the aha_uploads row's ID
+_NOT_AN_IMPORTER = "you may not import Aha! exports"
+_NO_IDENTIFIER_CONFIG = (
+    "The Aha! columns file does not name the Solution ID and Solution reference # columns, so a launch "
+    "import can't match rows to solutions."
+)
+
+
+@dataclass
+class _Written:
+    """What writing one row's facts did."""
+
+    source: SourceRef | None
+    added: list[str]
+    changed: list[str]
+    unchanged: list[str]
+
+
+@dataclass
+class _Env:
+    """What one unit of work knows about launches while it plans a preview or an import."""
+
+    actor: Actor
+    launches: list[Launch]  # the live (not archived) ones
+    aliases: list[LaunchAlias]
+    mine: set[str]  # the launches the actor is a member of
+    names: dict[str, str] = field(default_factory=dict[str, str])
+
+    @classmethod
+    def load(cls, uow: UnitOfWork, actor: Actor) -> "_Env":
+        launches = uow.launches.list_all()
+        return cls(actor, launches, uow.launches.all_aliases(), uow.launches.member_launch_ids(actor.id))
+
+    @property
+    def is_admin(self) -> bool:
+        return "admin" in self.actor.roles
+
+    def can_use(self, launch_id: str | None) -> bool:
+        """Whether the actor may import into this launch (or into no launch at all)."""
+        return launch_id is None or self.is_admin or launch_id in self.mine
+
+    def name_of(self, uow: UnitOfWork, launch_id: str | None) -> str | None:
+        if launch_id is None:
+            return None
+        if launch_id not in self.names:
+            launch = uow.launches.get(launch_id)
+            self.names[launch_id] = launch.name if launch is not None else ""
+        return self.names[launch_id] or None
+
+
+@dataclass
+class _Plan:
+    """One sheet read for a launch preview or import: the table and where its special columns are."""
+
+    table: SheetTable
+    columns: list[ColumnInfo]
+    where: RowColumns
+    ids: list[IdPair | None]
+    repeated: set[int]
+    groups: list[str]  # each row's normalised launch name ("" for none)
+    raw: list[str]  # each row's launch name as written ("" for none)
 
 
 class AhaImportService:
     """``columns`` is the parsed ``config/aha_columns.yaml``; the service drops the concepts whose context
-    key the loaded catalog doesn't have, each time (the catalog can be reloaded)."""
+    key the loaded catalog doesn't have, each time (the catalog can be reloaded). ``naming`` is the parsed
+    ``config/launch_naming.yaml``: it decides how a launch-name value matches a launch."""
 
     def __init__(
         self,
@@ -59,6 +185,7 @@ class AhaImportService:
         catalog: CatalogService,
         columns: AhaColumnsConfig,
         *,
+        naming: NamingRules,
         blobs: BlobStore,
         reader: AhaTableReader,
         limits: AhaLimits | None = None,
@@ -67,12 +194,13 @@ class AhaImportService:
         self._uow_factory = uow_factory
         self._catalog = catalog
         self._columns = columns
+        self._naming = naming
         self._blobs = blobs
         self._reader = reader
         self._limits = limits or AhaLimits()
         self._clock = clock
 
-    # ------------------------------------------------------------------ preview
+    # ------------------------------------------------------------------ one-row preview
     def preview(
         self, actor: Actor, filename: str, data: bytes, *, sheet: str | None = None, row: int | None = None
     ) -> AhaPreview:
@@ -83,31 +211,198 @@ class AhaImportService:
         the same bytes again are the same blob and write nothing.
 
         ``NotFoundError`` when no catalog is loaded; ``PayloadTooLargeError`` or ``InvalidInputError`` when
-        the reader refuses the file (nothing is stored then) or ``sheet`` / ``row`` name nothing.
+        the reader refuses the file (nothing is stored then) or ``sheet`` / ``row`` name nothing;
+        ``MissingColumnsError`` when the sheet lacks a column the config requires (the Solution ID and
+        reference #).
         """
         config, tiers = self._reading_setup()
         name = display_file_name(filename)
         tables = self._reader.read(name, data)
-        selection = _select(tables, sheet, row)  # a bad choice is refused before anything is stored
-        blob = self._blobs.put(data, suffix=file_suffix(name))
-        with self._uow_factory() as uow:
-            upload, is_new = uow.aha_uploads.record(actor.id, blob.key, name, blob.size, at=self._clock())
-            if is_new:  # previewing the same file again (another row) changes nothing, so it is not audited
-                uow.audit.record(
-                    actor,
-                    AuditAction.IMPORT_AHA_UPLOADED,
-                    AHA_UPLOAD_ENTITY,
-                    upload.id,
-                    details={"blob_key": blob.key, "size": blob.size},
-                )
-        log.info("aha_file_uploaded", blob_key=blob.key, size=blob.size, sheets=len(tables))
+        selection = _select(tables, sheet, row, config)  # a bad choice is refused before anything is stored
+        if selection is not None:
+            _require_columns(selection[0], config)
+        blob_key = self._store_upload(actor, name, data, len(tables))
         return AhaPreview(
-            blob_key=blob.key,
+            blob_key=blob_key,
             sheets=tuple(_summary(table, config) for table in tables),
             selected=_selected_row(selection, config, tiers) if selection is not None else None,
         )
 
-    # ------------------------------------------------------------------ import
+    # ------------------------------------------------------------------ launch preview
+    def launch_preview(
+        self,
+        actor: Actor,
+        filename: str,
+        data: bytes,
+        *,
+        sheet: str | None = None,
+        launch_id: str | None = None,
+        group: str | None = None,
+        page: int = 1,
+        page_size: int = DEFAULT_PAGE_SIZE,
+    ) -> LaunchPreview:
+        """Store the upload and show it as an import would treat it: the launch groups (each with how its
+        name matches a launch, and where it goes by default) and one page of rows (each with how it matches
+        a stored solution, what would change and why it can't be imported). ``launch_id`` keeps only the
+        groups that name that launch, and ``group`` only the rows of one group (its ``normalized`` key).
+        Nothing is imported.
+
+        ``NotPermittedError`` without ``import:run``. ``NotFoundError`` for no catalog or a launch
+        ``actor`` isn't a member of. ``InvalidInputError`` for a bad page, an unreadable file or an unknown
+        sheet. ``MissingColumnsError`` when the sheet lacks the Solution ID, reference # or launch name
+        column the config requires.
+        """
+        if Permission.IMPORT_RUN not in actor.permissions:
+            raise NotPermittedError(_NOT_AN_IMPORTER)
+        if page < 1 or not 1 <= page_size <= MAX_PAGE_SIZE:
+            raise InvalidInputError(f"the page must be 1 or more and the page size 1 to {MAX_PAGE_SIZE}")
+        config, tiers = self._reading_setup()
+        if not config.reads_identifiers:
+            raise InvalidInputError(_NO_IDENTIFIER_CONFIG)
+        name = display_file_name(filename)
+        tables = self._reader.read(name, data)
+        selection = _select(tables, sheet, None, config)
+        if selection is None:  # a sheet with no rows has nothing to group
+            table = tables[0] if sheet is None else next(t for t in tables if t.name == sheet)
+        else:
+            table = selection[0]
+        _require_columns(table, config)
+        if launch_id is not None:  # before anything is stored: a stranger's upload is not kept
+            with self._uow_factory() as uow:
+                LaunchAccess.require_launch(uow, actor, launch_id)
+        blob_key = self._store_upload(actor, name, data, len(tables))
+        plan = _plan_sheet(table, config)
+
+        with self._uow_factory() as uow:
+            env = _Env.load(uow, actor)
+            groups = self._groups(plan, env)
+            targets = {g.normalized: g.default_target for g in groups}
+            kept = {
+                g.normalized
+                for g in groups
+                if launch_id is None
+                or (g.match.kind in ("exact", "alias") and g.match.launch_id == launch_id)
+            }
+            wanted = [
+                i
+                for i, key in enumerate(plan.groups)
+                if key in kept and (group is None or key == normalize(group))
+            ]
+            shown = wanted[(page - 1) * page_size : page * page_size]
+            rows = self._preview_rows(uow, env, plan, shown, targets, config, tiers)
+        return LaunchPreview(
+            blob_key=blob_key,
+            sheets=tuple(_summary(t, config) for t in tables),
+            sheet=table.name,
+            groups=tuple(g for g in groups if g.normalized in kept),
+            rows=tuple(rows),
+            total_rows=len(wanted),
+            page=page,
+            page_size=page_size,
+        )
+
+    def _groups(self, plan: _Plan, env: _Env) -> list[LaunchGroup]:
+        """One group per distinct normalised launch name, in the order the file first uses them."""
+        order: dict[str, list[Any]] = {}
+        for raw, key in zip(plan.raw, plan.groups, strict=True):
+            if key not in order:
+                order[key] = [raw, 0]
+            order[key][1] += 1
+        by_id = {launch.id: launch for launch in env.launches}
+        groups: list[LaunchGroup] = []
+        for key, (raw, count) in order.items():
+            if not key:  # rows with no launch name at all
+                groups.append(LaunchGroup("", "", count, False, GroupMatch("none"), SKIP, True))
+                continue
+            found = match(raw, env.launches, env.aliases, self._naming)
+            launch = by_id.get(found.launch_id) if found.launch_id else None
+            usable = launch is None or env.can_use(launch.id)
+            if found.kind in ("exact", "alias") and launch is not None and usable:
+                target = GroupTarget("launch", launch_id=launch.id)
+            elif found.kind in ("exact", "alias"):
+                target = SKIP  # a launch the actor can't import into: the person decides
+            elif found.kind == "non_launch":
+                target = SKIP
+            else:  # a near match is a suggestion, never a default: it must be accepted
+                target = GroupTarget("create", name=raw.strip())
+            groups.append(
+                LaunchGroup(
+                    aha_value=raw,
+                    normalized=key,
+                    row_count=count,
+                    conforms=conforms(raw, self._naming),
+                    match=GroupMatch(
+                        found.kind,
+                        launch.id if launch is not None else None,
+                        launch.name if launch is not None else None,
+                        found.suggestion,
+                    ),
+                    default_target=target,
+                    member=usable,
+                )
+            )
+        return groups
+
+    def _preview_rows(
+        self,
+        uow: UnitOfWork,
+        env: _Env,
+        plan: _Plan,
+        indexes: Sequence[int],
+        targets: Mapping[str, GroupTarget],
+        config: AhaColumnsConfig,
+        tiers: Sequence[Tier],
+    ) -> list[LaunchRow]:
+        pairs = [plan.ids[i] for i in indexes if plan.ids[i] is not None]
+        known = uow.solutions.find_by_aha([p[0] for p in pairs if p], [p[1] for p in pairs if p])
+        by_id = {s.aha_solution_id: s.id for s in known if s.aha_solution_id}
+        by_ref = {s.aha_reference: s.id for s in known if s.aha_reference}
+        solutions = {s.id: s for s in known}
+        rows: list[LaunchRow] = []
+        for i in indexes:
+            pair = plan.ids[i]
+            matched = match_row(pair, by_id, by_ref)
+            reason = REASON_MISSING_ID if matched.kind == "missing_id" else None
+            if i in plan.repeated:
+                matched, reason = RowMatch("conflict"), REASON_REPEATED
+            elif matched.kind == "conflict":
+                matched, reason = RowMatch("conflict"), REASON_CONFLICT
+            solution = solutions.get(matched.solution_id) if matched.solution_id else None
+            if solution is not None and not env.can_use(solution.launch_id):
+                matched, solution, reason = RowMatch("conflict"), None, REASON_NOT_YOURS
+            drafts = plan_row(plan.table, i, config)
+            facts = _fact_counts(uow, solution, drafts)
+            kind = matched.kind
+            if kind == "update" and facts.added == 0 and facts.changed == 0:
+                kind = "unchanged"
+            target = targets.get(plan.groups[i], SKIP)
+            moves = (
+                solution is not None
+                and target.kind != "skip"
+                and (target.kind == "create" or target.launch_id != solution.launch_id)
+            )
+            rows.append(
+                LaunchRow(
+                    index=i,
+                    aha_solution_id=pair[0] if pair else None,
+                    aha_reference=pair[1] if pair else None,
+                    label=row_label(plan.table, i, config) or f"Row {i + 1}",
+                    group=plan.groups[i],
+                    match=kind,
+                    solution_id=solution.id if solution is not None else None,
+                    current_launch_id=solution.launch_id if solution is not None else None,
+                    current_launch_name=env.name_of(uow, solution.launch_id)
+                    if solution is not None
+                    else None,
+                    moves=moves,
+                    tier_hint=_tier_hint(plan.table, i, plan.columns, config, tiers),
+                    blocked_reason=reason,
+                    facts=facts,
+                )
+            )
+        return rows
+
+    # ------------------------------------------------------------------ one-row import
     def import_row(
         self,
         actor: Actor,
@@ -119,15 +414,18 @@ class AhaImportService:
         include_ignored: Collection[str] = (),
         exclude_columns: Collection[str] = (),
     ) -> AhaImported:
-        """Turn one row of an export ``actor`` uploaded into facts, in a new solution (``solution_id`` None,
-        named after the row) or an existing one. One ``aha_file`` source holds the new and changed values;
-        a value that is already the fact's current one adds nothing, and a column this file lacks keeps its
-        earlier facts. When nothing is new or changed (and no solution is created) nothing is written, not
-        even a source or an audit event.
+        """Turn one row of an export ``actor`` uploaded into facts, in the solution that holds the row's
+        Aha! Solution ID (a new one when none does, named after the row) or in ``solution_id``, a solution
+        made by hand that takes the row's identifiers. One ``aha_file`` source holds the new and changed
+        values; a value that is already the fact's current one adds nothing, and a column this file lacks
+        keeps its earlier facts. When nothing is new or changed (and no solution is created or linked) nothing
+        is written, not even a source or an audit event.
 
         ``NotFoundError`` for an upload that isn't ``actor``'s, a solution or a catalog that doesn't exist;
-        ``InvalidInputError`` for a sheet, row or column that isn't in the file, a row with no values, or a
-        row that would make more facts than the limit.
+        ``InvalidInputError`` for a sheet, row or column that isn't in the file, a row with no values, a row
+        with no Solution ID or reference #, or one that would make more facts than the limit;
+        ``MissingColumnsError`` for a sheet without the identifier columns; ``ConflictError`` when the row's
+        identifiers belong to two solutions, or to a solution other than ``solution_id``.
         """
         config, tiers = self._reading_setup()
         upload = self._upload(actor, blob_key)
@@ -135,6 +433,8 @@ class AhaImportService:
         table = next((t for t in tables if t.name == sheet), None)
         if table is None:
             raise InvalidInputError("no such sheet")
+        where = row_columns(table, config)
+        _require_columns(table, config, where)
         columns = classify_columns(table, config)
         known = {info.header for info in columns}
         for header in (*include_ignored, *exclude_columns):
@@ -145,18 +445,54 @@ class AhaImportService:
             raise InvalidInputError("the row has no values to import")
         if len(drafts) > self._limits.max_row_facts:
             raise InvalidInputError(f"the row would make more than {self._limits.max_row_facts} facts")
+        pair = row_ids(table, row_index, config, where)
+        if config.reads_identifiers and pair is None:
+            raise InvalidInputError(REASON_MISSING_ID)
         label = row_label(table, row_index, config)
-        shown = label or f"Row {row_index + 1}"
         hint = _tier_hint(table, row_index, columns, config, tiers)
+        now = self._clock()
 
         with self._uow_factory() as uow:
+            existing = None
+            if solution_id is not None:
+                existing = uow.solutions.get(solution_id)
+                if existing is None:
+                    raise NotFoundError("no such solution")
+                LaunchAccess.require(uow, actor, existing)
+            reference_changed = linked = False
+            if pair is not None:
+                found = uow.solutions.find_by_aha([pair[0]], [pair[1]])
+                matched = match_row(
+                    pair,
+                    {s.aha_solution_id: s.id for s in found if s.aha_solution_id},
+                    {s.aha_reference: s.id for s in found if s.aha_reference},
+                )
+                if matched.kind == "conflict":
+                    raise ConflictError(REASON_CONFLICT)
+                holder = next((s for s in found if s.id == matched.solution_id), None)
+                if existing is None and holder is not None:
+                    LaunchAccess.require(uow, actor, holder)
+                    existing = holder
+                elif existing is not None and (
+                    (holder is not None and holder.id != existing.id)
+                    or existing.aha_solution_id not in (None, pair[0])
+                ):
+                    raise ConflictError("this row is a different Aha! solution than the one you chose")
+                if existing is not None and existing.aha_solution_id is None:
+                    existing = _link(uow, actor, existing, pair, now)
+                    linked = True
+                elif existing is not None and matched.kind == "reference_changed":
+                    existing = uow.solutions.set_aha_ids(existing.id, pair[0], pair[1], at=now)
+                    reference_changed = True
             created = None
-            if solution_id is None:
+            if existing is None:
                 created = uow.solutions.create(
                     (label or f"{upload.filename} row {row_index + 1}")[:NAME_MAX_CHARS],
                     None,
                     actor.id,
-                    at=self._clock(),
+                    at=now,
+                    aha_solution_id=pair[0] if pair else None,
+                    aha_reference=pair[1] if pair else None,
                 )
                 uow.audit.record(
                     actor,
@@ -165,74 +501,349 @@ class AhaImportService:
                     created.id,
                     details={"name": created.name},
                 )
-                target = created.id
-            else:
-                existing = uow.solutions.get(solution_id)
-                if existing is None:
-                    raise NotFoundError("no such solution")
-                LaunchAccess.require(uow, actor, existing)
-                target = solution_id
-            current = {fact.keypath: fact.value_hash for fact in uow.context.current_facts(target)}
-            if created is None and all(current.get(d.keypath) == value_hash(d.value) for d in drafts):
-                return AhaImported(
-                    solution_id=target,
-                    created_solution=False,
-                    source=None,
-                    added=(),
-                    changed=(),
-                    unchanged=tuple(fact_display_id(d.keypath) for d in drafts),
-                    tier_hint=hint,
-                )
-            source = uow.context.add_source(
-                target,
-                "aha_file",
-                f"{shown} ({upload.filename})"[:LABEL_MAX_CHARS],
-                actor.id,
-                at=self._clock(),
-                blob_key=blob_key,
-                meta=_source_meta(sheet, row_index, label, columns, include_ignored, exclude_columns),
-            )
-            added: list[str] = []
-            changed: list[str] = []
-            unchanged: list[str] = []
-            for draft in drafts:
-                _, written = uow.context.add_fact_version(
-                    target,
-                    draft.keypath,
-                    source_id=source.id,
-                    label=draft.label,
-                    value=draft.value,
-                    context_key=draft.context_key,
-                )
-                bucket = unchanged if not written else changed if draft.keypath in current else added
-                bucket.append(fact_display_id(draft.keypath))
-            uow.audit.record(
+            target = created or existing
+            assert target is not None  # noqa: S101  (one of the two was just set)
+            written = self._write_facts(
+                uow,
                 actor,
-                AuditAction.IMPORT_AHA_ROW_IMPORTED,
+                target.id,
+                drafts,
+                upload=upload,
+                sheet=sheet,
+                row_index=row_index,
+                label=label,
+                columns=columns,
+                include_ignored=include_ignored,
+                exclude=exclude_columns,
+                created=created is not None,
+                flags={"reference_changed": reference_changed, "linked": linked},
+            )
+        return AhaImported(
+            solution_id=target.id,
+            created_solution=created is not None,
+            source=written.source,
+            added=tuple(written.added),
+            changed=tuple(written.changed),
+            unchanged=tuple(written.unchanged),
+            tier_hint=hint,
+            reference_changed=reference_changed,
+            linked=linked,
+        )
+
+    # ------------------------------------------------------------------ launch import
+    def launch_import(self, actor: Actor, request: LaunchImportRequest) -> LaunchImported:
+        """Import the ticked rows of an export you uploaded, in **one transaction**: a failure writes
+        nothing. Each launch group goes to an existing launch (``actor`` must be a member), a launch created
+        for it (``actor`` becomes its owner) or nowhere. Each ticked row becomes the solution that holds its
+        Aha! Solution ID, or a new one, in its group's launch; the facts are written like ``import_row``.
+
+        What it refuses to write is listed in ``skipped`` with a reason, not raised: a row with no
+        identifiers, an ID and a reference # that belong to different solutions, a repeat of an earlier row
+        of the file, a row whose group is Skip, and a move to another launch that wasn't confirmed or that
+        ``actor`` may not make. A tier is set only for a row with ``apply_tier`` and a tier hint. Nothing
+        queues a job (invariant 2).
+
+        ``NotPermittedError`` without ``import:run`` and ``context:write``. ``NotFoundError`` for an upload
+        that isn't ``actor``'s or a launch they aren't a member of. ``InvalidInputError`` for a request that
+        names a sheet, row or column the file lacks, lists a launch name twice, or ticks more rows than the
+        import limit; ``MissingColumnsError`` for a sheet without the identifier or launch name columns.
+        ``ConflictError`` for a launch name that is taken, or an archived launch.
+        """
+        if not {Permission.IMPORT_RUN, Permission.CONTEXT_WRITE} <= set(actor.permissions):
+            raise NotPermittedError(_NOT_AN_IMPORTER)
+        config, tiers = self._reading_setup()
+        if not config.reads_identifiers:
+            raise InvalidInputError(_NO_IDENTIFIER_CONFIG)
+        upload = self._upload(actor, request.blob_key)
+        tables = self._reader.read(upload.filename, self._blobs.get(request.blob_key))
+        table = next((t for t in tables if t.name == request.sheet), None)
+        if table is None:
+            raise InvalidInputError("no such sheet")
+        _require_columns(table, config)
+        plan = _plan_sheet(table, config)
+        known = {info.header for info in plan.columns}
+        if any(h not in known for h in (*request.include_ignored, *request.exclude)):
+            raise InvalidInputError("a column named in the request is not in the file")
+        choices = self._validated_rows(request, len(table.rows))
+        group_keys = [normalize(g.aha_value) for g in request.groups]
+        if len(set(group_keys)) != len(group_keys):
+            raise InvalidInputError("a launch name is listed twice")
+        now = self._clock()
+
+        with self._uow_factory() as uow:
+            env = _Env.load(uow, actor)
+            targets, created_launches = self._resolve_groups(uow, actor, request, env, now)
+            wanted = [plan.ids[c.index] for c in choices]
+            found = uow.solutions.find_by_aha(
+                [p[0] for p in wanted if p is not None], [p[1] for p in wanted if p is not None]
+            )
+            context = _ImportContext(
+                actor=actor,
+                request=request,
+                plan=plan,
+                config=config,
+                tiers=tiers,
+                upload=upload,
+                env=env,
+                targets=targets,
+                by_id={s.aha_solution_id: s.id for s in found if s.aha_solution_id},
+                by_ref={s.aha_reference: s.id for s in found if s.aha_reference},
+                solutions={s.id: s for s in found},
+                now=now,
+            )
+            outcome = _Outcome(launches_created=list(created_launches))
+            for choice in choices:
+                reason = self._import_one(uow, context, choice, outcome)
+                if reason is not None:
+                    outcome.skipped.append(RowSkipped(choice.index, reason))
+            if outcome.wrote_anything():
+                uow.audit.record(
+                    actor,
+                    AuditAction.IMPORT_LAUNCH_ROWS,
+                    AHA_UPLOAD_ENTITY,
+                    upload.id,
+                    details={"blob_key": request.blob_key, "sheet": request.sheet, **outcome.counts()},
+                )
+        log.info("aha_launch_import", rows=len(choices), **outcome.counts())
+        return outcome.result()
+
+    def _validated_rows(self, request: LaunchImportRequest, row_count: int) -> list[RowChoice]:
+        """The ticked rows by index, once each. ``InvalidInputError`` for a row outside the sheet, a repeated
+        one, or more than ``max_import_rows`` ticked."""
+        seen: set[int] = set()
+        for choice in request.rows:
+            if not 0 <= choice.index < row_count:
+                raise InvalidInputError("no such row")
+            if choice.index in seen:
+                raise InvalidInputError("a row is listed twice")
+            seen.add(choice.index)
+        ticked = sorted((c for c in request.rows if c.include), key=lambda c: c.index)
+        if len(ticked) > self._limits.max_import_rows:
+            raise InvalidInputError(
+                f"an import may write at most {self._limits.max_import_rows} rows at once"
+            )
+        return ticked
+
+    def _resolve_groups(
+        self, uow: UnitOfWork, actor: Actor, request: LaunchImportRequest, env: _Env, now: datetime
+    ) -> tuple[dict[str, Launch | None], list[LaunchCreated]]:
+        """Each group's launch (None for Skip): an existing one needs membership, a new one is created with
+        ``actor`` as its owner. A saved alias is added in the same transaction."""
+        targets: dict[str, Launch | None] = {}
+        created: list[LaunchCreated] = []
+        for choice in request.groups:
+            key = normalize(choice.aha_value)
+            target = choice.target
+            launch: Launch | None = None
+            if target.kind == "launch":
+                if target.launch_id is None:
+                    raise InvalidInputError("a launch group needs a launch")
+                launch, _members = LaunchAccess.require_launch(uow, actor, target.launch_id)
+                if launch.is_archived:
+                    raise ConflictError(REASON_ARCHIVED)
+            elif target.kind == "create":
+                launch, _warnings = create_launch_in(
+                    uow, actor, target.name or "", None, target.target_date, self._naming, now
+                )
+                created.append(LaunchCreated(launch.id, launch.name))
+            targets[key] = launch
+            if launch is not None and choice.save_alias and key and key != normalize(launch.name):
+                add_alias_in(uow, actor, launch.id, choice.aha_value, now)
+        return targets, created
+
+    def _import_one(
+        self, uow: UnitOfWork, ctx: "_ImportContext", choice: RowChoice, outcome: "_Outcome"
+    ) -> str | None:
+        """Import one ticked row. Returns the reason it was skipped, or None when it was handled. It decides
+        everything that could skip the row before it writes anything for it."""
+        i = choice.index
+        plan = ctx.plan
+        key = plan.groups[i]
+        if key not in ctx.targets:
+            return REASON_NO_TARGET
+        launch = ctx.targets[key]
+        if launch is None:
+            return REASON_SKIPPED_GROUP
+        pair = plan.ids[i]
+        if pair is None:
+            return REASON_MISSING_ID
+        if i in plan.repeated:
+            return REASON_REPEATED
+        matched = match_row(pair, ctx.by_id, ctx.by_ref)
+        if matched.kind == "conflict":
+            return REASON_CONFLICT
+        existing: Solution | None = None
+        linking = False
+        if matched.solution_id is not None:
+            existing = ctx.solutions[matched.solution_id]
+            if not ctx.env.can_use(existing.launch_id):
+                return REASON_NOT_YOURS
+        elif choice.link_to_solution_id is not None:
+            existing = uow.solutions.get(choice.link_to_solution_id)
+            if (
+                existing is None
+                or existing.aha_solution_id is not None
+                or not ctx.env.can_use(existing.launch_id)
+            ):
+                return REASON_BAD_LINK
+            linking = True
+        drafts = plan_row(plan.table, i, ctx.config, ctx.request.include_ignored, ctx.request.exclude)
+        if not drafts:
+            return REASON_NO_VALUES
+        if len(drafts) > self._limits.max_row_facts:
+            return REASON_TOO_MANY_FACTS
+        moving = existing is not None and existing.launch_id != launch.id
+        if moving and existing is not None:
+            if not choice.confirm_move:
+                came_from = ctx.env.name_of(uow, existing.launch_id) or "no launch"
+                return f"Moves from {came_from}; not confirmed"
+            if not may_move(uow, ctx.actor, existing, launch.id):
+                return REASON_CANNOT_MOVE
+
+        label = row_label(plan.table, i, ctx.config)
+        reference_changed = matched.kind == "reference_changed"
+        if existing is None:
+            solution = uow.solutions.create(
+                (label or f"{ctx.upload.filename} row {i + 1}")[:NAME_MAX_CHARS],
+                None,
+                ctx.actor.id,
+                at=ctx.now,
+                launch_id=launch.id,
+                aha_solution_id=pair[0],
+                aha_reference=pair[1],
+            )
+            uow.audit.record(
+                ctx.actor,
+                AuditAction.SOLUTION_CREATED,
                 SOLUTION_ENTITY,
-                target,
-                details={
-                    "source_id": source.id,
-                    "seq": source.seq,
-                    "sheet": sheet,
-                    "row_index": row_index,
-                    "added": len(added),
-                    "changed": len(changed),
-                    "unchanged": len(unchanged),
-                    "created_solution": created is not None,
-                },
+                solution.id,
+                details={"name": solution.name, "launch_id": launch.id},
             )
-            return AhaImported(
-                solution_id=target,
-                created_solution=created is not None,
-                source=SourceRef(id=source.id, kind=source.kind, label=source.label, seq=source.seq),
-                added=tuple(added),
-                changed=tuple(changed),
-                unchanged=tuple(unchanged),
-                tier_hint=hint,
+            outcome.created.append(SolutionCreated(i, solution.id, launch.id))
+        else:
+            solution = existing
+            if moving:
+                solution = move_solution_in(uow, ctx.actor, solution, launch.id, ctx.now)
+                outcome.moved.append(SolutionMoved(i, solution.id, existing.launch_id, launch.id))
+            if linking:
+                solution = _link(uow, ctx.actor, solution, pair, ctx.now)
+            elif reference_changed:
+                solution = uow.solutions.set_aha_ids(solution.id, pair[0], pair[1], at=ctx.now)
+        written = self._write_facts(
+            uow,
+            ctx.actor,
+            solution.id,
+            drafts,
+            upload=ctx.upload,
+            sheet=ctx.request.sheet,
+            row_index=i,
+            label=label,
+            columns=plan.columns,
+            include_ignored=ctx.request.include_ignored,
+            exclude=ctx.request.exclude,
+            created=existing is None,
+            flags={"reference_changed": reference_changed, "linked": linking, "launch_id": launch.id},
+        )
+        if existing is not None:
+            outcome.updated.append(
+                SolutionUpdated(i, solution.id, written.source is None, reference_changed, linking)
             )
+        hint = _tier_hint(plan.table, i, plan.columns, ctx.config, ctx.tiers)
+        if choice.apply_tier and hint is not None and solution.tier_key != hint:
+            set_tier_in(uow, ctx.actor, solution, hint, ctx.now)
+            outcome.tiers.append(TierApplied(i, solution.id, hint))
+        ctx.solutions[solution.id] = solution
+        return None
 
     # ------------------------------------------------------------------ helpers
+    def _write_facts(
+        self,
+        uow: UnitOfWork,
+        actor: Actor,
+        target: str,
+        drafts: Sequence[FactDraft],
+        *,
+        upload: AhaUpload,
+        sheet: str,
+        row_index: int,
+        label: str | None,
+        columns: Sequence[ColumnInfo],
+        include_ignored: Collection[str],
+        exclude: Collection[str],
+        created: bool,
+        flags: Mapping[str, Any],
+    ) -> _Written:
+        """One row's facts into ``target``, in the caller's unit of work: one ``aha_file`` source holding
+        the new and changed values, and ``import.aha_row_imported`` with the counts. When every value is
+        already the fact's current one (and the solution already existed) nothing is written."""
+        current = {fact.keypath: fact.value_hash for fact in uow.context.current_facts(target)}
+        if not created and all(current.get(d.keypath) == value_hash(d.value) for d in drafts):
+            return _Written(None, [], [], [fact_display_id(d.keypath) for d in drafts])
+        shown = label or f"Row {row_index + 1}"
+        source = uow.context.add_source(
+            target,
+            "aha_file",
+            f"{shown} ({upload.filename})"[:LABEL_MAX_CHARS],
+            actor.id,
+            at=self._clock(),
+            blob_key=upload.blob_key,
+            meta=_source_meta(sheet, row_index, label, columns, include_ignored, exclude),
+        )
+        added: list[str] = []
+        changed: list[str] = []
+        unchanged: list[str] = []
+        for draft in drafts:
+            _, written = uow.context.add_fact_version(
+                target,
+                draft.keypath,
+                source_id=source.id,
+                label=draft.label,
+                value=draft.value,
+                context_key=draft.context_key,
+            )
+            bucket = unchanged if not written else changed if draft.keypath in current else added
+            bucket.append(fact_display_id(draft.keypath))
+        uow.audit.record(
+            actor,
+            AuditAction.IMPORT_AHA_ROW_IMPORTED,
+            SOLUTION_ENTITY,
+            target,
+            details={
+                "source_id": source.id,
+                "seq": source.seq,
+                "sheet": sheet,
+                "row_index": row_index,
+                "added": len(added),
+                "changed": len(changed),
+                "unchanged": len(unchanged),
+                "created_solution": created,
+                **flags,
+            },
+        )
+        return _Written(
+            SourceRef(id=source.id, kind=source.kind, label=source.label, seq=source.seq),
+            added,
+            changed,
+            unchanged,
+        )
+
+    def _store_upload(self, actor: Actor, name: str, data: bytes, sheets: int) -> str:
+        """Keep the bytes for ``actor`` (audited the first time they upload these exact bytes). Returns the
+        blob key."""
+        blob = self._blobs.put(data, suffix=file_suffix(name))
+        with self._uow_factory() as uow:
+            upload, is_new = uow.aha_uploads.record(actor.id, blob.key, name, blob.size, at=self._clock())
+            if is_new:  # previewing the same file again (another row) changes nothing, so it is not audited
+                uow.audit.record(
+                    actor,
+                    AuditAction.IMPORT_AHA_UPLOADED,
+                    AHA_UPLOAD_ENTITY,
+                    upload.id,
+                    details={"blob_key": blob.key, "size": blob.size},
+                )
+        log.info("aha_file_uploaded", blob_key=blob.key, size=blob.size, sheets=sheets)
+        return blob.key
+
     def _reading_setup(self) -> tuple[AhaColumnsConfig, Sequence[Tier]]:
         """The aliases the loaded catalog can use, and its tiers. ``NotFoundError`` with no catalog."""
         catalog = self._catalog.current
@@ -249,12 +860,128 @@ class AhaImportService:
         return upload
 
 
+@dataclass
+class _ImportContext:
+    """Everything one launch import's rows share."""
+
+    actor: Actor
+    request: LaunchImportRequest
+    plan: _Plan
+    config: AhaColumnsConfig
+    tiers: Sequence[Tier]
+    upload: AhaUpload
+    env: _Env
+    targets: dict[str, Launch | None]
+    by_id: dict[str, str]
+    by_ref: dict[str, str]
+    solutions: dict[str, Solution]
+    now: datetime
+
+
+@dataclass
+class _Outcome:
+    launches_created: list[LaunchCreated] = field(default_factory=list[LaunchCreated])
+    created: list[SolutionCreated] = field(default_factory=list[SolutionCreated])
+    updated: list[SolutionUpdated] = field(default_factory=list[SolutionUpdated])
+    moved: list[SolutionMoved] = field(default_factory=list[SolutionMoved])
+    tiers: list[TierApplied] = field(default_factory=list[TierApplied])
+    skipped: list[RowSkipped] = field(default_factory=list[RowSkipped])
+
+    def wrote_anything(self) -> bool:
+        """Whether anything changed. A re-import of an unchanged file changes nothing and isn't audited."""
+        return bool(
+            self.launches_created
+            or self.created
+            or self.moved
+            or self.tiers
+            or any(not u.unchanged or u.linked or u.reference_changed for u in self.updated)
+        )
+
+    def counts(self) -> dict[str, int]:
+        return {
+            "launches_created": len(self.launches_created),
+            "solutions_created": len(self.created),
+            "solutions_updated": sum(1 for u in self.updated if not u.unchanged),
+            "solutions_unchanged": sum(1 for u in self.updated if u.unchanged),
+            "solutions_moved": len(self.moved),
+            "tiers_set": len(self.tiers),
+            "skipped": len(self.skipped),
+        }
+
+    def result(self) -> LaunchImported:
+        return LaunchImported(
+            tuple(self.launches_created),
+            tuple(self.created),
+            tuple(self.updated),
+            tuple(self.moved),
+            tuple(self.tiers),
+            tuple(self.skipped),
+        )
+
+
+def _link(uow: UnitOfWork, actor: Actor, solution: Solution, pair: IdPair, now: datetime) -> Solution:
+    """A solution made by hand takes a row's Aha! identifiers: an explicit choice, audited."""
+    linked = uow.solutions.set_aha_ids(solution.id, pair[0], pair[1], at=now)
+    uow.audit.record(
+        actor,
+        AuditAction.SOLUTION_AHA_LINKED,
+        SOLUTION_ENTITY,
+        solution.id,
+        details={"aha_solution_id": pair[0], "aha_reference": pair[1]},
+    )
+    return linked
+
+
+def _plan_sheet(table: SheetTable, config: AhaColumnsConfig) -> _Plan:
+    where = row_columns(table, config)
+    ids = [row_ids(table, i, config, where) for i in range(len(table.rows))]
+    raw = [launch_value(table, i, config, where) or "" for i in range(len(table.rows))]
+    return _Plan(
+        table=table,
+        columns=classify_columns(table, config),
+        where=where,
+        ids=ids,
+        repeated=file_duplicates(ids),
+        groups=[normalize(value) for value in raw],
+        raw=raw,
+    )
+
+
+def _fact_counts(uow: UnitOfWork, solution: Solution | None, drafts: Sequence[FactDraft]) -> FactCounts:
+    """How many of the row's facts are new, different from the stored ones, or already the same."""
+    if solution is None:
+        return FactCounts(len(drafts), 0, 0)
+    current = {fact.keypath: fact.value_hash for fact in uow.context.current_facts(solution.id)}
+    added = changed = unchanged = 0
+    for draft in drafts:
+        stored = current.get(draft.keypath)
+        if stored is None:
+            added += 1
+        elif stored != value_hash(draft.value):
+            changed += 1
+        else:
+            unchanged += 1
+    return FactCounts(added, changed, unchanged)
+
+
+def _require_columns(table: SheetTable, config: AhaColumnsConfig, where: RowColumns | None = None) -> None:
+    """``MissingColumnsError`` naming every required header the sheet lacks."""
+    missing = required_columns(table, config, where)
+    if missing:
+        raise MissingColumnsError(missing, expected_headers(config))
+
+
 def _select(
-    tables: Sequence[SheetTable], sheet: str | None, row: int | None
+    tables: Sequence[SheetTable], sheet: str | None, row: int | None, config: AhaColumnsConfig
 ) -> tuple[SheetTable, int] | None:
-    """The table and row a preview details. The first table with data and its first row unless asked."""
+    """The table and row a preview details. Unless asked, the first table with data that has every required
+    column (else the first with data), and its first row."""
     if sheet is None:
-        table = next((t for t in tables if t.rows), tables[0])
+        table = (
+            next((t for t in tables if t.rows and not required_columns(t, config)), None)
+            or next((t for t in tables if t.rows), None)
+            or tables[0]
+        )
     else:
         found = next((t for t in tables if t.name == sheet), None)
         if found is None:
@@ -277,6 +1004,7 @@ def _summary(table: SheetTable, config: AhaColumnsConfig) -> SheetSummary:
         row_count=len(table.rows),
         columns=table.headers,
         rows=tuple(RowRef(i, row_label(table, i, config) or f"Row {i + 1}") for i in range(count)),
+        missing_required=tuple(required_columns(table, config)),
     )
 
 

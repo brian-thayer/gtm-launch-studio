@@ -110,12 +110,14 @@ def get_aha_import_service(
     catalog: CatalogServiceDep,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> AhaImportService:
-    """Built per request. ``aha_columns.yaml`` is read each time (a few lines), so an edit to the aliases
-    applies at once; a broken file is a 422 naming it. The blob store and the reader do no IO until used."""
+    """Built per request. ``aha_columns.yaml`` and ``launch_naming.yaml`` are read each time (a few lines),
+    so an edit applies at once; a broken file is a 422 naming it. The blob store and the reader do no IO
+    until used."""
     return AhaImportService(
         uow_factory,
         catalog,
         load_aha_columns(settings.aha_columns_file),
+        naming=load_launch_naming(settings.launch_naming_file),
         blobs=build_blob_store(settings),
         reader=build_aha_reader(settings),
         limits=aha_limits(settings),

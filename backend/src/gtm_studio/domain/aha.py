@@ -9,9 +9,9 @@ fact with a catalog context key: it never renames, drops or duplicates one. Colu
 
 import re
 import unicodedata
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Literal
+from typing import Any, Literal
 
 from gtm_studio.domain.catalog import Tier
 from gtm_studio.domain.errors import InvalidInputError
@@ -40,6 +40,7 @@ class AhaLimits:
     max_rows: int = 5_000  # data rows in one sheet
     max_columns: int = 200
     max_row_facts: int = 400  # the facts one imported row may produce, long cells counted in pieces
+    max_import_rows: int = 500  # the rows one launch import may write (ADR-0010: a cost and time cap)
     chunk_chars: int = 2_500  # a longer cell is split at this size (the document chunker's limit)
 
 
@@ -62,16 +63,35 @@ class Concept:
 
 
 @dataclass(frozen=True)
+class RowField:
+    """A column the app itself reads from every row, apart from the facts (the Aha! identifiers and the
+    launch name; ADR-0010). ``aliases`` are in precedence order: the first non-blank value wins, so a
+    file's roll-up launch name only counts when the product launch name is blank. ``required`` refuses a
+    sheet that has none of the aliases as a header."""
+
+    aliases: tuple[str, ...]
+    required: bool = False
+
+
+@dataclass(frozen=True)
 class AhaColumnsConfig:
     """``config/aha_columns.yaml`` as values. ``ignore_patterns`` are regular expressions that must match a
     whole *normalised* header (``normalise_header``); ``record_prefixes`` are the record types an export may
-    put before a header (``Feature launch tier``)."""
+    put before a header (``Feature launch tier``). A config with no ``solution_id`` and ``solution_reference``
+    reads no identifiers (the pre-launch behaviour); the shipped file names both and requires them."""
 
     row_name_aliases: tuple[str, ...] = ()
     concepts: tuple[Concept, ...] = ()
     ignore_patterns: tuple[str, ...] = ()
     record_prefixes: tuple[str, ...] = ()
     tier_context_key: str | None = None  # the concept whose value is read as a tier hint
+    solution_id: RowField | None = None
+    solution_reference: RowField | None = None
+    launch_name: RowField | None = None
+
+    @property
+    def reads_identifiers(self) -> bool:
+        return self.solution_id is not None and self.solution_reference is not None
 
     def restricted_to(self, known_keys: Collection[str]) -> tuple["AhaColumnsConfig", tuple[str, ...]]:
         """The config without the concepts whose context key the catalog doesn't have, and those keys.
@@ -126,6 +146,7 @@ class SheetSummary:
     row_count: int
     columns: tuple[str, ...]
     rows: tuple[RowRef, ...]  # the first ``PICKER_ROWS``
+    missing_required: tuple[str, ...] = ()  # headers the sheet lacks and the config requires (ADR-0010)
 
 
 @dataclass(frozen=True)
@@ -165,6 +186,8 @@ class AhaImported:
     changed: tuple[str, ...]
     unchanged: tuple[str, ...]
     tier_hint: str | None
+    reference_changed: bool = False  # the row's Solution reference # replaced the one stored for its ID
+    linked: bool = False  # a solution made by hand took the row's Aha! identifiers
 
 
 # ---------------------------------------------------------------- headers
@@ -346,3 +369,173 @@ def tier_hint(value: str, tiers: Sequence[Tier]) -> str | None:
             if tier.rank == number:
                 return tier.key
     return None
+
+
+# ---------------------------------------------------------------- identifiers and launches (ADR-0010)
+ID_MAX_CHARS = 100  # what ``solutions.aha_solution_id`` and ``aha_reference`` hold
+LAUNCH_VALUE_MAX_CHARS = 200
+
+IdPair = tuple[str, str]
+"""``(Aha! Solution ID, Solution reference #)`` of one row: both filled."""
+
+
+class MissingColumnsError(InvalidInputError):
+    """A sheet lacks columns the config requires. ``detail`` names them (a person adds them to the Aha!
+    export), and ``extra`` carries ``missing_required`` and ``expected_headers`` for the client."""
+
+    def __init__(self, missing: Sequence[str], expected: Mapping[str, Sequence[str]]) -> None:
+        names = " and ".join(missing)
+        super().__init__(
+            f"The export has no {names} column. Add it to the Aha! export and upload the file again."
+            if len(missing) == 1
+            else f"The export has no {names} columns. Add them to the Aha! export and upload the file again."
+        )
+        self.extra: dict[str, Any] = {
+            "missing_required": list(missing),
+            "expected_headers": {key: list(headers) for key, headers in expected.items()},
+        }
+
+
+@dataclass(frozen=True)
+class RowColumns:
+    """Where a table keeps the columns the app reads itself: the column indexes of each field, in alias
+    order. Built once per table (``row_columns``), because a sheet may have thousands of rows."""
+
+    solution_id: tuple[int, ...]
+    reference: tuple[int, ...]
+    launch: tuple[int, ...]
+
+
+def _field_indexes(
+    normalised: Sequence[str], field: RowField | None, prefixes: Sequence[str]
+) -> tuple[int, ...]:
+    if field is None:
+        return ()
+    found: list[int] = []
+    for alias in field.aliases:
+        targets = _alias_targets(alias, prefixes)
+        index = _matching_column(normalised, [*targets[0], *targets[1]], range(len(normalised)))
+        if index is not None and index not in found:
+            found.append(index)
+    return tuple(found)
+
+
+def row_columns(table: SheetTable, config: AhaColumnsConfig) -> RowColumns:
+    normalised = [normalise_header(h) for h in table.headers]
+    prefixes = config.record_prefixes
+    return RowColumns(
+        solution_id=_field_indexes(normalised, config.solution_id, prefixes),
+        reference=_field_indexes(normalised, config.solution_reference, prefixes),
+        launch=_field_indexes(normalised, config.launch_name, prefixes),
+    )
+
+
+def expected_headers(config: AhaColumnsConfig) -> dict[str, list[str]]:
+    """The headers each required field accepts, in precedence order, by field name."""
+    fields = {
+        "solution_id": config.solution_id,
+        "solution_reference": config.solution_reference,
+        "launch_name": config.launch_name,
+    }
+    return {name: list(f.aliases) for name, f in fields.items() if f is not None and f.required}
+
+
+def required_columns(
+    table: SheetTable, config: AhaColumnsConfig, columns: RowColumns | None = None
+) -> list[str]:
+    """The headers (each required field's first alias) the table has no column for, in config order. Empty
+    when the table is complete or the config requires nothing."""
+    found = columns or row_columns(table, config)
+    fields = (
+        (config.solution_id, found.solution_id),
+        (config.solution_reference, found.reference),
+        (config.launch_name, found.launch),
+    )
+    return [f.aliases[0] for f, indexes in fields if f is not None and f.required and not indexes]
+
+
+def _first_value(row: Sequence[Cell], indexes: Sequence[int]) -> str | None:
+    for index in indexes:
+        if index < len(row) and row[index]:
+            text = " ".join(cell_text(row[index]).split())
+            if text:
+                return text
+    return None
+
+
+def row_ids(
+    table: SheetTable, row_index: int, config: AhaColumnsConfig, columns: RowColumns | None = None
+) -> IdPair | None:
+    """The row's ``(Solution ID, Solution reference #)``, or None when either is blank, longer than
+    ``ID_MAX_CHARS`` or the config reads no identifiers. The first filled alias wins."""
+    if not config.reads_identifiers:
+        return None
+    found = columns or row_columns(table, config)
+    row = table.rows[row_index]
+    solution_id = _first_value(row, found.solution_id)
+    reference = _first_value(row, found.reference)
+    if solution_id is None or reference is None:
+        return None
+    if len(solution_id) > ID_MAX_CHARS or len(reference) > ID_MAX_CHARS:
+        return None
+    return solution_id, reference
+
+
+def launch_value(
+    table: SheetTable, row_index: int, config: AhaColumnsConfig, columns: RowColumns | None = None
+) -> str | None:
+    """The row's launch name: the first non-blank cell among the ``launch_name`` aliases, in precedence
+    order, on one line. None when there is none."""
+    found = columns or row_columns(table, config)
+    value = _first_value(table.rows[row_index], found.launch)
+    return None if value is None else _clip(value, LAUNCH_VALUE_MAX_CHARS)
+
+
+RowMatchKind = Literal["new", "update", "unchanged", "reference_changed", "conflict", "missing_id"]
+
+
+@dataclass(frozen=True)
+class RowMatch:
+    """How a row relates to the solutions already stored. ``solution_id`` is the solution it would update.
+    ``unchanged`` is never returned by ``match_row``: the service decides it after planning the facts."""
+
+    kind: RowMatchKind
+    solution_id: str | None = None
+
+
+def match_row(ids: IdPair | None, by_id: Mapping[str, str], by_reference: Mapping[str, str]) -> RowMatch:
+    """Match a row to a stored solution by the Aha! Solution ID first, because it stays stable.
+
+    ``by_id`` and ``by_reference`` map an Aha! identifier to the solution that holds it. No identifiers is
+    ``missing_id``. A known ID with its stored reference is ``update``; with another or no stored reference
+    it is ``reference_changed``. A known ID whose reference belongs to a different solution, and an unknown
+    ID whose reference belongs to any solution, are ``conflict``. Otherwise ``new``.
+    """
+    if ids is None:
+        return RowMatch("missing_id")
+    solution_id, reference = ids
+    by_the_id = by_id.get(solution_id)
+    by_the_reference = by_reference.get(reference)
+    if by_the_id is None:
+        return RowMatch("conflict", by_the_reference) if by_the_reference is not None else RowMatch("new")
+    if by_the_reference is None:
+        return RowMatch("reference_changed", by_the_id)
+    return RowMatch("update", by_the_id) if by_the_reference == by_the_id else RowMatch("conflict", by_the_id)
+
+
+def file_duplicates(ids_by_row: Sequence[IdPair | None]) -> set[int]:
+    """The rows (by position) whose Solution ID or reference # an earlier row of the same file already has:
+    the first one is kept and the later ones are blocked, so one import never writes the same solution
+    twice."""
+    seen_ids: set[str] = set()
+    seen_references: set[str] = set()
+    repeated: set[int] = set()
+    for index, ids in enumerate(ids_by_row):
+        if ids is None:
+            continue
+        if ids[0] in seen_ids or ids[1] in seen_references:
+            repeated.add(index)
+            continue
+        seen_ids.add(ids[0])
+        seen_references.add(ids[1])
+    return repeated

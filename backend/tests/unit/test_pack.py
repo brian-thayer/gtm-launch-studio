@@ -196,6 +196,8 @@ def test_the_manifest_gives_each_assets_provenance_and_what_is_missing() -> None
             "files": ["external/release-notes.html"],
             "not_rendered": [],
             "draft_id": "draft-release_notes",
+            "aha_solution_id": None,
+            "aha_reference": None,
             "version": 3,
             "snapshot_id": "snap-1",
             "snapshot_hash": "s" * 12,
@@ -230,6 +232,21 @@ def test_the_manifest_gives_each_assets_provenance_and_what_is_missing() -> None
             "reason": "no asset type is defined for it yet",
         },
     ]
+
+
+def test_the_manifest_names_the_aha_solution_a_draft_was_written_for() -> None:
+    asset = _asset()
+    linked = replace(
+        asset,
+        version=replace(asset.version, aha_solution_id="7100000000000000001", aha_reference="SOL-1"),
+    )
+
+    manifest = json.loads(
+        _open(build_pack(_contents(linked), THEME, "primary").content).read(f"recording-pause/{MANIFEST}")
+    )
+
+    entry = manifest["assets"][0]
+    assert (entry["aha_solution_id"], entry["aha_reference"]) == ("7100000000000000001", "SOL-1")
 
 
 def test_a_format_that_cannot_be_made_is_listed_and_the_rest_of_the_pack_is_kept() -> None:

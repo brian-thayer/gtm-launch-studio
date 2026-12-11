@@ -97,6 +97,7 @@ def test_a_preview_describes_the_sheets_and_how_the_columns_are_read(login_as: L
             "row_count": 2,
             "columns": HEADERS,
             "rows": [{"index": 0, "label": "Alpha"}, {"index": 1, "label": "Beta"}],
+            "missing_required": [],
         }
     ]
     selected = body["selected"]

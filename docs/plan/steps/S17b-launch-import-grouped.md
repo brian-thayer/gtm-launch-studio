@@ -1,6 +1,6 @@
 # S17b: File-first Aha! import grouped by launch, with required Solution IDs
 
-Status: todo
+Status: done
 Milestone: ML
 Depends on: S16b
 Human in the loop: yes:
@@ -69,15 +69,15 @@ The real exports hold up to 308 rows across six launch names. Importing them one
 - **Audit:** one `import.launch_rows` event (counts only, no cell text), plus the existing per-solution `import.*`, `solution.created`, `solution.tier_set`, `solution.moved` and `launch.*` events.
 
 ## Acceptance criteria
-- [ ] A file without `Solution ID` or `Solution reference #` is a 422 naming both headers, from both the launch preview and the single-row preview.
-- [ ] Rows group by the first non-blank launch-name column. `R1.2027` and `r1.2027 ` form one normalised group. `R1 2027` is suggested as a near match. `Parking lot` and blank default to Skip.
-- [ ] Re-importing the same file creates nothing new. Each row is `unchanged`.
-- [ ] A row whose reference # changed under the same ID is `reference_changed`: updated, and reported.
-- [ ] An ID and a reference # that point at two solutions is `conflict`, and it is refused even if included.
-- [ ] A tier is set only for rows with `apply_tier`. A row's launch change needs `confirm_move`.
-- [ ] Importing 11 rows across 2 launches is one transaction. A failure in row 9 leaves nothing written (a test forces it).
-- [ ] New asset versions and the pack manifest carry the solution's Aha! IDs.
-- [ ] No import queues a job (a test counts jobs).
+- [x] A file without `Solution ID` or `Solution reference #` is a 422 naming both headers, from both the launch preview and the single-row preview.
+- [x] Rows group by the first non-blank launch-name column. `R1.2027` and `r1.2027 ` form one normalised group. `R1 2027` is suggested as a near match. `Parking lot` and blank default to Skip.
+- [x] Re-importing the same file creates nothing new. Each row is `unchanged`.
+- [x] A row whose reference # changed under the same ID is `reference_changed`: updated, and reported.
+- [x] An ID and a reference # that point at two solutions is `conflict`, and it is refused even if included.
+- [x] A tier is set only for rows with `apply_tier`. A row's launch change needs `confirm_move`.
+- [x] Importing 11 rows across 2 launches is one transaction. A failure in row 9 leaves nothing written (a test forces it).
+- [x] New asset versions and the pack manifest carry the solution's Aha! IDs.
+- [x] No import queues a job (a test counts jobs).
 
 ## Verification
 ```bash
@@ -93,3 +93,30 @@ uv run gtm openapi > ../frontend/openapi.json && cd ../frontend && npm run gen:a
 - The Aha! API (S25).
 
 ## Notes
+
+**Done 2026-12-11.** The user's fresh export (`aha_list_features_261211181651.xlsx`, one `Report` sheet, 75 rows, 75 distinct 19-digit IDs, every `Product launch name` `R1.2027`, `Roll-up product launch name` blank on 4 rows, no `Release` column) met the human-in-the-loop item. The two older CSVs in that folder still have no ID columns, so `test_aha_real_exports.py` skips them with that reason; the new file runs.
+
+### Deviations
+- **`row_fields`, not `concepts`.** The identifiers and the launch name are not catalog context keys, so they have their own `row_fields` section in `config/aha_columns.yaml` (`solution_id`, `solution_reference`, `launch_name`; `required: true` on the first two; precedence is the order of the aliases). The loader rejects one header under two fields and one identifier without the other. A config with no `row_fields` requires nothing, which keeps the older tests and configs working. The card's second aliases (`Solution id`, `Solution reference`) are not listed: header matching ignores case and punctuation, so they add nothing. In YAML a header with `#` must be quoted.
+- **The 422 body for missing columns** is `{"detail", "missing_required", "expected_headers"}`. `DomainError` gained an `extra` dict and `api/errors.py` merges it into the body. The route description documents it; there is no typed OpenAPI model for it (follow-up).
+- **`MissingColumnsError` is raised before the upload is stored**, so a refused file leaves no blob and no `aha_uploads` row. `SheetSummary.missing_required` lets the picker prefer the sheet that has the columns.
+- **A near match or no match defaults to a new launch named from the file**, never an automatic merge. A launch the importer is not a member of is shown as matched (so the dialog can say so) but its default is Skip.
+- **One transaction through `*_in(uow, ...)` helpers** in `services/launches.py` (`create_launch_in`, `add_alias_in`, `may_move`, `move_solution_in`) and `services/solutions.py` (`set_tier_in`). The one-at-a-time service methods call them, so behaviour is unchanged and the audit events are the same.
+- **`GTM_AHA_MAX_IMPORT_ROWS`** (500, `AhaLimits.max_import_rows`) is the "row cap from config"; the README row for the Aha! limits has it.
+- **Rows that can't be imported never raise.** Missing ID, conflict, a later row repeating an ID or reference # in the same file, a solution in a launch the importer is not in, a bad link, no values, too many facts, an unconfirmed move and a move the importer may not make are each a `skipped` entry. Structural problems (unknown or archived launch, a launch name another launch has, a row the sheet lacks, too many rows, an alias without owner rights) abort and write nothing.
+- **Linking a solution made by hand** is `RowChoice.link_to_solution_id` (audited `solution.aha_linked`); one that already has Aha! IDs can't be linked.
+- **The ID and launch columns are still imported as facts** (`aha.solution_id` and so on), like every other non-empty cell.
+- **`services/aha.py` is about 1,080 lines** after the step (it was about 450).
+
+### Follow-ups
+- A typed OpenAPI model for the 422 missing-columns body (S27d needs it to show the expected headers).
+- Decide whether the ID, reference # and launch columns should stay out of the drafting context (they are facts now; the planner does not use them).
+- An XLSX number cell over 15 digits has already lost precision in the file, and `_scalar_text` writes a float with `repr`: consider refusing scientific notation in an ID cell, and say "export the ID as text" in the 422.
+- Inside one import the stored `by_reference` lookup is conservative: a reference # changed by an earlier row of the same file is not seen by a later one, so such a later row is skipped as a conflict. It is safe; revisit if real files do this.
+- `launch-preview` re-reads and re-plans the whole file per page (as the card says). Cache the plan if 500-row files feel slow.
+- Split `services/aha.py` (the launch import is the natural cut).
+- A launch-level "can save alias" flag, so the UI can disable the option for a member instead of failing the import.
+- For S17c: every `Solution ID` in the stored upload is now a stable key, so an import record can list rows by ID and a retirement pass can compare file against solution by ID.
+- `SolutionResponse` does not carry `aha_solution_id` and `aha_reference` yet, so the S27b Solutions tab's "Aha! reference" column still reads "(None)". Add both fields to the response (and the launch's solution list) in S27d.
+- `launch_import` creates a launch for every `create` group, even when every row of that group is then skipped (an unconfirmed move) or the group names a value the file lacks. Consider creating a launch only when a row lands in it, or refusing a group the file lacks.
+- `file_duplicates` runs over every row of the sheet, not only the ticked ones: a later ticked row stays blocked as repeated when the earlier row with the same ID is unticked. Safe and conservative; say so in the reason if users meet it.

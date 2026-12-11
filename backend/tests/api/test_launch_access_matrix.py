@@ -186,7 +186,13 @@ def test_the_aha_import_into_a_launchs_solution_needs_membership(
     login_as: LoginAs, settings: Settings
 ) -> None:
     world = _build_world(login_as, settings)
-    export = {"file": ("export.csv", b"Solution name,Colour\nAlpha,Blue\n", "text/csv")}
+    export = {
+        "file": (
+            "export.csv",
+            b"Solution name,Solution ID,Solution reference #,Colour\nAlpha,7001,SOL-1,Blue\n",
+            "text/csv",
+        )
+    }
 
     results: dict[str, int] = {}
     for who in ("member", "stranger"):

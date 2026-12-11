@@ -96,7 +96,7 @@ The dashboard lists the user's launches with aggregate readiness. Access is by l
 |---|---|---|---|---|
 | S16b | Launches: model, membership, access, naming rules and aliases (backend) | done | S43b | confirm the naming pattern and non-launch values |
 | S27b | Launches dashboard and launch page shell | done (2026-12-11; the user's review of the page structure is open, see the card's Notes) | S16b | review the page structure |
-| S17b | File-first Aha! import grouped by launch, required Solution ID and reference #, moves, tier | todo | S16b | **re-export the Aha! samples with Solution ID and Solution reference #**; confirm the aliases |
+| S17b | File-first Aha! import grouped by launch, required Solution ID and reference #, moves, tier | done (2026-12-11) | S16b | confirm the aliases in `config/aha_columns.yaml` `row_fields` (the re-exported sample arrived) |
 | S17c | Import records, per-import change report, fact retirement | todo | S17b | |
 | S27d | Aha! import wizard and import history | todo | S17c, S27b | |
 | S32c | Launch board read model, launch activity, selective launch-wide drafting | todo | S17c | pick the per-request job cap |

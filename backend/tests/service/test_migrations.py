@@ -39,7 +39,8 @@ def _tables(engine: Engine) -> set[str]:
 
 def _solution_before_launches(session: Session, user_id: str) -> str:
     """Write a solution row the way the schema had it before ``0012_launches`` (no ``launch_id`` column).
-    The ORM model always writes ``launch_id`` now, so an old-schema test can't use it. Returns the ID."""
+    The ORM model always writes ``launch_id`` and the Aha! columns now, so an old-schema test can't use it.
+    Returns the ID."""
     solution_id = str(uuid.uuid4())
     now = utcnow()
     session.execute(
@@ -69,7 +70,7 @@ def test_a_fresh_database_is_not_migrated_and_asking_does_not_create_it(
 
 
 def test_upgrade_creates_app_meta_with_an_install_id(settings: Settings, migrated_engine: Engine) -> None:
-    assert migrate.current(settings) == "0012_launches" == migrate.head(settings)
+    assert migrate.current(settings) == "0013_solution_aha_ids" == migrate.head(settings)
     assert {
         "app_meta",
         "alembic_version",
@@ -163,8 +164,8 @@ def test_a_database_at_0008_with_drafts_upgrades_to_0009_and_keeps_every_row(set
             asset = Asset(solution_id=solution_id, asset_type_key="brief")
             session.add_all([snapshot, call, asset])
             session.flush()
-            session.add(
-                AssetVersion(
+            session.execute(  # a core insert: the ORM row also writes the Aha! columns (0013)
+                insert(AssetVersion).values(
                     asset_id=asset.id,
                     version=1,
                     snapshot_id=snapshot.id,
@@ -305,8 +306,9 @@ def test_a_database_at_0011_upgrades_to_0012_and_its_solutions_stay_in_no_launch
 
         migrate.upgrade(settings)
 
-        assert migrate.current(settings) == "0012_launches"
+        assert migrate.current(settings) == "0013_solution_aha_ids"
         with engine.connect() as connection:
+            assert connection.execute(text("SELECT count(*) FROM solutions")).scalar() == 1  # (0013 keeps it)
             assert connection.execute(text("SELECT id, launch_id FROM solutions")).all() == [
                 (solution_id, None)
             ]
@@ -338,6 +340,54 @@ def test_a_database_at_0011_upgrades_to_0012_and_its_solutions_stay_in_no_launch
             session.rollback()
             session.add(LaunchMember(launch_id=launch.id, user_id=user_id, role="member", created_at=now))
             with pytest.raises(IntegrityError):  # a person is a member of a launch once
+                session.commit()
+    finally:
+        engine.dispose()
+
+
+def test_a_database_at_0012_upgrades_to_0013_and_its_solutions_have_no_aha_ids(settings: Settings) -> None:
+    """``solutions`` gains two unique, nullable Aha! identifiers and ``asset_versions`` two plain ones (S17b).
+    A copy-and-rename of a table everything references must lose no row, and a solution made by hand (NULL
+    identifiers) is allowed any number of times while a real identifier belongs to one solution only."""
+    migrate.upgrade(settings, "0012_launches")
+    engine = make_engine(settings)
+    try:
+        with Session(engine) as session:
+            user = User(email="a@example.test", display_name="A", auth_provider="dev")
+            session.add(user)
+            session.flush()
+            solution_id = _solution_before_launches(session, user.id)
+            session.commit()
+            user_id = user.id
+
+        migrate.upgrade(settings)
+
+        assert migrate.current(settings) == "0013_solution_aha_ids"
+        with engine.connect() as connection:
+            assert connection.execute(
+                text("SELECT id, aha_solution_id, aha_reference FROM solutions")
+            ).all() == [(solution_id, None, None)]
+            assert connection.execute(text("PRAGMA foreign_key_check")).fetchall() == []
+        version_columns = {column["name"] for column in inspect(engine).get_columns("asset_versions")}
+        assert {"aha_solution_id", "aha_reference"} <= version_columns
+        with Session(engine) as session:
+            session.add_all(
+                [Solution(name=f"By hand {n}", created_by_user_id=user_id) for n in range(2)]
+            )  # NULL identifiers repeat freely
+            session.add(
+                Solution(name="A", created_by_user_id=user_id, aha_solution_id="1", aha_reference="X-1")
+            )
+            session.commit()
+            session.add(
+                Solution(name="B", created_by_user_id=user_id, aha_solution_id="1", aha_reference="X-2")
+            )
+            with pytest.raises(IntegrityError):  # one Aha! Solution ID is one solution
+                session.commit()
+            session.rollback()
+            session.add(
+                Solution(name="C", created_by_user_id=user_id, aha_solution_id="2", aha_reference="X-1")
+            )
+            with pytest.raises(IntegrityError):  # and so is one reference #
                 session.commit()
     finally:
         engine.dispose()

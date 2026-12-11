@@ -16,7 +16,25 @@ from gtm_studio.domain.identity import Actor, Permission
 from gtm_studio.domain.solution import SOLUTION_ENTITY, Solution, clean_name_and_description
 from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.launches import LaunchAccess
-from gtm_studio.services.ports import UnitOfWorkFactory
+from gtm_studio.services.ports import UnitOfWork, UnitOfWorkFactory
+
+
+def set_tier_in(uow: UnitOfWork, actor: Actor, solution: Solution, tier_key: str, now: datetime) -> Solution:
+    """``SolutionService.set_tier`` inside ``uow``, for a solution the caller has loaded and checked access
+    to, and a tier key it has checked against the catalog. Setting the tier it already has does nothing."""
+    if solution.tier_key == tier_key:
+        return solution
+    updated = uow.solutions.set_tier(solution.id, tier_key, actor.id, at=now)
+    uow.audit.record(
+        actor,
+        AuditAction.SOLUTION_TIER_SET,
+        SOLUTION_ENTITY,
+        solution.id,
+        details={"old_tier_key": solution.tier_key, "new_tier_key": tier_key},
+        before={"tier_key": solution.tier_key},
+        after={"tier_key": tier_key},
+    )
+    return updated
 
 
 class SolutionService:
@@ -72,19 +90,7 @@ class SolutionService:
             if solution is None:
                 raise NotFoundError("no such solution")
             LaunchAccess.require(uow, actor, solution)
-            if solution.tier_key == tier_key:
-                return solution
-            updated = uow.solutions.set_tier(solution_id, tier_key, actor.id, at=self._clock())
-            uow.audit.record(
-                actor,
-                AuditAction.SOLUTION_TIER_SET,
-                SOLUTION_ENTITY,
-                solution_id,
-                details={"old_tier_key": solution.tier_key, "new_tier_key": tier_key},
-                before={"tier_key": solution.tier_key},
-                after={"tier_key": tier_key},
-            )
-        return updated
+            return set_tier_in(uow, actor, solution, tier_key, self._clock())
 
     def set_optional_asset(self, actor: Actor, solution_id: str, asset_key: str, opted_in: bool) -> bool:
         """Opt the solution into an optional asset of its tier, or out of it, and audit the change. It only

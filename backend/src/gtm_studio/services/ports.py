@@ -223,9 +223,25 @@ class SolutionRepository(Protocol):
         *,
         at: datetime,
         launch_id: str | None = None,
-    ) -> Solution: ...
+        aha_solution_id: str | None = None,
+        aha_reference: str | None = None,
+    ) -> Solution:
+        """``ConflictError`` when another solution already holds the Aha! Solution ID or reference #."""
+        ...
 
     def get(self, solution_id: str) -> Solution | None: ...
+
+    def find_by_aha(self, solution_ids: Collection[str], references: Collection[str]) -> list[Solution]:
+        """Every solution that holds one of these Aha! Solution IDs or one of these reference #s (an ID and
+        a reference may point at different solutions), ordered by ID."""
+        ...
+
+    def set_aha_ids(
+        self, solution_id: str, aha_solution_id: str, aha_reference: str, *, at: datetime
+    ) -> Solution:
+        """Store the Aha! identifiers (a first link, or a changed reference #). The solution must exist.
+        ``ConflictError`` when another solution holds either value."""
+        ...
 
     def list_all(self) -> list[Solution]:
         """Newest first (ties by ID)."""

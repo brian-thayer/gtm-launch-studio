@@ -13,4 +13,6 @@ These files were copied from the first POC (`../GTM Operating System/`). They ar
 | `knowledge/` | Fictional competitor profiles, personas and customer-voice notes for the knowledge base | S26 |
 | `catalog/` | The demo GTM catalog: 8 gates, 3 tiers and 11 asset types, converted from the old POC config. Every file starts with a `DEMO ONLY` marker. Validate it with `uv run gtm catalog validate --path ../fixtures/demo/catalog` (11 "no gold examples" warnings are expected). The old company name appears only in `catalog/brand/` | S10b, S15, S15b, e2e |
 
+Every sample carries the two columns an import requires since S17b: `Solution ID` (a 19-digit text value, as Aha! exports it) and `Solution reference #` (a reference such as `SOL-1`). Both are invented (the ID is derived from the reference by `make_samples.reference.py`), so they never match a real Aha! record.
+
 When the user supplies real Aha! exports, add them as private local files. Never put them here.

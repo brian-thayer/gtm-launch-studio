@@ -90,6 +90,9 @@ class Solution:
     created_at: datetime
     updated_at: datetime
     launch_id: str | None = None  # the launch it belongs to (ADR-0010); None keeps today's open access
+    # The Aha! identifiers of the record it was imported from (ADR-0010); both None for one made by hand.
+    aha_solution_id: str | None = None
+    aha_reference: str | None = None
 
 
 @dataclass(frozen=True)

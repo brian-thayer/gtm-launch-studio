@@ -40,4 +40,7 @@ class AssetVersion(IdMixin, Base):
     llm_call_id: Mapped[str | None] = mapped_column(ForeignKey("llm_calls.id"), default=None)
     # NULL when the system drafted it (`gtm solution generate`), like an audit event with no actor.
     created_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), default=None)
+    # The solution's Aha! identifiers when the draft was written (S17b): provenance, never updated.
+    aha_solution_id: Mapped[str | None] = mapped_column(String(100), default=None)
+    aha_reference: Mapped[str | None] = mapped_column(String(100), default=None)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

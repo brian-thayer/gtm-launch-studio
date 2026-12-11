@@ -1,0 +1,9 @@
+Solution status,Solution name,Product launch name,Solution ID,Solution reference #,Solution description,Roll-up product launch name,Solution comments
+In development,Guided setup,R1.2027,7100000000000000001,SOL-1,A step-by-step first-day checklist.,R1.2027,
+Planned,Scheduled report email,r1.2027 ,7100000000000000002,SOL-2,Reports by email.,R1.2027,
+Planned,Status page,R1 2027,7100000000000000003,SOL-3,A public page that shows service status.,,
+Shipped,Audit export,WF-R-5 2027 R!,7100000000000000004,SOL-4,Export the audit log.,,
+Idea,Dark mode,Parking lot,7100000000000000005,SOL-5,A dark theme.,,
+Idea,Saved filters,,7100000000000000006,SOL-6,Keep a filter between visits.,,
+Planned,Webhooks,,7100000000000000007,SOL-7,Call a URL when something changes.,R1.2027,
+Planned,Bulk edit,R2.2027,7100000000000000008,SOL-8,Change many records at once.,R2.2027,

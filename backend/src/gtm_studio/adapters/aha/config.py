@@ -9,9 +9,9 @@ import re
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
-from gtm_studio.domain.aha import AhaColumnsConfig, Concept
+from gtm_studio.domain.aha import AhaColumnsConfig, Concept, RowField, normalise_header
 from gtm_studio.domain.errors import InvalidInputError
 
 
@@ -27,9 +27,55 @@ class _ConceptFile(BaseModel):
     aliases: list[str] = Field(min_length=1)
 
 
+class _RowFieldFile(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    aliases: list[str] = Field(min_length=1)
+    required: bool = False
+
+    @field_validator("aliases")
+    @classmethod
+    def _clean_aliases(cls, aliases: list[str]) -> list[str]:
+        """Blank aliases are a mistake. A header written twice (``Solution ID`` and ``Solution id``: matching
+        ignores case and punctuation) keeps its first place, because the order is the precedence."""
+        kept: list[str] = []
+        seen: set[str] = set()
+        for alias in aliases:
+            key = normalise_header(alias)
+            if not key:
+                raise ValueError("an alias is empty")
+            if key not in seen:
+                seen.add(key)
+                kept.append(alias.strip())
+        return kept
+
+
+class _RowFields(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    solution_id: _RowFieldFile | None = None
+    solution_reference: _RowFieldFile | None = None
+    launch_name: _RowFieldFile | None = None
+
+    @model_validator(mode="after")
+    def _one_field_per_header(self) -> "_RowFields":
+        """One header can't be two fields: the same column would be an ID and a launch name."""
+        owner: dict[str, str] = {}
+        for name in ("solution_id", "solution_reference", "launch_name"):
+            field: _RowFieldFile | None = getattr(self, name)
+            for alias in field.aliases if field else ():
+                key = normalise_header(alias)
+                if owner.setdefault(key, name) != name:
+                    raise ValueError(f"{alias!r} is listed under both {owner[key]} and {name}")
+        if (self.solution_id is None) != (self.solution_reference is None):
+            raise ValueError("solution_id and solution_reference go together: name both or neither")
+        return self
+
+
 class _ColumnsFile(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+    row_fields: _RowFields = _RowFields()
     row_name: list[str] = []
     record_prefixes: list[str] = []
     tier_context_key: str | None = None
@@ -73,4 +119,11 @@ def load_aha_columns(path: Path) -> AhaColumnsConfig:
         ignore_patterns=tuple(parsed.ignore_columns),
         record_prefixes=tuple(parsed.record_prefixes),
         tier_context_key=parsed.tier_context_key,
+        solution_id=_row_field(parsed.row_fields.solution_id),
+        solution_reference=_row_field(parsed.row_fields.solution_reference),
+        launch_name=_row_field(parsed.row_fields.launch_name),
     )
+
+
+def _row_field(field: _RowFieldFile | None) -> RowField | None:
+    return None if field is None else RowField(tuple(field.aliases), field.required)

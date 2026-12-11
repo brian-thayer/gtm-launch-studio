@@ -18,6 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from gtm_studio.adapters.aha import LocalAhaTableReader
+from gtm_studio.adapters.launches import load_launch_naming
 from gtm_studio.adapters.storage import LocalBlobStore
 from gtm_studio.catalog.source import FileCatalogSource
 from gtm_studio.db.models.llm import LlmCall
@@ -31,7 +32,7 @@ from gtm_studio.services.aha import AhaImportService
 from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.identity import IdentityService, SeedSummary
 from gtm_studio.services.ports import UnitOfWorkFactory
-from gtm_studio.settings import Settings
+from gtm_studio.settings import REPO_ROOT, Settings
 
 PMM_ID = "00000000-0000-4000-8000-000000000003"
 PRODUCT_ID = "00000000-0000-4000-8000-000000000004"
@@ -108,6 +109,7 @@ def build_service(
         uow_factory,
         catalog,
         config,
+        naming=load_launch_naming(REPO_ROOT / "config" / "launch_naming.yaml"),
         blobs=LocalBlobStore(settings.storage_dir / "blobs"),
         reader=LocalAhaTableReader(limits),
         limits=limits,
@@ -302,6 +304,8 @@ def test_the_audit_event_has_counts_and_never_a_cells_text(
         "changed": 0,
         "unchanged": 0,
         "created_solution": True,
+        "reference_changed": False,
+        "linked": False,
     }
     text = json.dumps(imported.details)
     assert not any(cell in text for cell in ROW)

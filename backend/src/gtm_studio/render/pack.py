@@ -121,6 +121,8 @@ def _asset_entry(asset: PackAsset, files: list[str], not_rendered: list[dict[str
         "files": files,
         "not_rendered": not_rendered,
         "draft_id": version.id,
+        "aha_solution_id": version.aha_solution_id,
+        "aha_reference": version.aha_reference,
         "version": version.version,
         "snapshot_id": version.snapshot_id,
         "snapshot_hash": version.snapshot_hash,

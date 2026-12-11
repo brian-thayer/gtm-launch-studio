@@ -18,6 +18,7 @@ def aha_limits(settings: Settings) -> AhaLimits:
         max_rows=settings.aha_max_rows,
         max_columns=settings.aha_max_columns,
         max_row_facts=settings.aha_max_row_facts,
+        max_import_rows=settings.aha_max_import_rows,
         chunk_chars=settings.doc_chunk_chars,
     )
 

@@ -154,3 +154,78 @@ def test_the_setting_defaults_equal_the_limit_defaults() -> None:
 def test_the_columns_file_is_aha_columns_yaml_in_the_config_folder_unless_set(tmp_path: Path) -> None:
     assert Settings(env="test").aha_columns_file == REPO_ROOT / "config" / "aha_columns.yaml"
     assert Settings(env="test", aha_columns_path=tmp_path / "x.yaml").aha_columns_file == tmp_path / "x.yaml"
+
+
+# ---------------------------------------------------------- row fields: identifiers and launch name (S17b)
+def _load(tmp_path: Path, text: str) -> AhaColumnsConfig:
+    path = tmp_path / "aha_columns.yaml"
+    path.write_text(text, encoding="utf-8")
+    return load_aha_columns(path)
+
+
+def test_the_shipped_file_requires_both_identifiers_and_orders_the_launch_name(
+    shipped: AhaColumnsConfig,
+) -> None:
+    assert shipped.reads_identifiers
+    assert shipped.solution_id is not None and shipped.solution_id.required
+    assert shipped.solution_reference is not None and shipped.solution_reference.required
+    assert shipped.solution_reference.aliases == (
+        "Solution reference #",
+    )  # quoted: a bare # starts a comment
+    assert shipped.launch_name is not None and not shipped.launch_name.required
+    assert shipped.launch_name.aliases == ("Product launch name", "Roll-up product launch name", "Release")
+
+
+def test_a_file_with_no_row_fields_reads_no_identifiers(tmp_path: Path) -> None:
+    config = _load(tmp_path, "row_name: [Name]\n")
+
+    assert not config.reads_identifiers and config.launch_name is None
+
+
+def test_required_defaults_to_false_and_aliases_keep_their_order(tmp_path: Path) -> None:
+    config = _load(tmp_path, "row_fields:\n  launch_name:\n    aliases: [B, A, C]\n")
+
+    assert config.launch_name is not None
+    assert config.launch_name.aliases == ("B", "A", "C") and not config.launch_name.required
+
+
+def test_an_alias_written_twice_keeps_its_first_place(tmp_path: Path) -> None:
+    config = _load(
+        tmp_path,
+        "row_fields:\n  solution_id: {aliases: [Solution ID, Solution id, ID], required: true}\n"
+        "  solution_reference: {aliases: ['Solution reference #']}\n",
+    )
+
+    assert config.solution_id is not None and config.solution_id.aliases == ("Solution ID", "ID")
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("row_fields:\n  solution_id: {aliases: []}\n  solution_reference: {aliases: [R]}\n", "aliases"),
+        ("row_fields:\n  solution_id: {aliases: ['  ']}\n  solution_reference: {aliases: [R]}\n", "empty"),
+        ("row_fields:\n  solution_id: {aliases: [ID], required: maybe}\n", "required"),
+        ("row_fields:\n  solution_id: {aliases: [ID]}\n", "go together"),
+        ("row_fields:\n  solution_reference: {aliases: [R]}\n", "go together"),
+        (
+            "row_fields:\n  solution_id: {aliases: [ID]}\n  solution_reference: {aliases: [id]}\n",
+            "listed under both",
+        ),
+        ("row_fields:\n  launch_name: {aliases: [Release]}\n  solution_id: {aliases: [release]}\n", "both"),
+        ("row_fields:\n  surprise: {aliases: [X]}\n", "surprise"),
+    ],
+)
+def test_a_bad_row_fields_section_is_refused_naming_the_file_and_the_problem(
+    tmp_path: Path, text: str, message: str
+) -> None:
+    with pytest.raises(AhaColumnsError) as excinfo:
+        _load(tmp_path, text)
+
+    assert "aha_columns.yaml" in excinfo.value.detail and message in excinfo.value.detail
+
+
+def test_the_aha_import_limits_mirror_the_settings_including_the_import_row_cap() -> None:
+    limits = aha_limits(Settings(env="test"))
+
+    assert limits == AhaLimits()
+    assert limits.max_import_rows == 500

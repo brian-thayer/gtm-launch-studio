@@ -4,11 +4,17 @@
 goes to the client as it is: keep it short and safe, never request data, personal data or secrets.
 """
 
+from typing import Any
+
 
 class DomainError(Exception):
-    """Base class. Raise a subclass: a bare ``DomainError`` has no status and surfaces as a 500."""
+    """Base class. Raise a subclass: a bare ``DomainError`` has no status and surfaces as a 500.
+
+    ``extra`` holds JSON keys a structured refusal sends next to ``detail`` (a missing-columns error lists the
+    headers to add). Plain values only, and as safe as ``detail``."""
 
     detail: str
+    extra: dict[str, Any] = {}  # noqa: RUF012  (never mutated: a subclass assigns its own on the instance)
 
     def __init__(self, detail: str) -> None:
         super().__init__(detail)

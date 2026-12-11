@@ -2,11 +2,11 @@
 (``services/ports.py``). The ORM rows are imported under ``...Row`` names: the plain names belong to the
 domain values these repositories return."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime
 from typing import Any, cast
 
-from sqlalchemy import Select, and_, func, select
+from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -29,6 +29,8 @@ from gtm_studio.domain.solution import (
     value_hash,
 )
 
+_IN_CHUNK = 400  # values per IN (...): well under SQLite's variable limit
+
 
 class SqlSolutionRepository:
     """Reads and writes through the ``Session`` it is given. It flushes but never commits: the unit of
@@ -45,18 +47,55 @@ class SqlSolutionRepository:
         *,
         at: datetime,
         launch_id: str | None = None,
+        aha_solution_id: str | None = None,
+        aha_reference: str | None = None,
     ) -> Solution:
         row = SolutionRow(
             name=name,
             description=description,
             created_by_user_id=created_by_user_id,
             launch_id=launch_id,
+            aha_solution_id=aha_solution_id,
+            aha_reference=aha_reference,
             created_at=at,
             updated_at=at,
         )
         self._session.add(row)
-        self._session.flush()
+        self._flush_unique()
         return _solution(row)
+
+    def find_by_aha(self, solution_ids: Collection[str], references: Collection[str]) -> list[Solution]:
+        found: dict[str, SolutionRow] = {}
+        ids, refs = sorted(set(solution_ids)), sorted(set(references))
+        for start in range(0, max(len(ids), len(refs)), _IN_CHUNK):
+            chunk_ids, chunk_refs = ids[start : start + _IN_CHUNK], refs[start : start + _IN_CHUNK]
+            conditions = []
+            if chunk_ids:
+                conditions.append(SolutionRow.aha_solution_id.in_(chunk_ids))
+            if chunk_refs:
+                conditions.append(SolutionRow.aha_reference.in_(chunk_refs))
+            for row in self._session.scalars(select(SolutionRow).where(or_(*conditions))):
+                found[row.id] = row
+        return [_solution(found[key]) for key in sorted(found)]
+
+    def set_aha_ids(
+        self, solution_id: str, aha_solution_id: str, aha_reference: str, *, at: datetime
+    ) -> Solution:
+        row = self._session.get_one(SolutionRow, solution_id)
+        row.aha_solution_id = aha_solution_id
+        row.aha_reference = aha_reference
+        row.updated_at = at
+        self._flush_unique()
+        return _solution(row)
+
+    def _flush_unique(self) -> None:
+        try:
+            self._session.flush()
+        except IntegrityError as exc:
+            # Two imports met on one Aha! identifier: expected and retryable (ADR-0006).
+            raise ConflictError(
+                "the request clashed with another one made at the same moment: try again"
+            ) from exc
 
     def get(self, solution_id: str) -> Solution | None:
         row = self._session.get(SolutionRow, solution_id)
@@ -329,6 +368,8 @@ def _solution(row: SolutionRow) -> Solution:
         created_at=row.created_at,
         updated_at=row.updated_at,
         launch_id=row.launch_id,
+        aha_solution_id=row.aha_solution_id,
+        aha_reference=row.aha_reference,
     )
 
 

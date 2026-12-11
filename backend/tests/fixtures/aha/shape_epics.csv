@@ -1,4 +1,4 @@
-Initiative name,Opportunity status,Opportunity reference #,Opportunity name,Product launch name,Opportunity assigned to,Opportunity product value score,Opportunity rank,Opportunity description,Solution name,Solution description,Objectives,Hypothesis Statement,Opportunity Level
+Initiative name,Opportunity status,Opportunity reference #,Opportunity name,Product launch name,Opportunity assigned to,Opportunity product value score,Opportunity rank,Opportunity description,Solution name,Solution description,Objectives,Hypothesis Statement,Opportunity Level,Solution ID,Solution reference #
 Improve onboarding,Prioritised,OPP-1,Faster first-day setup,R1,Alex Example,3,12,New customers need days to finish the first-day tasks.,Guided setup,"Section 1: The guided setup walks a new administrator through the first-day tasks in order, saving progress after every step so that nothing is lost when the session ends early. It reuses the existing permissions model and adds no new roles.
 
 Section 2: The guided setup walks a new administrator through the first-day tasks in order, saving progress after every step so that nothing is lost when the session ends early. It reuses the existing permissions model and adds no new roles.
@@ -32,7 +32,7 @@ Section 15: The guided setup walks a new administrator through the first-day tas
 Section 16: The guided setup walks a new administrator through the first-day tasks in order, saving progress after every step so that nothing is lost when the session ends early. It reuses the existing permissions model and adds no new roles.
 
 - Works on desktop and mobile
-- Available in every region",,"If setup is guided, activation time falls.",Level 2
-Improve onboarding,Under review,OPP-2,Clearer status for administrators,R1,Sam Sample,2,30,,,,Reduce support contacts,Clear status means fewer contacts.,
+- Available in every region",,"If setup is guided, activation time falls.",Level 2,7413907630757888336,OPP-1
+Improve onboarding,Under review,OPP-2,Clearer status for administrators,R1,Sam Sample,2,30,,,,Reduce support contacts,Clear status means fewer contacts.,,7025770379776746585,OPP-2
 Expand reporting,Prioritised,OPP-3,Scheduled exports,R2,Alex Example,4,5,Teams copy numbers by hand each week.,Scheduled report email,"Send a report on a schedule.
-Choose the day and time.",,A schedule removes the weekly copy step.,
+Choose the day and time.",,A schedule removes the weekly copy step.,,7475558960140151933,OPP-3

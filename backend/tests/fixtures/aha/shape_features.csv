@@ -1,5 +1,5 @@
-Solution status,Solution name,Product launch name,Solution description,Roll-up product launch name,Solution comments
-In development,Guided setup,R1,A step-by-step first-day checklist.,R1,
-Shipped,Scheduled report email,R2,,R2,"Waiting on the legal review of the wording.
+Solution status,Solution name,Product launch name,Solution ID,Solution reference #,Solution description,Roll-up product launch name,Solution comments
+In development,Guided setup,R1,7197708526695157518,SOL-1,A step-by-step first-day checklist.,R1,
+Shipped,Scheduled report email,R2,7016476088483561081,SOL-2,,R2,"Waiting on the legal review of the wording.
 Second line."
-Planned,Status page,R3,A public page that shows service status.,,
+Planned,Status page,R3,7412641371500022813,SOL-3,A public page that shows service status.,,

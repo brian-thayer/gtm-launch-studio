@@ -11,11 +11,16 @@ aha_records_v2.pdf  Aha! "Export → PDF" of two records at their v2 state (AI P
 aha_launch_mix.xlsx  One-file launch scenario: 11 solutions across 4 releases; the next launch (2026 R12) mixes
     approved gates, a pending gate and a record with no workflow status.
 
+Every Solutions sheet also carries the Aha! "Solution ID" and "Solution reference #" columns (S17b, ADR-0010):
+the app refuses an export without them. The reference is the row's "Reference #" and the ID is a stable
+19-digit number made from it (`_aha_id`), so v2 and v3 keep each solution's ID, as a real re-export would.
+
     .venv/Scripts/python scripts/make_samples.py
 """
 from __future__ import annotations
 
 import copy
+import hashlib
 import html
 import sys
 import tempfile
@@ -143,11 +148,22 @@ def _by_ref(rows, ref):
     return next(r for r in rows if r["Reference #"] == ref)
 
 
+def _aha_id(reference: str) -> str:
+    """A stable 19-digit stand-in for Aha!'s Solution ID, so a re-export keeps each solution's ID."""
+    return "7" + str(int(hashlib.sha256(reference.encode()).hexdigest()[:15], 16) % 10**18).zfill(18)
+
+
+def _with_aha_ids(solutions):
+    """The rows with the two identifier columns Aha! exports for a solution (ADR-0010), as text."""
+    return [{**row, "Solution ID": _aha_id(row["Reference #"]), "Solution reference #": row["Reference #"]}
+            for row in solutions]
+
+
 def write(name: str, solutions, releases) -> Path:
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / name
     with pd.ExcelWriter(path, engine="openpyxl") as xw:
-        pd.DataFrame(solutions).to_excel(xw, sheet_name="Solutions", index=False)
+        pd.DataFrame(_with_aha_ids(solutions)).to_excel(xw, sheet_name="Solutions", index=False)
         pd.DataFrame(releases).to_excel(xw, sheet_name="Releases", index=False)
     return path
 

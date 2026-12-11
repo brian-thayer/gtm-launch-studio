@@ -68,6 +68,11 @@ class AuditAction(StrEnum):
     # added, changed, unchanged, created_solution. Never a cell's text. Not written when every value was
     # already there.
     IMPORT_AHA_ROW_IMPORTED = "import.aha_row_imported"
+    # One launch-grouped import (S17b; entity "aha_upload", entity_id the upload's ID). details: blob_key,
+    # sheet and counts only (rows, launches and solutions created, solutions updated, moved, tiers set,
+    # skipped). Never a cell's text. The per-solution events (`import.aha_row_imported`, `solution.created`,
+    # `solution.tier_set`, `solution.moved`, `launch.*`) are written in the same transaction.
+    IMPORT_LAUNCH_ROWS = "import.launch_rows"
     # The writer stored a new draft version (entity "solution"). details: asset and version IDs, the version
     # number, snapshot, llm call, token counts and check counts. Never the draft's text.
     ASSET_DRAFT_GENERATED = "asset.draft_generated"
@@ -92,6 +97,9 @@ class AuditAction(StrEnum):
     # A solution moved into a launch, out of one, or between two (entity "solution"). details:
     # from_launch_id, to_launch_id (None is "no launch").
     SOLUTION_MOVED = "solution.moved"
+    # A solution made by hand took the Aha! Solution ID and reference # of an imported row, a choice a person
+    # makes explicitly (entity "solution"). details: the two identifiers (they are Aha! record numbers).
+    SOLUTION_AHA_LINKED = "solution.aha_linked"
 
 
 def canonical_hash(obj: Any) -> str:

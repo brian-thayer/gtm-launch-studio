@@ -122,26 +122,8 @@ class LaunchService:
         or description. ``ConflictError`` for a name another live launch already has, or one that is another
         launch's Aha! alias (an import couldn't tell which is meant)."""
         _require_writer(actor)
-        name, description = clean_name_and_description(name, description)
         with self._uow_factory() as uow:
-            live = uow.launches.list_all()
-            aliases = uow.launches.all_aliases()
-            _refuse_taken(name, live, aliases)
-            now = self._clock()
-            launch = uow.launches.create(name, description, target_date, actor.id, at=now)
-            uow.launches.put_member(launch.id, actor.id, OWNER, actor.id, at=now)
-            uow.audit.record(
-                actor,
-                AuditAction.LAUNCH_CREATED,
-                LAUNCH_ENTITY,
-                launch.id,
-                details={
-                    "name": launch.name,
-                    "target_date": target_date.isoformat() if target_date else None,
-                },
-            )
-            warnings = name_warnings(name, live, aliases, self._rules)
-        return launch, warnings
+            return create_launch_in(uow, actor, name, description, target_date, self._rules, self._clock())
 
     def rename(self, actor: Actor, launch_id: str, name: str) -> list[NameWarning]:
         """Rename the launch (an owner or an admin). Returns the warnings for the new name. The same name
@@ -264,34 +246,8 @@ class LaunchService:
         its normalised form is already another launch's alias or name. ``InvalidInputError`` for an empty or
         over-long value."""
         _require_writer(actor)
-        value = aha_value.strip()
-        normalized = normalize(value)
-        if not normalized:
-            raise InvalidInputError("the value is empty")
-        if len(value) > ALIAS_MAX_CHARS or len(normalized) > ALIAS_MAX_CHARS:  # NFKC can lengthen a value
-            raise InvalidInputError(f"the value is longer than {ALIAS_MAX_CHARS} characters")
         with self._uow_factory() as uow:
-            LaunchAccess.require_manage(uow, actor, launch_id)
-            existing = uow.launches.find_alias(normalized)
-            if existing is not None:
-                if existing.launch_id == launch_id:
-                    return existing
-                raise ConflictError("that value is already an alias of another launch")
-            if any(
-                normalize(other.name) == normalized
-                for other in uow.launches.list_all()
-                if other.id != launch_id
-            ):
-                raise ConflictError("that value is the name of another launch")
-            alias = uow.launches.add_alias(launch_id, value, normalized, actor.id, at=self._clock())
-            uow.audit.record(
-                actor,
-                AuditAction.LAUNCH_ALIAS_ADDED,
-                LAUNCH_ENTITY,
-                launch_id,
-                details={"alias_id": alias.id, "aha_value": alias.aha_value},
-            )
-        return alias
+            return add_alias_in(uow, actor, launch_id, aha_value, self._clock())
 
     def remove_alias(self, actor: Actor, launch_id: str, alias_id: str) -> None:
         """Forget an alias (an owner or an admin). ``NotFoundError`` when the launch has no such alias."""
@@ -342,24 +298,100 @@ class LaunchService:
             solution = uow.solutions.get(solution_id)
             if solution is None:
                 raise NotFoundError("no such solution")
-            LaunchAccess.require(uow, actor, solution)
-            if solution.launch_id == launch_id:
-                return solution
-            if solution.launch_id is not None:
-                LaunchAccess.require_manage(uow, actor, solution.launch_id)
-            if launch_id is not None:
-                LaunchAccess.require_manage(uow, actor, launch_id)
-            moved = uow.solutions.set_launch(solution_id, launch_id, at=self._clock())
-            uow.audit.record(
-                actor,
-                AuditAction.SOLUTION_MOVED,
-                SOLUTION_ENTITY,
-                solution_id,
-                details={"from_launch_id": solution.launch_id, "to_launch_id": launch_id},
-                before={"launch_id": solution.launch_id},
-                after={"launch_id": launch_id},
-            )
-        return moved
+            return move_solution_in(uow, actor, solution, launch_id, self._clock())
+
+
+# The steps below run inside the caller's unit of work, so another service (the Aha! import) can do them in
+# one transaction with its own writes. The caller has already checked ``context:write`` (``_require_writer``).
+def create_launch_in(
+    uow: UnitOfWork,
+    actor: Actor,
+    name: str,
+    description: str | None,
+    target_date: date | None,
+    rules: NamingRules,
+    now: datetime,
+) -> tuple[Launch, list[NameWarning]]:
+    """``LaunchService.create`` inside ``uow``: the launch (owned by ``actor``) and its naming warnings."""
+    name, description = clean_name_and_description(name, description)
+    live = uow.launches.list_all()
+    aliases = uow.launches.all_aliases()
+    _refuse_taken(name, live, aliases)
+    launch = uow.launches.create(name, description, target_date, actor.id, at=now)
+    uow.launches.put_member(launch.id, actor.id, OWNER, actor.id, at=now)
+    uow.audit.record(
+        actor,
+        AuditAction.LAUNCH_CREATED,
+        LAUNCH_ENTITY,
+        launch.id,
+        details={"name": launch.name, "target_date": target_date.isoformat() if target_date else None},
+    )
+    return launch, name_warnings(name, live, aliases, rules)
+
+
+def add_alias_in(uow: UnitOfWork, actor: Actor, launch_id: str, aha_value: str, now: datetime) -> LaunchAlias:
+    """``LaunchService.add_alias`` inside ``uow``."""
+    value = aha_value.strip()
+    normalized = normalize(value)
+    if not normalized:
+        raise InvalidInputError("the value is empty")
+    if len(value) > ALIAS_MAX_CHARS or len(normalized) > ALIAS_MAX_CHARS:  # NFKC can lengthen a value
+        raise InvalidInputError(f"the value is longer than {ALIAS_MAX_CHARS} characters")
+    LaunchAccess.require_manage(uow, actor, launch_id)
+    existing = uow.launches.find_alias(normalized)
+    if existing is not None:
+        if existing.launch_id == launch_id:
+            return existing
+        raise ConflictError("that value is already an alias of another launch")
+    if any(normalize(other.name) == normalized for other in uow.launches.list_all() if other.id != launch_id):
+        raise ConflictError("that value is the name of another launch")
+    alias = uow.launches.add_alias(launch_id, value, normalized, actor.id, at=now)
+    uow.audit.record(
+        actor,
+        AuditAction.LAUNCH_ALIAS_ADDED,
+        LAUNCH_ENTITY,
+        launch_id,
+        details={"alias_id": alias.id, "aha_value": alias.aha_value},
+    )
+    return alias
+
+
+def may_move(uow: UnitOfWork, actor: Actor, solution: Solution, launch_id: str | None) -> bool:
+    """Whether ``actor`` may put ``solution`` in ``launch_id``: the rules of ``move_solution_in`` as a yes or
+    no, for a caller that would rather skip a row than fail a whole import."""
+    if solution.launch_id == launch_id:
+        return True
+    for needed in (solution.launch_id, launch_id):
+        if needed is None:
+            continue
+        launch = uow.launches.get(needed)
+        if launch is None or not can_manage(actor, uow.launches.members(needed)):
+            return False
+    return True
+
+
+def move_solution_in(
+    uow: UnitOfWork, actor: Actor, solution: Solution, launch_id: str | None, now: datetime
+) -> Solution:
+    """``LaunchService.move_solution`` inside ``uow``, for a solution the caller has loaded."""
+    LaunchAccess.require(uow, actor, solution)
+    if solution.launch_id == launch_id:
+        return solution
+    if solution.launch_id is not None:
+        LaunchAccess.require_manage(uow, actor, solution.launch_id)
+    if launch_id is not None:
+        LaunchAccess.require_manage(uow, actor, launch_id)
+    moved = uow.solutions.set_launch(solution.id, launch_id, at=now)
+    uow.audit.record(
+        actor,
+        AuditAction.SOLUTION_MOVED,
+        SOLUTION_ENTITY,
+        solution.id,
+        details={"from_launch_id": solution.launch_id, "to_launch_id": launch_id},
+        before={"launch_id": solution.launch_id},
+        after={"launch_id": launch_id},
+    )
+    return moved
 
 
 _LAST_OWNER = "a launch needs an owner: make someone else an owner first"

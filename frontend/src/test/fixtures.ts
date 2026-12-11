@@ -544,6 +544,7 @@ export function ahaPreview(sheet = "Features", row = 0): AhaPreview {
         name: "Features",
         row_count: 2,
         columns: ["Name", "Description", "Comments", "Owner"],
+        missing_required: [],
         rows: [
           { index: 0, label: "Widget" },
           { index: 1, label: "Gadget" },
@@ -553,6 +554,7 @@ export function ahaPreview(sheet = "Features", row = 0): AhaPreview {
         name: "Epics",
         row_count: 1,
         columns: ["Name", "Description", "Comments", "Owner"],
+        missing_required: [],
         rows: [{ index: 0, label: "Big epic" }],
       },
     ],
@@ -574,6 +576,8 @@ export const ahaImported: AhaImportResult = {
   changed: ["F:aha.comments"],
   unchanged: ["F:aha.owner"],
   tier_hint: "tier_big",
+  reference_changed: false,
+  linked: false,
   source: { id: "src-aha", kind: "aha_file", label: "Widget", seq: 3 },
 };
 

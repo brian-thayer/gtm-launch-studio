@@ -35,6 +35,7 @@ def test_the_action_names_are_dotted_and_stable() -> None:
         "context.profile_synced",
         "import.aha_uploaded",
         "import.aha_row_imported",
+        "import.launch_rows",
         "asset.draft_generated",
         "job.enqueued",
         "generation.requested",
@@ -46,6 +47,7 @@ def test_the_action_names_are_dotted_and_stable() -> None:
         "launch.alias_added",
         "launch.alias_removed",
         "solution.moved",
+        "solution.aha_linked",
     ]
     assert all("." in a.value and a.value == a.value.lower() for a in AuditAction)
     assert AuditAction.AUTH_LOGIN == "auth.login"  # a plain string wherever one is expected

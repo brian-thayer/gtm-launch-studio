@@ -1088,3 +1088,27 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - `npm run lint`, `npm run typecheck` and `npm run format:check`: clean.
   - `npm run e2e`: 13 passed, including `launches.spec.ts`.
   - The backend and the generated client are unchanged, so the OpenAPI contract test is unaffected (the reviewer ran it: passed).
+
+## S17b File-first Aha! import grouped by launch, with required Solution IDs (2026-12-11)
+
+- Built (backend; the client was regenerated, the frontend changed only in test fixtures):
+  - **Required identifiers.** `config/aha_columns.yaml` gained `row_fields` (`solution_id`, `solution_reference`, both required, and `launch_name` with the precedence `Product launch name`, `Roll-up product launch name`, `Release`). A sheet without them is a 422 (`MissingColumnsError`: `missing_required` and `expected_headers` in the body) from both previews and both imports, before anything is stored. Migration `0013` adds unique, nullable `solutions.aha_solution_id` and `aha_reference`, and nullable copies on `asset_versions` (set at generation, carried into the pack manifest).
+  - **Matching by Aha! Solution ID** (`domain/aha.py` `match_row`, `file_duplicates`): `new`, `update`, `unchanged`, `reference_changed`, `conflict`, `missing_id`. Names never match. A solution made by hand is linked only by an explicit, audited choice (`solution.aha_linked`). The single-row `import_row` follows the same rule.
+  - **`POST /api/aha/launch-preview`** groups rows by normalised launch name (exact, alias, near as a suggestion only, backlog value, none), gives each group a default target (a member's launch, a new launch, or Skip), pages the rows (up to 200) and filters by launch or group.
+  - **`POST /api/aha/launch-import`** runs in one transaction (`*_in(uow, ...)` helpers in `services/launches.py` and `services/solutions.py`): launches, aliases, solutions, facts, moves (`confirm_move`) and tiers (`apply_tier`). It re-matches every row, skips what can't be imported with a reason, and aborts everything on a structural problem. It queues no job and calls no model. Audit: `import.launch_rows` (counts only) beside the existing per-solution events.
+  - `GTM_AHA_MAX_IMPORT_ROWS` (500), `DomainError.extra`, the demo and test fixtures with invented IDs (`launch_groups.csv`, `missing_ids.csv`), and `domain/aha_launch.py` (the pure vocabulary).
+- Deviations (full list in the card's Notes): `row_fields` instead of `concepts`; a typed 422 body is not in the OpenAPI schema; a near or unknown launch defaults to a new launch, never a merge; the change is far over the size budget (`services/aha.py` is about 1,080 lines).
+- Real export: the user's fresh `aha_list_features_261211181651.xlsx` (75 rows, 75 distinct IDs, one launch `R1.2027`) runs through `test_aha_real_exports.py`; the two older CSVs have no IDs and skip with that reason.
+- **Needs the user:** confirm the aliases in `config/aha_columns.yaml` `row_fields`. Nothing else is open.
+- Follow-ups (all in the card's Notes):
+  - a typed 422 model for the missing-columns body (S27d);
+  - expose `aha_solution_id` and `aha_reference` in `SolutionResponse` (the Solutions tab still shows "(None)");
+  - an ID cell stored as a spreadsheet number loses precision;
+  - a launch is created for a `create` group even when all its rows are then skipped;
+  - `file_duplicates` also counts unticked rows;
+  - split `services/aha.py`.
+- Review: `code-reviewer` gave BLOCKED for one line over the length limit in `test_launch_access_matrix.py` (an edit I had made minutes earlier), fixed. Its non-blocking point that a preview for a launch you are not in still stored the upload is fixed with a test; the rest are the follow-ups above.
+- Verification:
+  - from `backend/`: `uv run gtm db upgrade` (at `0013_solution_aha_ids`); `uv run pytest` 1928 passed, 4 skipped (the two old exports, two tests each), 1 deselected (the Bedrock test). New tests: 61 in `test_aha_launch_import.py`, 14 in `test_aha_launch_api.py` and 21 in `test_aha_identity.py`, plus additions to `test_aha_config.py`, `test_packs.py`, `test_pack.py` and `test_migrations.py`;
+  - `uv run ruff check .` and `uv run ruff format --check .` clean (277 files); `uv run pyright` 0 errors; `uv run lint-imports` 5 contracts kept;
+  - `uv run gtm openapi` equals `frontend/openapi.json`; `npm run gen:api`, `npm run typecheck`, `npm run lint` and `npm run format:check` clean; `npm run test` 22 files, 267 passed; `npm run e2e` 13 tests, 12 passed on the first run and the other, `auth.spec.ts` "a deep link is remembered across the login" (it expected the login page and stayed on /activity), passed when `auth.spec.ts` was run again alone (5 passed), the same kind of flake the S27b entry records; `solution-flow.spec.ts` (the Aha! import) passed.
