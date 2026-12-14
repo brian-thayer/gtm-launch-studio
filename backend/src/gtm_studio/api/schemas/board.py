@@ -237,6 +237,15 @@ class LaunchGenerateResponse(BaseModel):
         description="True when `total` is over the limit for one request. A dry run says so, and a real "
         "request over the limit is refused with a 422 that names the limit and the total."
     )
+    cap: int = Field(description="The most drafts one request may queue.")
+    launch_missing: int = Field(
+        description="How many assets the whole launch still had to draft when the request was read, "
+        "not only the ones asked for and before this request queued anything."
+    )
+    review_first: bool = Field(
+        description="True when `launch_missing` is over the advice threshold: review each batch of drafts "
+        "before asking for the next. Advice only; nothing is blocked."
+    )
     skipped: list[SkippedSolutionResponse]
 
     @classmethod
@@ -246,5 +255,8 @@ class LaunchGenerateResponse(BaseModel):
             counts_by_solution=result.counts_by_solution,
             total=result.total,
             capped=result.capped,
+            cap=result.cap,
+            launch_missing=result.launch_missing,
+            review_first=result.review_first,
             skipped=[SkippedSolutionResponse.from_skipped(item) for item in result.skipped],
         )

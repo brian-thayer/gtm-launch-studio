@@ -117,8 +117,15 @@ class World:
     launches: LaunchService
     solutions: SolutionService
 
-    def with_cap(self, max_jobs: int) -> BoardService:
-        return BoardService(self.uow_factory, self.catalog, self.jobs, self.context, max_jobs=max_jobs)
+    def with_cap(self, max_jobs: int, review_above: int = 100) -> BoardService:
+        return BoardService(
+            self.uow_factory,
+            self.catalog,
+            self.jobs,
+            self.context,
+            max_jobs=max_jobs,
+            review_above=review_above,
+        )
 
     def launch(self, owner: Actor, name: str = "R1.2027") -> Launch:
         return self.launches.create(owner, name)[0]
@@ -183,7 +190,7 @@ def world(uow_factory: UnitOfWorkFactory, settings: Settings) -> World:
         catalog,
         context,
         jobs,
-        BoardService(uow_factory, catalog, jobs, context, max_jobs=40),
+        BoardService(uow_factory, catalog, jobs, context, max_jobs=40, review_above=100),
         LaunchService(uow_factory, NAMING),
         SolutionService(uow_factory, catalog),
     )
@@ -321,7 +328,12 @@ def test_a_planned_asset_the_catalog_has_no_type_for_is_not_available(
     catalog.load_initial()
     context = ContextService(world.uow_factory, catalog=catalog)
     board = BoardService(
-        world.uow_factory, catalog, JobService(world.uow_factory, catalog, context), context, max_jobs=40
+        world.uow_factory,
+        catalog,
+        JobService(world.uow_factory, catalog, context),
+        context,
+        max_jobs=40,
+        review_above=100,
     )
     launch = world.launch(pmm)
     solution = world.solution(pmm, launch, "Recording pause", "tier_big")
@@ -480,7 +492,12 @@ def test_the_board_needs_a_loaded_catalog(world: World, pmm: Actor, no_catalog_s
     empty.load_initial()
     context = ContextService(world.uow_factory, catalog=empty)
     board = BoardService(
-        world.uow_factory, empty, JobService(world.uow_factory, empty, context), context, max_jobs=40
+        world.uow_factory,
+        empty,
+        JobService(world.uow_factory, empty, context),
+        context,
+        max_jobs=40,
+        review_above=100,
     )
 
     with pytest.raises(NotFoundError):
@@ -731,8 +748,59 @@ def test_a_request_over_the_cap_is_refused_with_the_cap_and_the_total_and_queues
     assert (narrowed.total, narrowed.capped) == (5, False)  # exactly the cap is allowed
 
 
-def test_the_default_cap_is_forty(settings: Settings) -> None:
-    assert settings.launch_generate_max_jobs == 40
+def test_the_default_cap_is_twenty_five(settings: Settings) -> None:
+    assert settings.launch_generate_max_jobs == 25
+
+
+def test_the_default_review_threshold_is_one_hundred(settings: Settings) -> None:
+    assert settings.launch_generate_review_above == 100
+
+
+def test_every_answer_carries_the_cap_and_what_the_whole_launch_still_lacks(world: World, pmm: Actor) -> None:
+    launch, made = _eleven(world, pmm)
+
+    dry = world.board.generate(pmm, launch.id, GenerateRequest(dry_run=True))
+    narrowed = world.board.generate(pmm, launch.id, GenerateRequest(solution_ids=(made[0].id,)))
+
+    assert (dry.cap, dry.total, dry.launch_missing) == (40, 23, 23)
+    # the launch-wide figure is read before the request queues anything, and is not the selection's
+    assert (narrowed.cap, narrowed.total, narrowed.launch_missing) == (40, 3, 23)
+    after = world.board.generate(pmm, launch.id, GenerateRequest(dry_run=True))
+    assert (after.total, after.launch_missing) == (20, 20)  # what is still to draft now
+
+
+def test_review_first_is_set_only_above_the_threshold(world: World, pmm: Actor) -> None:
+    launch, _ = _eleven(world, pmm)
+    request = GenerateRequest(dry_run=True)
+
+    at = world.with_cap(40, review_above=23).generate(pmm, launch.id, request)
+    above = world.with_cap(40, review_above=22).generate(pmm, launch.id, request)
+
+    assert (at.launch_missing, at.review_first) == (23, False)  # exactly the threshold is not above it
+    assert (above.launch_missing, above.review_first) == (23, True)
+
+
+def test_review_first_is_advice_only_and_blocks_nothing(
+    world: World, pmm: Actor, migrated_engine: Engine
+) -> None:
+    launch, _ = _eleven(world, pmm)
+    advised = world.with_cap(40, review_above=10)
+
+    dry = advised.generate(pmm, launch.id, GenerateRequest(dry_run=True))
+    real = advised.generate(pmm, launch.id, GenerateRequest())
+
+    assert dry.review_first is True and real.review_first is True
+    assert real.total == 23 and all(job.job_id for job in real.jobs)  # it still queued the whole request
+    assert _count(migrated_engine, Job) == 23
+
+
+def test_the_threshold_looks_at_the_launch_not_at_the_selection(world: World, pmm: Actor) -> None:
+    launch, made = _eleven(world, pmm)
+    advised = world.with_cap(40, review_above=10)
+
+    one = advised.generate(pmm, launch.id, GenerateRequest(solution_ids=(made[0].id,), dry_run=True))
+
+    assert one.total == 3 and one.review_first is True  # 3 is under 10, the launch's 23 is not
 
 
 def test_a_solution_with_no_context_is_skipped_and_the_others_are_queued(world: World, pmm: Actor) -> None:

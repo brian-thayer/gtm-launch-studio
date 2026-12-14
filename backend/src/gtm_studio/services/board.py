@@ -5,8 +5,11 @@ The board is a **read model**: it derives each cell from the plan (code, ``domai
 draft and the newest job, and it writes nothing. Drafting stays an explicit, counted user action
 (invariant 2): ``generate`` queues jobs only for a person with ``asset:generate`` who is in the launch, after
 the person has seen the count (``dry_run``), and never more than ``max_jobs`` at once, so a launch of many
-solutions can't run up model costs by surprise. Each solution's jobs are queued by ``JobService``, so every
-rule it has (tier, context, idempotency, the audit events per job) still applies.
+solutions can't run up model costs by surprise. Over ``review_above`` assets still to draft in the launch the
+answer also says ``review_first``: advice to review each batch before asking for the next. It blocks nothing
+(the cap already makes the person ask again for every batch); the screen words it. Each solution's jobs are
+queued by ``JobService``, so every rule it has (tier, context, idempotency, the audit events per job) still
+applies.
 
 ``board`` and ``summaries`` read in one unit of work with a fixed number of queries, however many solutions
 the launch has (the repositories' batch methods): a dashboard must not cost a query per solution.
@@ -140,12 +143,18 @@ class SkippedSolution:
 @dataclass(frozen=True)
 class LaunchGenerated:
     """What a launch-wide request queued (or, in a dry run, would queue). ``capped`` is true when ``total`` is
-    over the per-request limit: a dry run says so and a real request is refused instead (422)."""
+    over the per-request limit ``cap``: a dry run says so and a real request is refused instead (422).
+    ``launch_missing`` is how many assets the whole launch still had to draft when the request was read (the
+    board's "to draft" count, not only the selection, and before this request queued anything), and
+    ``review_first`` is true when that is over the advice threshold."""
 
     jobs: tuple[PlannedJob, ...]
     counts_by_solution: dict[str, int]
     total: int
     capped: bool
+    cap: int
+    launch_missing: int
+    review_first: bool
     skipped: tuple[SkippedSolution, ...] = field(default=())
 
 
@@ -168,12 +177,14 @@ class BoardService:
         context: ContextService,
         *,
         max_jobs: int,
+        review_above: int,
     ) -> None:
         self._uow_factory = uow_factory
         self._catalog = catalog
         self._jobs = jobs
         self._context = context
         self._max_jobs = max_jobs
+        self._review_above = review_above
 
     # ---- reads
     def board(self, actor: Actor, launch_id: str) -> Board:
@@ -268,6 +279,10 @@ class BoardService:
             LaunchAccess.require_launch(uow, actor, launch_id)
             entries = _entries(uow, catalog, [launch_id])
         wanted = _select(entries, request)
+        launch_missing = sum(
+            1 for entry in entries for cell in entry.cells if cell.status is CellStatus.TO_DRAFT
+        )
+        review_first = launch_missing > self._review_above
 
         planned: dict[str, list[str]] = {}
         skipped: list[SkippedSolution] = []
@@ -292,6 +307,9 @@ class BoardService:
                 {sid: len(keys) for sid, keys in planned.items()},
                 total,
                 total > self._max_jobs,
+                self._max_jobs,
+                launch_missing,
+                review_first,
                 tuple(skipped),
             )
         if total > self._max_jobs:
@@ -324,7 +342,16 @@ class BoardService:
                         "named_assets": request.asset_keys is not None,
                     },
                 )
-        return LaunchGenerated(tuple(queued), dict(counts), len(queued), False, tuple(skipped))
+        return LaunchGenerated(
+            tuple(queued),
+            dict(counts),
+            len(queued),
+            False,
+            self._max_jobs,
+            launch_missing,
+            review_first,
+            tuple(skipped),
+        )
 
 
 @dataclass(frozen=True)

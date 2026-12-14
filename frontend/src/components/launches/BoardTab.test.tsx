@@ -329,7 +329,7 @@ describe("BoardTab: Draft missing assets", () => {
 
     const dialog = await screen.findByRole("dialog", { name: /Draft 2 assets for 2 solutions\?/ });
     expect(within(dialog).getByRole("alert")).toHaveTextContent(
-      "2 drafts is more than one request can queue. Select fewer solutions or assets, then try again.",
+      "2 drafts is more than one request can queue. The limit is 1. Select fewer solutions or assets, then try again.",
     );
     expect(within(dialog).getByRole("button", { name: "Draft 2 assets" })).toBeDisabled();
     expect(generateCalls(calls)).toHaveLength(1);
@@ -338,8 +338,8 @@ describe("BoardTab: Draft missing assets", () => {
   it("shows the API's reason, which names the limit, when the real request is refused", async () => {
     const refusal = {
       detail:
-        "this would queue 70 drafts, more than the limit of 40 for one request: choose fewer solutions or assets",
-      cap: 40,
+        "this would queue 70 drafts, more than the limit of 25 for one request: choose fewer solutions or assets",
+      cap: 25,
       total: 70,
     };
     const { user } = openBoard({
@@ -352,6 +352,9 @@ describe("BoardTab: Draft missing assets", () => {
                 counts_by_solution: { [ALPHA_ONE]: 1 },
                 total: 1,
                 capped: false,
+                cap: 25,
+                launch_missing: 1,
+                review_first: false,
                 skipped: [],
               })
             : HttpResponse.json(refusal, { status: 422 });
@@ -365,10 +368,114 @@ describe("BoardTab: Draft missing assets", () => {
     await user.click(within(dialog).getByRole("button", { name: "Draft 1 asset" }));
 
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "Could not queue the drafts. This would queue 70 drafts, more than the limit of 40 for one request: choose fewer solutions or assets.",
+      "Could not queue the drafts. This would queue 70 drafts, more than the limit of 25 for one request: choose fewer solutions or assets.",
     );
     // The dialog stays open so the person can cancel and narrow the selection.
     expect(dialog).toBeVisible();
+  });
+
+  describe("the review advice for a big launch", () => {
+    // The launch fixture has two assets still to draft in all (Alpha one's and Beta three's).
+    const ADVICE =
+      "This launch has 2 assets still to draft. Draft this batch of 2, review the drafts, then draft the next batch. The app never drafts the next batch for you.";
+
+    it("advises reviewing this batch first when the API says the launch is over its threshold", async () => {
+      const { user, calls } = openBoard({ world: launchWorld({ reviewAbove: 1 }) });
+      await board();
+
+      await user.click(screen.getByRole("button", { name: "Draft missing assets" }));
+
+      const dialog = await screen.findByRole("dialog", {
+        name: /Draft 2 assets for 2 solutions\?/,
+      });
+      expect(within(dialog).getByRole("note")).toHaveTextContent(ADVICE);
+      // Advice only: the request can still be confirmed, and it is sent.
+      const confirm = within(dialog).getByRole("button", { name: "Draft 2 assets" });
+      expect(confirm).toBeEnabled();
+      await user.click(confirm);
+      await waitFor(() => expect(generateCalls(calls)).toHaveLength(2));
+    });
+
+    it("says nothing at exactly the threshold", async () => {
+      const { user } = openBoard({ world: launchWorld({ reviewAbove: 2 }) });
+      await board();
+
+      await user.click(screen.getByRole("button", { name: "Draft missing assets" }));
+
+      const dialog = await screen.findByRole("dialog", { name: /Draft 2 assets/ });
+      expect(within(dialog).queryByRole("note")).not.toBeInTheDocument();
+    });
+
+    it("names the whole launch, not the selection, when only some assets are drafted", async () => {
+      const { user } = openBoard({ world: launchWorld({ reviewAbove: 1 }) });
+      await board();
+
+      await user.click(screen.getByText("Assets to draft: all"));
+      await user.click(screen.getByRole("checkbox", { name: "Battlecard" }));
+      await user.click(screen.getByRole("button", { name: "Draft missing assets" }));
+
+      const dialog = await screen.findByRole("dialog", { name: "Draft 1 asset for 1 solution?" });
+      expect(within(dialog).getByRole("note")).toHaveTextContent(
+        "This launch has 2 assets still to draft. Draft this batch of 1, review the drafts",
+      );
+    });
+
+    it("keeps the advice on the page after the batch is queued", async () => {
+      const { user } = openBoard({ world: launchWorld({ reviewAbove: 1 }) });
+      await board();
+
+      await user.click(screen.getByRole("button", { name: "Draft missing assets" }));
+      const dialog = await screen.findByRole("dialog");
+      await user.click(within(dialog).getByRole("button", { name: "Draft 2 assets" }));
+
+      expect(await screen.findByText("Queued 2 drafts for 2 solutions.")).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "When these drafts are ready, review them before you ask for the next batch. The app never drafts the next batch for you.",
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it("gives no advice after a batch of a launch under the threshold", async () => {
+      const { user } = openBoard();
+      await board();
+
+      await user.click(screen.getByRole("button", { name: "Draft missing assets" }));
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).queryByRole("note")).not.toBeInTheDocument();
+      await user.click(within(dialog).getByRole("button", { name: "Draft 2 assets" }));
+
+      expect(await screen.findByText("Queued 2 drafts for 2 solutions.")).toBeInTheDocument();
+      expect(
+        screen.queryByText(/review them before you ask for the next batch/),
+      ).not.toBeInTheDocument();
+    });
+
+    it("shows the limit, with a line on batching, for a count the request can't queue", async () => {
+      const { user } = openBoard({ world: launchWorld({ generateCap: 1, reviewAbove: 1 }) });
+      await board();
+
+      await user.click(screen.getByRole("button", { name: "Draft missing assets" }));
+
+      const dialog = await screen.findByRole("dialog");
+      const alert = within(dialog).getByRole("alert");
+      expect(alert).toHaveTextContent("The limit is 1.");
+      expect(alert).toHaveTextContent(
+        "This launch has 2 assets still to draft: draft it in batches, and review each batch before you ask for the next.",
+      );
+      // The note's "draft this batch" wording would be wrong for a count that can't be queued.
+      expect(within(dialog).queryByRole("note")).not.toBeInTheDocument();
+    });
+
+    it("names no batching in the limit notice for a launch under the threshold", async () => {
+      const { user } = openBoard({ world: launchWorld({ generateCap: 1 }) });
+      await board();
+
+      await user.click(screen.getByRole("button", { name: "Draft missing assets" }));
+
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).getByRole("alert")).not.toHaveTextContent(/in batches/);
+    });
   });
 
   it("lists the solutions the API skipped, with its reason", async () => {
@@ -380,6 +487,9 @@ describe("BoardTab: Draft missing assets", () => {
             counts_by_solution: { [ALPHA_ONE]: 1 },
             total: 1,
             capped: false,
+            cap: 25,
+            launch_missing: 1,
+            review_first: false,
             skipped: [{ solution_id: BETA_THREE, reason: "no context yet: add a note first" }],
           }),
         ),

@@ -87,7 +87,11 @@ class Settings(BaseSettings):
     aha_max_import_rows: int = Field(default=500, gt=0)  # the rows one launch import may write (S17b)
     # The most drafting jobs one launch-wide "generate" request may queue (S32c). Each job is a paid model
     # call, so a request over it is refused (a 422 with the total) and the person narrows it.
-    launch_generate_max_jobs: int = Field(default=40, gt=0)
+    launch_generate_max_jobs: int = Field(default=25, gt=0)
+    # Above this many assets still to draft in a launch (every plannable cell with no draft, whoever is
+    # asked about), the generate answer says ``review_first`` and the screen advises reviewing each batch
+    # before the next. Advice only: it blocks nothing; the cap above is what forces separate requests.
+    launch_generate_review_above: int = Field(default=100, gt=0)
     # Launch names (S16b): the pattern, the values that are not launches and the near-match ratio. Unset
     # ``launch_naming_path`` means launch_naming.yaml in config_dir: read it through ``launch_naming_file``.
     launch_naming_path: Path | None = None

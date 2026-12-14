@@ -164,6 +164,7 @@ def get_board_service(
         JobService(uow_factory, catalog, context),
         context,
         max_jobs=settings.launch_generate_max_jobs,
+        review_above=settings.launch_generate_review_above,
     )
 
 

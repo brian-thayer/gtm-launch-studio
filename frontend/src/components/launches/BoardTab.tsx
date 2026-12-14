@@ -11,7 +11,11 @@ import type {
 } from "@/api/types";
 import { BrandIcon, EmptyState } from "@/components/brand";
 import { Check } from "@/components/imports/Check";
-import { DraftMissingDialog, SkippedList } from "@/components/launches/DraftMissingDialog";
+import {
+  DraftMissingDialog,
+  REVIEW_BEFORE_NEXT,
+  SkippedList,
+} from "@/components/launches/DraftMissingDialog";
 import { ErrorAlert, FieldLabel, PermissionNote } from "@/components/solutions/shared";
 import { StatusLabel } from "@/components/StatusLabel";
 import { Badge } from "@/components/ui/badge";
@@ -340,6 +344,8 @@ export function BoardTab({ launchId }: { launchId: string }) {
   const [outcome, setOutcome] = useState<{
     message: string;
     skipped: LaunchGenerateResult["skipped"];
+    /** The API's `review_first`: a big launch, so the next batch should wait for a look at this one. */
+    review?: boolean;
   } | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
 
@@ -441,6 +447,7 @@ export function BoardTab({ launchId }: { launchId: string }) {
         {outcome && (
           <>
             <p>{outcome.message}</p>
+            {outcome.review && <p>{REVIEW_BEFORE_NEXT}</p>}
             <SkippedList skipped={outcome.skipped} names={names} />
           </>
         )}
@@ -474,6 +481,7 @@ export function BoardTab({ launchId }: { launchId: string }) {
               "solution",
             )}.`,
             skipped: result.skipped,
+            review: result.review_first,
           });
         }}
         onCloseAutoFocus={(event) => {

@@ -355,6 +355,40 @@ def test_a_request_over_the_cap_is_a_422_that_names_the_cap_and_the_total(
     assert _job_count(migrated_engine) == 5
 
 
+def test_the_answer_names_the_cap_and_advises_a_review_above_the_threshold(
+    login_as: LoginAs, migrated_engine: Engine, settings: Settings, app: Any
+) -> None:
+    app.state.settings = settings.model_copy(
+        update={"launch_generate_max_jobs": 10, "launch_generate_review_above": 20}
+    )
+    pmm = login_as("pmm")
+    launch_id = _import_launch(pmm)
+    ids = _solution_ids(pmm, launch_id)
+    _set_tiers(pmm, ids)
+
+    dry = _generate(pmm, launch_id, dry_run=True)
+    narrowed = _generate(pmm, launch_id, solution_ids=ids[:2])  # 5 assets, under the cap of 10
+
+    assert dry.status_code == 200
+    assert (dry.json()["cap"], dry.json()["launch_missing"], dry.json()["review_first"]) == (10, 23, True)
+    # advice only: the request is still queued, and the figure is the launch's, not the selection's
+    assert narrowed.status_code == 202 and narrowed.json()["total"] == 5
+    assert (narrowed.json()["launch_missing"], narrowed.json()["review_first"]) == (23, True)
+    assert _job_count(migrated_engine) == 5
+    later = _generate(pmm, launch_id, dry_run=True).json()
+    assert (later["launch_missing"], later["review_first"]) == (18, False)  # 18 is under 20: no advice
+
+
+def test_a_small_launch_gets_no_advice_at_the_default_threshold(login_as: LoginAs) -> None:
+    pmm = login_as("pmm")
+    launch_id = _import_launch(pmm, 3)
+    _set_tiers(pmm, _solution_ids(pmm, launch_id))
+
+    dry = _generate(pmm, launch_id, dry_run=True).json()
+
+    assert (dry["cap"], dry["launch_missing"], dry["review_first"]) == (25, 6, False)
+
+
 def test_naming_solutions_and_assets_narrows_the_request(login_as: LoginAs) -> None:
     pmm = login_as("pmm")
     launch_id = _import_launch(pmm)

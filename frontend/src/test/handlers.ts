@@ -361,6 +361,8 @@ export interface LaunchWorld {
   boards: Record<string, Board>;
   /** The most drafts one launch-wide request may queue (the API's `GTM_LAUNCH_GENERATE_MAX_JOBS`). */
   generateCap: number;
+  /** Above this many assets still to draft in the launch the answer says `review_first` (`GTM_LAUNCH_GENERATE_REVIEW_ABOVE`). */
+  reviewAbove: number;
   /** `GET /api/launches/:id/activity`, for any launch. */
   activity: ActivityEvent[];
 }
@@ -382,7 +384,8 @@ export function launchWorld(overrides: Partial<LaunchWorld> = {}): LaunchWorld {
     users: directoryUsers,
     createWarnings: [],
     boards: { [launchFixture.id]: launchBoard, [otherLaunchFixture.id]: emptyBoard },
-    generateCap: 40,
+    generateCap: 25,
+    reviewAbove: 100,
     activity: [],
     ...overrides,
   };
@@ -541,6 +544,8 @@ export function launchHandlers(world: LaunchWorld, calls: Call[] = []): HttpHand
           (!body.solution_ids || body.solution_ids.includes(cell.solution_id)) &&
           (!body.asset_keys || body.asset_keys.includes(cell.asset_key)),
       );
+      // The whole launch, read before this request changes anything (not just the selection).
+      const launchMissing = board.cells.filter((cell) => cell.status === "to_draft").length;
       const counts: Record<string, number> = {};
       for (const cell of wanted) counts[cell.solution_id] = (counts[cell.solution_id] ?? 0) + 1;
       const result: LaunchGenerateResult = {
@@ -552,6 +557,9 @@ export function launchHandlers(world: LaunchWorld, calls: Call[] = []): HttpHand
         counts_by_solution: counts,
         total: wanted.length,
         capped: wanted.length > world.generateCap,
+        cap: world.generateCap,
+        launch_missing: launchMissing,
+        review_first: launchMissing > world.reviewAbove,
         skipped: [],
       };
       if (body.dry_run) return HttpResponse.json(result, { status: 200 });

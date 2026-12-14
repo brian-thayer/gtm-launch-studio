@@ -3,7 +3,7 @@
 Status: done
 Milestone: ML
 Depends on: S17c
-Human in the loop: yes (pick the per-request job cap; the default is 40)
+Human in the loop: yes (pick the per-request job cap; the card's default was 40, the user set 25 on 2026-12-14)
 Size budget: about 600–800 changed lines plus tests, one session.
 
 ## Goal
@@ -27,7 +27,7 @@ This is the array of GTM assets by launch that the dashboard and the board rende
 - **Batch reads** in `db/repositories/asset.py`, `job.py` and `solution.py`: latest version per (solution, asset) and latest job per (solution, asset) for many solutions; solutions with their plan choices for a launch. Add the ports to `services/ports.py`.
 - **`services/board.py`:** `BoardService.board(actor, launch_id)`, `summaries(actor) -> {launch_id: Readiness}` and `generate(actor, launch_id, request)`.
 - **`services/activity.py`:** `for_launch(actor, launch_id, page)`, covering the launch entity plus its solutions' entities.
-- **Config:** a per-request job cap (`GTM_LAUNCH_GENERATE_MAX_JOBS`, default 40) in `settings.py` and the README table.
+- **Config:** a per-request job cap (`GTM_LAUNCH_GENERATE_MAX_JOBS`, default 25: the card said 40, see Notes) in `settings.py` and the README table.
 - **Routes and schemas:** `api/routes/launches.py`, `api/schemas/board.py`. Regenerate the client.
 
 ## Interfaces and contracts
@@ -71,8 +71,9 @@ uv run gtm openapi > ../frontend/openapi.json && cd ../frontend && npm run gen:a
 
 ## Notes
 
-- **The cap is 40 (the card's default), not yet confirmed by the user.** It is `GTM_LAUNCH_GENERATE_MAX_JOBS`, in the README table. A launch of 11 solutions at mixed tiers is 23 drafts, so 40 covers a launch of about 20 solutions in one request.
+- **The cap is 25 (set by the user on 2026-12-14; the card's default was 40).** It is `GTM_LAUNCH_GENERATE_MAX_JOBS`, in the README table. A plain T1 solution is 14 drafts today, so a request covers one T1 solution with room for a smaller one; a launch of 11 solutions at mixed tiers is 23 drafts, which fits.
 - **`capped`** means "the total is over the cap": a dry run returns 200 with `capped: true` and the real total (so a screen can ask the person to narrow it without parsing an error), and a real request over the cap is the card's 422, whose body also carries `cap` and `total` (`DomainError.extra`, not yet a typed OpenAPI model, as for S17b's 422).
+- **Added after checkpoint L1 planning (user decision, 2026-12-14): `cap`, `launch_missing` and `review_first`.** `cap` puts the limit in every answer, so the dry run's screen can name it before a 422. `launch_missing` is every `to_draft` cell in the whole launch (not the selection), read before the request queues anything, and `review_first` is `launch_missing > GTM_LAUNCH_GENERATE_REVIEW_ABOVE` (default 100). It is **advice only**: the cap of 25 already forces a separate request per batch, and above 100 the confirmation dialog tells the person to review this batch before drafting the next. Nothing is blocked or held back. The rule is here, not in the UI, so the frontend only words it.
 - **Added to the response, beyond the card: `skipped: [{solution_id, reason}]`.** Without it one solution with no context (a hand-made one) would turn the whole request into a 409, or silently queue nothing for it. A solution `JobService` refuses mid-request lands there too, and the other solutions' drafts are kept.
 - **A failed asset is not retried by a launch-wide request.** `JobService` returns the failed job for an unchanged snapshot (that is its idempotency rule), so a "missing" request that included `draft_failed` cells would count jobs it did not queue. Follow-up for S27f or S38b: a "retry failed" scope that passes `regenerate` for those cells only, once the user decides whether a retry should ever be automatic (a refusal repeats, a throttling error does not).
 - **Audit, deviation from "same transaction".** The per-job and per-solution events commit with their jobs (in `JobService`'s own units of work, as before). `generation.requested_for_launch` is written after them in its own unit of work and only when something was queued: one transaction around the whole request would mean a refusal for solution 7 discards the paid-for-nothing jobs of 1 to 6 and their events, or needs `JobService.enqueue_generation` split into an `_in(uow)` helper (like `create_launch_in`). The reviewer accepted it. The cost: if writing the launch event fails, the client gets a 500 although the jobs were queued and audited per solution.

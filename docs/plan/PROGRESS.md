@@ -1203,3 +1203,19 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - `npm run e2e` 15 passed (the new board test in `launches.spec.ts` is one of them);
   - dataviz `validate_palette.js` on the four segment colours: separation and contrast pass (see the card for the two checks that don't apply).
 
+
+## S27f follow-up: cap 25 and manual batching (2026-12-14)
+
+Done on the user's request after the S27f commit (a second commit on `step/S27f-launch-board-ui`). It supersedes two things written above: S32c's "default 40" cap, and S27f's "the dry run has no `cap`".
+
+- Built:
+  - **The cap is 25** (`GTM_LAUNCH_GENERATE_MAX_JOBS`, was 40). A plain T1 solution is 14 drafts; a T1 with every trigger and the opt-in is 23 planned and 15 draftable, so 25 fits about one big solution and a small one per request.
+  - **Manual batching, advice only** (the user chose it over a hard hold). New `GTM_LAUNCH_GENERATE_REVIEW_ABOVE` (default 100). Every launch-wide generate answer, dry run or real, now carries `cap`, `launch_missing` (every to-draft cell in the whole launch, read before the request queues anything) and `review_first` (`launch_missing` above the threshold; exactly the threshold is not above it). The rule is backend code, so the UI only words it.
+  - **Frontend:** the capped notice names the limit ("The limit is 25.") and, for a big launch, says to draft in batches and review each; above the threshold the confirmation dialog shows a `role="note"` with the launch total and this batch; the page's status line adds "When these drafts are ready, review them before you ask for the next batch..." after "Queued N drafts...". The confirm button is never disabled by the advice.
+  - OpenAPI and the typed client regenerated; README, both CLAUDE.md files, the S27f and S32c cards, the ROADMAP rows and `docs/ux-content-rules.md` (the launch tab list had no Board or Activity) updated.
+- Deviations: none from the user's request. Not built, on purpose: a hard hold on the next batch, a record that a batch was reviewed, and a per-day spend limit (S29b's job).
+- Follow-ups: a launch's first dry run with nothing ticked is over the cap for any launch of more than about two big solutions, so the person narrows the selection before seeing the review note; the capped notice carries a batching line for that case. If the walk-through at checkpoint L1 shows people want a drafting-in-batches helper (for example "Draft the next 25"), that is a new step, not a change to the rule.
+- Review: `code-reviewer` gave PASS WITH NITS, nothing blocking, no invariant broken. Fixed: the stale cap wording in the ROADMAP and the S32c card, a stale `cap: 40` in test data, the capped notice's missing batching line, and the post-queue wording (the drafts are still being written when it shows). Left: "we" instead of "the app" in the voice (style, not a rule).
+- Verification:
+  - from `backend/`: `uv run pytest -q -o addopts="" -m "not bedrock"` 2086 passed, 4 skipped, 1 deselected (7 new: 5 in `test_board.py`, 2 in `test_board_api.py`); `uv run ruff check .` clean, `uv run ruff format --check .` 291 files formatted, `uv run pyright` 0 errors, `uv run lint-imports` 5 kept, 0 broken;
+  - from `frontend/`: `npm run test` 27 files, 363 passed (7 new in `BoardTab.test.tsx`); `npm run lint`, `npm run typecheck` and `npm run format:check` clean; `npm run e2e` 15 passed. `npm run format` (the writing form) also rewrote `break-words` to `wrap-break-word` in two imports components that this change doesn't touch; those two files were put back and the check passes.

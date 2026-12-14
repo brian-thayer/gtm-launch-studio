@@ -2534,6 +2534,11 @@
       },
       "LaunchGenerateResponse": {
         "properties": {
+          "cap": {
+            "description": "The most drafts one request may queue.",
+            "title": "Cap",
+            "type": "integer"
+          },
           "capped": {
             "description": "True when `total` is over the limit for one request. A dry run says so, and a real request over the limit is refused with a 422 that names the limit and the total.",
             "title": "Capped",
@@ -2554,6 +2559,16 @@
             "title": "Jobs",
             "type": "array"
           },
+          "launch_missing": {
+            "description": "How many assets the whole launch still had to draft when the request was read, not only the ones asked for and before this request queued anything.",
+            "title": "Launch Missing",
+            "type": "integer"
+          },
+          "review_first": {
+            "description": "True when `launch_missing` is over the advice threshold: review each batch of drafts before asking for the next. Advice only; nothing is blocked.",
+            "title": "Review First",
+            "type": "boolean"
+          },
           "skipped": {
             "items": {
               "$ref": "#/components/schemas/SkippedSolutionResponse"
@@ -2571,6 +2586,9 @@
           "counts_by_solution",
           "total",
           "capped",
+          "cap",
+          "launch_missing",
+          "review_first",
           "skipped"
         ],
         "title": "LaunchGenerateResponse",

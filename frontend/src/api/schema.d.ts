@@ -2081,6 +2081,11 @@ export interface components {
         /** LaunchGenerateResponse */
         LaunchGenerateResponse: {
             /**
+             * Cap
+             * @description The most drafts one request may queue.
+             */
+            cap: number;
+            /**
              * Capped
              * @description True when `total` is over the limit for one request. A dry run says so, and a real request over the limit is refused with a 422 that names the limit and the total.
              */
@@ -2094,6 +2099,16 @@ export interface components {
             };
             /** Jobs */
             jobs: components["schemas"]["PlannedJobResponse"][];
+            /**
+             * Launch Missing
+             * @description How many assets the whole launch still had to draft when the request was read, not only the ones asked for and before this request queued anything.
+             */
+            launch_missing: number;
+            /**
+             * Review First
+             * @description True when `launch_missing` is over the advice threshold: review each batch of drafts before asking for the next. Advice only; nothing is blocked.
+             */
+            review_first: boolean;
             /** Skipped */
             skipped: components["schemas"]["SkippedSolutionResponse"][];
             /** Total */

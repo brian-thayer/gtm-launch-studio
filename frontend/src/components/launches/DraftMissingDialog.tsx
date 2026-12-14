@@ -1,3 +1,5 @@
+import { AlertTriangle } from "lucide-react";
+
 import type { LaunchGenerateResult } from "@/api/types";
 import { ErrorAlert } from "@/components/solutions/shared";
 import { Button } from "@/components/ui/button";
@@ -33,6 +35,27 @@ export function SkippedList({
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/**
+ * What to do after a batch of a big launch is queued: the advice, not a gate. The API says whether it applies
+ * (`review_first`: the whole launch is over its threshold); nothing here or on the server holds the next request
+ * back, and no number is worked out in the UI.
+ */
+export const REVIEW_BEFORE_NEXT =
+  "When these drafts are ready, review them before you ask for the next batch. The app never drafts the next batch for you.";
+
+function ReviewAdvice({ total, launchMissing }: { total: number; launchMissing: number }) {
+  const advice = `This launch has ${plural(launchMissing, "asset")} still to draft. Draft this batch of ${total}, review the drafts, then draft the next batch. The app never drafts the next batch for you.`;
+  return (
+    <div
+      role="note"
+      className="flex items-start gap-2 rounded-md border border-warning bg-warning/15 p-3 text-sm"
+    >
+      <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
+      <p>{advice}</p>
     </div>
   );
 }
@@ -89,9 +112,14 @@ export function DraftMissingDialog({
         </DialogHeader>
         {preview?.capped && (
           <ErrorAlert>
-            {plural(total, "draft")} is more than one request can queue. Select fewer solutions or
-            assets, then try again.
+            {plural(total, "draft")} is more than one request can queue. The limit is {preview.cap}.
+            Select fewer solutions or assets, then try again.
+            {preview.review_first &&
+              ` This launch has ${plural(preview.launch_missing, "asset")} still to draft: draft it in batches, and review each batch before you ask for the next.`}
           </ErrorAlert>
+        )}
+        {preview?.review_first && !preview.capped && (
+          <ReviewAdvice total={total} launchMissing={preview.launch_missing} />
         )}
         {preview && <SkippedList skipped={preview.skipped} names={names} />}
         {draft.isError && <ErrorAlert>{errorMessage(draft.error, "queue the drafts")}</ErrorAlert>}
