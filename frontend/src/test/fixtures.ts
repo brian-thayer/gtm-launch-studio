@@ -15,15 +15,23 @@ import type {
   Branding,
   CatalogResponse,
   Fact,
+  FactChange,
+  FactCounts,
+  ImportRecord,
   Job,
   Launch,
   LaunchDetail,
+  LaunchImportResult,
+  LaunchPreview,
+  LaunchPreviewGroup,
+  LaunchPreviewRow,
   MatrixResponse,
   Me,
   Permission,
   Plan,
   ReloadResponse,
   Solution,
+  SolutionChanges,
   Source,
   UserEntry,
 } from "@/api/types";
@@ -674,3 +682,216 @@ export const directoryUsers: UserEntry[] = [
 
 /** A solution in `launchFixture`. */
 export const launchSolution: Solution = { ...solutionFixture, launch_id: launchFixture.id };
+
+// ---- Launch import wizard (S27d) ---------------------------------------------------------------------------
+
+const counts = (added = 0, changed = 0, retired = 0, unchanged = 0): FactCounts => ({
+  added,
+  changed,
+  retired,
+  unchanged,
+});
+
+/** A preview row. The IDs are 19 digits, like Aha!'s; `group` is the row's normalised launch name. */
+export function previewRow(
+  index: number,
+  label: string,
+  group: string,
+  overrides: Partial<LaunchPreviewRow> = {},
+): LaunchPreviewRow {
+  return {
+    index,
+    label,
+    group,
+    aha_solution_id: `71000000000000000${String(index + 1).padStart(2, "0")}`,
+    aha_reference: `SOL-${index + 1}`,
+    match: "new",
+    solution_id: null,
+    current_launch_id: null,
+    current_launch_name: null,
+    moves: false,
+    tier_hint: null,
+    blocked_reason: null,
+    facts: counts(4),
+    ...overrides,
+  };
+}
+
+const exactGroup = (value: string, launch: Launch, rowCount: number): LaunchPreviewGroup => ({
+  aha_value: value,
+  normalized: value.toLowerCase(),
+  row_count: rowCount,
+  conforms: true,
+  match: { kind: "exact", launch_id: launch.id, launch_name: launch.name, suggestion: null },
+  default_target: { launch_id: launch.id },
+  member: true,
+});
+
+/**
+ * A preview shaped like the one the backend's `launch_groups.csv` gives when `R1.2027` and `R2.2027` are
+ * launches, but written by hand and not the same file (it has more rows, and its conflict and missing-ID rows
+ * are made up): one group for `R1.2027`, a near match for `R1 2027`, an off-pattern name, a backlog value, a
+ * blank and `R2.2027`. Row 1 updates a solution, row 6 is blocked by a conflict, row 7 would move a solution
+ * out of `R1.2027` and row 8 has no Solution ID. Nothing checks that it stays like the real answer, so a
+ * backend change to the preview needs this updated by hand.
+ */
+export const launchPreview: LaunchPreview = {
+  blob_key: "blob-launch",
+  sheet: "Report",
+  sheets: [{ name: "Report", row_count: 9, columns: [], missing_required: [], rows: [] }],
+  total_rows: 9,
+  page: 1,
+  page_size: 200,
+  groups: [
+    exactGroup("R1.2027", launchFixture, 4),
+    {
+      aha_value: "R1 2027",
+      normalized: "r1 2027",
+      row_count: 1,
+      conforms: false,
+      match: {
+        kind: "near",
+        launch_id: launchFixture.id,
+        launch_name: launchFixture.name,
+        suggestion: launchFixture.name,
+      },
+      default_target: { create: { name: "R1 2027" } },
+      member: true,
+    },
+    {
+      aha_value: "WF-R-5 2027 R!",
+      normalized: "wf-r-5 2027 r!",
+      row_count: 1,
+      conforms: false,
+      match: { kind: "none", launch_id: null, launch_name: null, suggestion: null },
+      default_target: { create: { name: "WF-R-5 2027 R!" } },
+      member: true,
+    },
+    {
+      aha_value: "Parking lot",
+      normalized: "parking lot",
+      row_count: 1,
+      conforms: false,
+      match: { kind: "non_launch", launch_id: null, launch_name: null, suggestion: null },
+      default_target: "skip",
+      member: true,
+    },
+    {
+      aha_value: "",
+      normalized: "",
+      row_count: 1,
+      conforms: false,
+      match: { kind: "none", launch_id: null, launch_name: null, suggestion: null },
+      default_target: "skip",
+      member: true,
+    },
+    exactGroup("R2.2027", otherLaunchFixture, 1),
+  ],
+  rows: [
+    previewRow(0, "Guided setup", "r1.2027", { tier_hint: "tier_big" }),
+    previewRow(1, "Scheduled report email", "r1.2027", {
+      match: "update",
+      solution_id: "sol-2",
+      current_launch_id: launchFixture.id,
+      current_launch_name: launchFixture.name,
+      facts: counts(0, 1),
+    }),
+    previewRow(2, "Status page", "r1 2027"),
+    previewRow(3, "Audit export", "wf-r-5 2027 r!"),
+    previewRow(4, "Dark mode", "parking lot"),
+    previewRow(5, "Saved filters", ""),
+    previewRow(6, "Webhooks", "r1.2027", {
+      match: "conflict",
+      blocked_reason: "Its Solution ID and its reference # belong to different solutions.",
+    }),
+    previewRow(7, "Bulk edit", "r2.2027", {
+      match: "update",
+      solution_id: "sol-8",
+      current_launch_id: launchFixture.id,
+      current_launch_name: launchFixture.name,
+      moves: true,
+      facts: counts(0, 2),
+      tier_hint: "tier_big",
+    }),
+    previewRow(8, "Orphan row", "r1.2027", {
+      aha_solution_id: null,
+      aha_reference: null,
+      match: "missing_id",
+      blocked_reason: "This row has no Solution ID or no Solution reference #.",
+      facts: counts(),
+    }),
+  ],
+};
+
+/** The 422 an export without the required columns gets. The generated client types no body for it. */
+export const missingColumnsBody = {
+  detail: "the sheet has no Solution ID or Solution reference # column",
+  missing_required: ["Solution ID", "Solution reference #"],
+  expected_headers: { solution_id: ["Solution ID"], solution_reference: ["Solution reference #"] },
+};
+
+/** What importing `launchPreview` as it first shows answers: three solutions created, one updated. */
+export const launchImported: LaunchImportResult = {
+  import_id: "import-1",
+  launches_created: [],
+  solutions_created: [{ index: 0, launch_id: launchFixture.id, solution_id: "sol-1" }],
+  solutions_updated: [
+    { index: 1, solution_id: "sol-2", linked: false, reference_changed: false, unchanged: false },
+  ],
+  solutions_moved: [],
+  tiers_set: [],
+  skipped: [],
+};
+
+const change = (
+  kind: FactChange["kind"],
+  keypath: string,
+  label: string,
+  old: string | null,
+  value: string | null,
+  ratio = 0,
+): FactChange => ({ kind, keypath, label, old, new: value, change_ratio: ratio });
+
+/** The report for `launchImported` in `launchFixture`: one solution created, one with a changed and a retired fact. */
+export const launchChanges: SolutionChanges[] = [
+  {
+    solution_id: "sol-1",
+    solution_name: "Guided setup",
+    aha_reference: "SOL-1",
+    outcome: "created",
+    facts: [change("added", "aha.description", "Description", null, "A step-by-step checklist.")],
+  },
+  {
+    solution_id: "sol-2",
+    solution_name: "Scheduled report email",
+    aha_reference: "SOL-2",
+    outcome: "updated",
+    facts: [
+      change(
+        "changed",
+        "aha.description",
+        "Description",
+        "Reports by email.",
+        "Reports by email, weekly.",
+        0.38,
+      ),
+      change("retired", "aha.comments", "Comments", "Looks good.", null),
+    ],
+  },
+];
+
+export const importRecord: ImportRecord = {
+  id: "import-1",
+  at: "2026-12-11T10:30:00Z",
+  filename: "aha_launch_mix.xlsx",
+  sheet: "Report",
+  imported_by: { id: priyaMe.id, display_name: priyaMe.display_name },
+  summary: {
+    solutions_created: 1,
+    solutions_updated: 1,
+    solutions_unchanged: 0,
+    facts_added: 1,
+    facts_changed: 1,
+    facts_retired: 1,
+  },
+};

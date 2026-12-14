@@ -6,6 +6,7 @@ import {
   ahaImported,
   ahaPreview,
   meWith,
+  missingColumnsBody,
   solutionFacts,
   solutionFixture,
   viewerMe,
@@ -313,6 +314,23 @@ describe("AhaImportDialog", () => {
       expect(callsTo(calls, "/api/aha/import")).toEqual([]);
     },
   );
+
+  it("names the missing ID columns when an export has neither, instead of the raw reason", async () => {
+    const { user, trigger } = await openImport({
+      overrides: [
+        http.post("*/api/aha/preview", () =>
+          HttpResponse.json(missingColumnsBody, { status: 422 }),
+        ),
+      ],
+    });
+    await user.click(trigger);
+    const dialog = await screen.findByRole("dialog", { name: "Import from Aha!" });
+    await user.upload(within(dialog).getByLabelText(/Drag and drop or select/), exportFile());
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "This export has no Solution ID or Solution reference # column. Add both columns to the Aha! export, then select the file again.",
+    );
+  });
 
   it("says when the file has no rows", async () => {
     const { user, trigger } = await openImport({ overrides: [noRowsPreview] });

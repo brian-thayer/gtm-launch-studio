@@ -98,7 +98,7 @@ The dashboard lists the user's launches with aggregate readiness. Access is by l
 | S27b | Launches dashboard and launch page shell | done (2026-12-11; the user's review of the page structure is open, see the card's Notes) | S16b | review the page structure |
 | S17b | File-first Aha! import grouped by launch, required Solution ID and reference #, moves, tier | done (2026-12-11) | S16b | confirm the aliases in `config/aha_columns.yaml` `row_fields` (the re-exported sample arrived) |
 | S17c | Import records, per-import change report, fact retirement | done (2026-12-11) | S17b | |
-| S27d | Aha! import wizard and import history | todo | S17c, S27b | |
+| S27d | Aha! import wizard and import history | done (2026-12-14) | S17c, S27b | |
 | S32c | Launch board read model, launch activity, selective launch-wide drafting | todo | S17c | pick the per-request job cap |
 | S27f | Launch board UI and dashboard readiness (**checkpoint L1**) | todo | S32c, S27d | **review the launch flow on MockLLM** |
 | S36 | Review state machine and approvals by the approver role (moved from M5) | todo | S32c | confirm the transition rules |

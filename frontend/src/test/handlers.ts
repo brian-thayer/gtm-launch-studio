@@ -10,14 +10,18 @@ import type {
   AuthOptions,
   Branding,
   Fact,
+  ImportRecord,
   Job,
   Launch,
   LaunchDetail,
+  LaunchImportResult,
+  LaunchPreview,
   Me,
   NameWarning,
   PackSummary,
   Plan,
   Solution,
+  SolutionChanges,
   UserEntry,
 } from "@/api/types";
 import {
@@ -32,8 +36,12 @@ import {
   directoryUsers,
   draftDetail,
   emptyBranding,
+  importRecord,
+  launchChanges,
   launchDetailFixture,
   launchFixture,
+  launchImported,
+  launchPreview,
   launchSolution,
   otherLaunchFixture,
   planItem,
@@ -512,5 +520,76 @@ export function launchHandlers(world: LaunchWorld, calls: Call[] = []): HttpHand
       const changed = setSolution(String(params.id), { tier_key: body.tier_key });
       return changed ? HttpResponse.json(changed) : HttpResponse.json({}, { status: 404 });
     }),
+  ];
+}
+
+/** What the launch import endpoints answer. A test changes it to move the state forward. */
+export interface ImportWorld {
+  /** `POST /api/aha/launch-preview`: the answer for the whole file. The handler pages it and applies `launch_id`. */
+  preview: LaunchPreview;
+  /** `POST /api/aha/launch-import`. */
+  result: LaunchImportResult;
+  /** `GET /api/launches/:id/imports`, for any launch. */
+  imports: ImportRecord[];
+  /** `GET /api/launches/:id/imports/:importId/changes`, for any launch. */
+  changes: SolutionChanges[];
+}
+
+export function importWorld(overrides: Partial<ImportWorld> = {}): ImportWorld {
+  return {
+    preview: launchPreview,
+    result: launchImported,
+    imports: [importRecord],
+    changes: launchChanges,
+    ...overrides,
+  };
+}
+
+/**
+ * The launch import endpoints over one `world`. A preview records the query it was asked (`page`, `page_size`,
+ * `launch_id`, `sheet`; absent ones are `null`) and answers one page of the world's rows, keeping only the
+ * groups that match `launch_id` when it is given. An import records its JSON body. Put these before
+ * `launchHandlers(...)` in a `server.use` call only if both are needed: their paths don't overlap.
+ */
+export function importHandlers(world: ImportWorld, calls: Call[] = []): HttpHandler[] {
+  return [
+    http.post("*/api/aha/launch-preview", ({ request }) => {
+      const query = new URL(request.url).searchParams;
+      const page = Number(query.get("page") ?? 1);
+      const size = Number(query.get("page_size") ?? 50);
+      const launchId = query.get("launch_id");
+      calls.push({
+        method: "POST",
+        path: "/api/aha/launch-preview",
+        body: { page, page_size: size, launch_id: launchId, sheet: query.get("sheet") },
+      });
+      const groups = world.preview.groups.filter(
+        (group) =>
+          !launchId ||
+          (["exact", "alias"].includes(group.match.kind) && group.match.launch_id === launchId),
+      );
+      const kept = new Set(groups.map((group) => group.normalized));
+      const rows = world.preview.rows.filter((row) => kept.has(row.group));
+      return HttpResponse.json({
+        ...world.preview,
+        groups,
+        rows: rows.slice((page - 1) * size, page * size),
+        total_rows: rows.length,
+        page,
+        page_size: size,
+      });
+    }),
+    http.post("*/api/aha/launch-import", async ({ request }) => {
+      calls.push({
+        method: "POST",
+        path: "/api/aha/launch-import",
+        body: await request.json(),
+      });
+      return HttpResponse.json(world.result);
+    }),
+    http.get("*/api/launches/:id/imports", () => HttpResponse.json(world.imports)),
+    http.get("*/api/launches/:id/imports/:importId/changes", () =>
+      HttpResponse.json(world.changes),
+    ),
   ];
 }

@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { BookOpen, History, Rocket, TriangleAlert, type LucideIcon } from "lucide-react";
 import type { Launch } from "@/api/types";
 import { BrandIcon, EmptyState, PageHeader } from "@/components/brand";
+import { ImportWizard, ImportWizardButton } from "@/components/imports/ImportWizard";
 import { CreateLaunchButton, CreateLaunchDialog } from "@/components/launches/CreateLaunchDialog";
 import { NameWarnings } from "@/components/launches/NameWarnings";
 import { ErrorAlert, PermissionNote } from "@/components/solutions/shared";
@@ -127,64 +128,76 @@ function LaunchesSection() {
   // The dialog wraps the section, so it stays open while the empty state gives way to the list.
   return (
     <CreateLaunchDialog>
-      <section aria-labelledby="launches-heading" className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="launches-heading" className="text-xl">
-            Your launches
-          </h2>
-          {launches.data && launches.data.length > 0 && (
-            <CreateLaunchButton disabled={!canWrite} describedBy="launch-permission" />
+      <ImportWizard>
+        <section aria-labelledby="launches-heading" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="launches-heading" className="text-xl">
+              Your launches
+            </h2>
+            {launches.data && launches.data.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <ImportWizardButton describedBy="launch-permission" />
+                <CreateLaunchButton disabled={!canWrite} describedBy="launch-permission" />
+              </div>
+            )}
+          </div>
+          {launches.data && launches.data.length > 0 && !canWrite && (
+            <PermissionNote id="launch-permission">
+              You can read launches but not create them. Contact your administrator to get access.
+            </PermissionNote>
           )}
-        </div>
-        {launches.data && launches.data.length > 0 && !canWrite && (
-          <PermissionNote id="launch-permission">
-            You can read launches but not create them. Contact your administrator to get access.
-          </PermissionNote>
-        )}
-        {launches.isPending && <p role="status">Loading launches...</p>}
-        {launches.isError && (
-          <ErrorAlert>{errorMessage(launches.error, "load launches")}</ErrorAlert>
-        )}
-        {launches.data?.length === 0 && (
-          <EmptyState
-            icon={<BrandIcon slot="empty" fallback={Rocket} />}
-            title="No launches yet"
-            description={
-              canWrite
-                ? "Launches you create or are added to appear here. Create a launch or import an Aha! export to start."
-                : "Launches you are added to appear here. Ask the launch owner to add you."
-            }
-            action={canWrite ? <CreateLaunchButton /> : undefined}
-          />
-        )}
-        {launches.data && launches.data.length > 0 && (
-          <ul className="grid gap-4 md:grid-cols-2" aria-label="Launches">
-            {launches.data.map((launch) => (
-              <li key={launch.id}>
-                <LaunchCard launch={launch} solutionCount={countFor(launch.id)} />
-              </li>
-            ))}
-          </ul>
-        )}
-        {unassigned > 0 && (
-          <Card className="gap-3 py-5">
-            <CardHeader>
-              <CardTitle>
-                <h3 className="text-lg">Not in a launch</h3>
-              </CardTitle>
-              <CardDescription>
-                {plural(unassigned, "solution")} not in a launch. Anyone who can read solutions can
-                open them.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Link to="/solutions" className={linkClass}>
-                Open solutions
-              </Link>
-            </CardContent>
-          </Card>
-        )}
-      </section>
+          {launches.isPending && <p role="status">Loading launches...</p>}
+          {launches.isError && (
+            <ErrorAlert>{errorMessage(launches.error, "load launches")}</ErrorAlert>
+          )}
+          {launches.data?.length === 0 && (
+            <EmptyState
+              icon={<BrandIcon slot="empty" fallback={Rocket} />}
+              title="No launches yet"
+              description={
+                canWrite
+                  ? "Launches you create or are added to appear here. Create a launch or import an Aha! export to start."
+                  : "Launches you are added to appear here. Ask the launch owner to add you."
+              }
+              action={
+                canWrite ? (
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <CreateLaunchButton />
+                    <ImportWizardButton />
+                  </div>
+                ) : undefined
+              }
+            />
+          )}
+          {launches.data && launches.data.length > 0 && (
+            <ul className="grid gap-4 md:grid-cols-2" aria-label="Launches">
+              {launches.data.map((launch) => (
+                <li key={launch.id}>
+                  <LaunchCard launch={launch} solutionCount={countFor(launch.id)} />
+                </li>
+              ))}
+            </ul>
+          )}
+          {unassigned > 0 && (
+            <Card className="gap-3 py-5">
+              <CardHeader>
+                <CardTitle>
+                  <h3 className="text-lg">Not in a launch</h3>
+                </CardTitle>
+                <CardDescription>
+                  {plural(unassigned, "solution")} not in a launch. Anyone who can read solutions
+                  can open them.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Link to="/solutions" className={linkClass}>
+                  Open solutions
+                </Link>
+              </CardContent>
+            </Card>
+          )}
+        </section>
+      </ImportWizard>
     </CreateLaunchDialog>
   );
 }

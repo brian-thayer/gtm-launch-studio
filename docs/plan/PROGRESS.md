@@ -1127,3 +1127,35 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - from `backend/`: `uv run gtm db upgrade` (at `0014_aha_imports`); `uv run pytest -p no:cacheprovider` 1978 passed, 4 skipped, 1 deselected (the Bedrock test). New test functions: 18 in `test_changes.py`, 16 in `test_aha_import_records.py`, 9 in `test_imports_api.py`, plus `test_migrations.py` (0013 to 0014, with `replaces_version` NULL and nothing retired) and updates to `test_aha_import.py` and `test_aha_launch_import.py`;
   - `uv run ruff check .` clean, `uv run ruff format --check .` 285 files formatted, `uv run pyright` 0 errors, `uv run lint-imports` 5 contracts kept, 0 broken;
   - `uv run gtm openapi` equals `frontend/openapi.json`; `npm run gen:api`, `npm run typecheck`, `npm run lint` and `npm run format:check` clean; `npm run test` 22 files, 267 passed. `npm run e2e` was not run: no UI changed.
+
+## S27d Aha! import wizard and import history (2026-12-14)
+
+- Built (frontend only; no backend or OpenAPI change):
+  - **A five-step wizard** (`components/imports/`): choose a file and sheet, match each Aha! launch name to a launch, a new launch or Skip (a near match is a one-click "Use {launch}"; "Save as an Aha! launch name" for an owner), review the solutions per group (paged 25, searched on screen, a move and a tier only when ticked, a blocked row unticked with the API's reason), confirm (what will import, tiers, names to save, unconfirmed moves, facts the file no longer carries), then the API's totals, skipped rows and each launch's change report. `ImportWizard` is a controlled sibling dialog opened through a context, so Home's Create launch dialog keeps its own trigger.
+  - **The Imports tab** on the launch page (`ImportsTab`, `ChangeReport`, `FactChangeList`, `useImports`): the launch's imports newest first, each opening to its solutions and their added, changed and retired facts with the API's `change_ratio` as "{n}% of the text changed". `?tab=imports` is a launch tab; the Solutions tab's "Aha! reference" column shows `aha_reference`.
+  - `lib/imports.ts` (presentation state only: group targets, `resolveRow`, `rowMoves`, `missingColumnsMessage`), the hooks `useLaunchImportPreview` and `useLaunchImport`, and the single-row dialog now gives the missing-columns 422 the same message.
+  - Nothing sets a tier, moves a solution or starts a draft unless the person ticked it; a test pins it.
+- Deviations (full list in the card's Notes):
+  - the preview sends the file again once per page of 200 rows because `launch-preview` has no `blob_key` mode (up to 25 uploads for a 5,000-row sheet);
+  - step 4 is a confirm screen, not only a button;
+  - `rowMoves` re-derives a move for a target that is not the group's default;
+  - the naming-warning sentence is fixed text;
+  - the change is about 1,550 lines outside tests, over the 600-800 budget.
+- Follow-ups (all in the card's Notes):
+  - a `blob_key` option on the preview (priority);
+  - a typed 422 model;
+  - a preview that takes the chosen targets;
+  - the group's naming text and a can-save-alias flag from the API;
+  - a hand-written preview fixture that nothing checks against the backend;
+  - small wording and state nits (a near match the person isn't in, "Import 0 solutions", the owner note while the launch loads).
+- Review: `code-reviewer` ran three times. BLOCKED, then BLOCKED, then PASS WITH NITS.
+  - First: a file that failed after a good one left the old preview importable, and IDs built from group names had spaces (ARIA).
+  - Second: `save_alias` carried over to a launch the person doesn't own, so the box looked unticked while the import asked for it and the API would have failed the whole import.
+  - Third nits fixed: "Nothing changed" wording when rows were skipped, a drop while a file is being read, a failed import's error after Back, the row-cap wording, the fixture's docstring.
+  - Every fix has a test that fails without it.
+- Manual check from the card: `aha_launch_mix.xlsx` into two launches, then `aha_export_v2.xlsx`, then the Imports tab (screenshots read; the throwaway spec is deleted). The new e2e test covers two new launches, an unchanged re-import and a changed fact.
+- Verification (from `frontend/`):
+  - `npm run test` 25 files, 325 passed (new: 36 in `ImportWizard.test.tsx`, 7 in `ImportsTab.test.tsx`, the helpers in `lib/imports.test.ts`, one in `AhaImportDialog.test.tsx`);
+  - `npm run lint` clean; `npm run typecheck` clean; `npm run format:check` clean;
+  - `npm run e2e` 14 passed. One earlier full run had one failure I could not attribute (probably an Activity-row assertion in `auth.spec.ts`); the next two full runs and six parallel runs of the new test passed.
+  - Backend commands were not run: no backend file changed.

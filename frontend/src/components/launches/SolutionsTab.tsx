@@ -154,7 +154,6 @@ export function SolutionsTab({
             <TableRow>
               <TableHead>Name</TableHead>
               <TableHead>Tier</TableHead>
-              {/* The Aha! reference comes with the Aha! import (S17b): until then no solution has one. */}
               <TableHead>Aha! reference</TableHead>
               <TableHead>Last updated</TableHead>
               <TableHead>
@@ -181,7 +180,7 @@ export function SolutionsTab({
                     noPermissionId="launch-solutions-permission"
                   />
                 </TableCell>
-                <TableCell>(None)</TableCell>
+                <TableCell>{solution.aha_reference ?? "(None)"}</TableCell>
                 <TableCell>
                   <time dateTime={solution.updated_at} title={relativeTime(solution.updated_at)}>
                     {formatDateTime(solution.updated_at)}

@@ -32,6 +32,7 @@ import { useTiers } from "@/hooks/useCatalog";
 import { can, useMe } from "@/hooks/useMe";
 import { useSolutions } from "@/hooks/useSolutions";
 import { errorMessage } from "@/lib/errors";
+import { missingColumnsMessage } from "@/lib/imports";
 
 // Each role is a word and an icon, never a colour alone.
 const ROLE: Record<AhaColumn["role"], { label: string; icon: LucideIcon }> = {
@@ -147,7 +148,8 @@ function ImportFlow({ solutionId, onClose }: { solutionId?: string; onClose: () 
   const problem = noRows
     ? `Could not ${preview ? "load sheet" : "read file"}. It has no rows to import.`
     : upload.isError
-      ? errorMessage(upload.error, preview ? "load row" : "upload file")
+      ? (missingColumnsMessage(upload.error) ??
+        errorMessage(upload.error, preview ? "load row" : "upload file"))
       : null;
 
   if (done) {
