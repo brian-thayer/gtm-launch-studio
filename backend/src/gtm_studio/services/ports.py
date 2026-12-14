@@ -21,6 +21,7 @@ from gtm_studio.domain.jobs import JobView, NewJob
 from gtm_studio.domain.launch import Launch, LaunchAlias, LaunchMember, MemberRole
 from gtm_studio.domain.llm import GenerationRequest, LlmCallInfo, LlmCallRecord, LLMResult
 from gtm_studio.domain.pagination import Page
+from gtm_studio.domain.readiness import VersionInfo
 from gtm_studio.domain.solution import (
     ContextSource,
     ContextSourceKind,
@@ -35,6 +36,11 @@ class IdentityRepository(Protocol):
     """Users, roles and role grants. A user's ``roles`` are only the roles that are still active."""
 
     def get_user(self, user_id: str) -> UserRecord | None: ...
+
+    def get_users(self, user_ids: Collection[str]) -> list[UserRecord]:
+        """The users that exist among ``user_ids``, active or not, ordered by ID (an unknown ID is left out).
+        A batch read: the same number of queries for one ID or for hundreds."""
+        ...
 
     def get_user_by_email(self, email: str) -> UserRecord | None: ...
 
@@ -288,6 +294,15 @@ class SolutionRepository(Protocol):
         """Newest first (ties by ID)."""
         ...
 
+    def list_for_launches(self, launch_ids: Collection[str]) -> list[Solution]:
+        """Every solution that belongs to one of these launches, newest first (ties by ID). A batch read: one
+        query per chunk of IDs."""
+        ...
+
+    def opted_in_assets_many(self, solution_ids: Collection[str]) -> dict[str, frozenset[str]]:
+        """``opted_in_assets`` for many solutions at once; a solution with none is absent."""
+        ...
+
     def set_launch(self, solution_id: str, launch_id: str | None, *, at: datetime) -> Solution:
         """Put the solution in a launch, or in none (``None``). The solution and the launch must exist."""
         ...
@@ -449,6 +464,13 @@ class ContextRepository(Protocol):
         are all removed is left out, and so is one whose current version is a tombstone."""
         ...
 
+    def tagged_facts(self, solution_ids: Collection[str]) -> dict[str, list[FactView]]:
+        """For each solution, the facts that ``current_facts`` returns whose current version carries a context
+        key, leaving out the shared profile's (what the plan's triggers read, see ``plan_choices``). A
+        solution with none is absent. A batch read: one query per chunk of IDs, and no value is loaded for a
+        fact with no key."""
+        ...
+
     def get_snapshot(self, snapshot_id: str) -> Snapshot | None: ...
 
     def find_snapshot(self, solution_id: str, content_hash: str) -> Snapshot | None: ...
@@ -481,6 +503,11 @@ class AssetRepository(Protocol):
         """The asset type keys the solution has a draft of, whatever tier each was written for."""
         ...
 
+    def latest_versions(self, solution_ids: Collection[str]) -> dict[tuple[str, str], VersionInfo]:
+        """The newest version of each asset of these solutions, by ``(solution_id, asset_type_key)``, with
+        no content. An asset with no version is absent. A batch read: one query per chunk of IDs."""
+        ...
+
     def get_version(self, version_id: str) -> AssetVersionView | None:
         """One version by its ID, or ``None``."""
         ...
@@ -504,6 +531,12 @@ class JobRepository(Protocol):
 
     def list_for_solution(self, solution_id: str) -> list[JobView]:
         """Every job of the solution, newest first."""
+        ...
+
+    def latest_by_asset(self, solution_ids: Collection[str]) -> dict[tuple[str, str], JobView]:
+        """The newest job of each asset of these solutions, by ``(solution_id, asset_key)``: what
+        ``list_for_solution`` followed by "first per asset" gives, for many solutions at once. A batch read:
+        one query per chunk of IDs."""
         ...
 
     def claim_next(self, *, at: datetime) -> JobView | None:

@@ -1159,3 +1159,24 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - `npm run lint` clean; `npm run typecheck` clean; `npm run format:check` clean;
   - `npm run e2e` 14 passed. One earlier full run had one failure I could not attribute (probably an Activity-row assertion in `auth.spec.ts`); the next two full runs and six parallel runs of the new test passed.
   - Backend commands were not run: no backend file changed.
+
+## S32c Launch board read model, launch activity and selective launch-wide drafting (2026-12-14)
+
+- Built (backend only; the UI is S27f):
+  - **The board read model** (`domain/readiness.py`, `services/board.py`): solutions x planned assets, one cell each, with a status derived from the plan, the newest draft and the newest job (`not_available`, `to_draft`, `drafting`, `draft_failed`, `ready_for_review`). Columns are in catalog order with the foundation first. It writes nothing. `GET /api/launches/{id}/board` also gives the summary counts and approver coverage: for each asset, whether any launch member holds one of its approver roles (an admin covers nothing).
+  - **Batch reads with a fixed query count**: five new repository methods and `IdentityRepository.get_users`, one query per chunk of 400 IDs. `board()` and `summaries()` do not grow with the number of solutions (a test fails on a per-solution loop, and a mutation of it did fail). A test compares the board's plan with `JobService.plan_for` for every kind of fact.
+  - **Readiness on the dashboard**: `GET /api/launches` returns each launch with its counts and `percent_done` (a whole percent of the plannable cells; `done` is empty until S36).
+  - **Selective launch-wide drafting** (`POST /api/launches/{id}/generate`): scope `missing`, optional solutions and assets, `dry_run` (200, the same total, nothing written), a per-request cap (`GTM_LAUNCH_GENERATE_MAX_JOBS`, default 40; over it is a 422 with `cap` and `total`), a `skipped` list, jobs queued through `JobService` only, and one `generation.requested_for_launch` event.
+  - **Launch activity** (`GET /api/launches/{id}/activity`): the launch's events and its solutions' (`AuditFilters.any_of`), paged, with `ip` and `user_agent` blanked unless the reader holds `audit:read`.
+- Deviations (full list in the card's Notes):
+  - the per-request cap is the card's default of 40 and is **not yet confirmed by the user**;
+  - `skipped` is not in the card (without it one solution with no context would fail the whole request);
+  - `generation.requested_for_launch` is written after the jobs in its own unit of work, not in their transaction (the reviewer accepted it);
+  - a `draft_failed` cell is not retried by a launch-wide request;
+  - launch activity hides the address fields from a reader without `audit:read`.
+- Follow-ups: a job re-used through the idempotency key is counted as new when two launch-wide requests overlap (needs a flag from `JobService`); `any_of` sends one `IN (...)` with every solution ID; a "retry failed" scope (S27f or S38b); a typed OpenAPI model for the cap's 422 body.
+- Review: `code-reviewer` gave PASS WITH NITS: every criterion has a test, no invariant broken. One nit fixed (exact statement counts in `backend/CLAUDE.md` that no test pins); the rest are follow-ups above.
+- Verification (from `backend/` unless noted):
+  - `uv run pytest -o addopts="" -m "not bedrock" -q`: 2079 passed, 4 skipped, 1 deselected. New: 31 tests in `test_readiness.py`, about 46 in `test_board.py`, the API tests in `test_board_api.py` (101 passed across the three files);
+  - `uv run ruff check .` clean, `uv run ruff format --check .` 291 files formatted, `uv run pyright` 0 errors, `uv run lint-imports` 5 contracts kept, 0 broken;
+  - `uv run gtm openapi > ../frontend/openapi.json`, then from `frontend/`: `npm run gen:api` and `npm run typecheck` clean. The reviewer also ran `npm run lint` (clean) and `npm run test` (325 passed). `npm run e2e` was not run: no UI changed.

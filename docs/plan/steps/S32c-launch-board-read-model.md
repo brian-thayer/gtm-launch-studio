@@ -1,6 +1,6 @@
 # S32c: Launch board read model, launch activity and selective launch-wide drafting
 
-Status: todo
+Status: done
 Milestone: ML
 Depends on: S17c
 Human in the loop: yes (pick the per-request job cap; the default is 40)
@@ -70,3 +70,17 @@ uv run gtm openapi > ../frontend/openapi.json && cd ../frontend && npm run gen:a
 - The UI (S27f).
 
 ## Notes
+
+- **The cap is 40 (the card's default), not yet confirmed by the user.** It is `GTM_LAUNCH_GENERATE_MAX_JOBS`, in the README table. A launch of 11 solutions at mixed tiers is 23 drafts, so 40 covers a launch of about 20 solutions in one request.
+- **`capped`** means "the total is over the cap": a dry run returns 200 with `capped: true` and the real total (so a screen can ask the person to narrow it without parsing an error), and a real request over the cap is the card's 422, whose body also carries `cap` and `total` (`DomainError.extra`, not yet a typed OpenAPI model, as for S17b's 422).
+- **Added to the response, beyond the card: `skipped: [{solution_id, reason}]`.** Without it one solution with no context (a hand-made one) would turn the whole request into a 409, or silently queue nothing for it. A solution `JobService` refuses mid-request lands there too, and the other solutions' drafts are kept.
+- **A failed asset is not retried by a launch-wide request.** `JobService` returns the failed job for an unchanged snapshot (that is its idempotency rule), so a "missing" request that included `draft_failed` cells would count jobs it did not queue. Follow-up for S27f or S38b: a "retry failed" scope that passes `regenerate` for those cells only, once the user decides whether a retry should ever be automatic (a refusal repeats, a throttling error does not).
+- **Audit, deviation from "same transaction".** The per-job and per-solution events commit with their jobs (in `JobService`'s own units of work, as before). `generation.requested_for_launch` is written after them in its own unit of work and only when something was queued: one transaction around the whole request would mean a refusal for solution 7 discards the paid-for-nothing jobs of 1 to 6 and their events, or needs `JobService.enqueue_generation` split into an `_in(uow)` helper (like `create_launch_in`). The reviewer accepted it. The cost: if writing the launch event fails, the client gets a 500 although the jobs were queued and audited per solution.
+- **Launch activity hides `ip` and `user_agent` unless the reader has `audit:read`** (the card says "the same shape as `/api/activity`": the shape is the same, two fields are null). A member of a launch shouldn't see other people's addresses. It shows a solution's whole history (events from before it joined too) while the solution is in the launch.
+- `GET /api/launches` returns `LaunchListItemResponse` (a `LaunchResponse` plus `readiness`), and the board's column, row and cell models are named `Board...Response`: a second `ColumnResponse` made the OpenAPI generator rename both and broke `frontend/src/api/types.ts` (caught by `npm run typecheck`).
+- **Old test touched:** `tests/service/test_audit.py` types its `AuditFilters(**filters)` helper as `Any` (the new `any_of` field is not a `str`); `tests/unit/test_audit_domain.py` pins the new action name.
+- **Not done, left for later steps:** the UI (S27f), approved and changes-requested statuses (S36), stale statuses (S37), per-solution cost estimates (S29b). `has_context` is a query per solution in `generate` only (the board's reads are the bounded ones).
+- **Review: `code-reviewer` gave PASS WITH NITS** (every criterion has a test, no invariant broken, all commands pass). Fixed: `backend/CLAUDE.md` gave exact statement counts (11 and 6) that no test pins; it now says the count does not grow with the solutions. Left as follow-ups:
+  - **Re-used jobs count as new.** `JobService.enqueue_generation` returns a job it re-used through the idempotency key beside new ones, and `BoardService.generate` counts all as queued. A `to_draft` cell has no job to re-use, so it needs two overlapping launch-wide requests: the second one's `total`, `counts_by_solution` and the event's `jobs` can include jobs it did not create, and it writes the launch event even when it created nothing. No extra model call results. Fix with a new-or-re-used flag on the job service's result.
+  - **`AuditFilters.any_of` is not chunked.** A launch's activity sends every solution ID in one `IN (...)` (safe up to SQLite's 32,766 variables; the batch reads use 400 per chunk). Keyset paging across several queries is not possible with one cursor, so the fix is a temporary table or a join, once a launch can hold thousands of solutions.
+  - **A `draft_failed` cell stays out of a launch-wide request** even after its facts or tier change (when a new job would be created). The retry scope above would cover it.

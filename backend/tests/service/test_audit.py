@@ -314,7 +314,7 @@ def test_filters_narrow_the_events(uow_factory: UnitOfWorkFactory, seeded: SeedS
         uow.audit.record(None, "catalog.reloaded", "catalog", "c-1")
     service = ActivityService(uow_factory)
 
-    def actions(**filters: str) -> set[str]:
+    def actions(**filters: Any) -> set[str]:
         return {e.action for e in service.list_events(AuditFilters(**filters)).items}
 
     assert actions(action_prefix="asset.") == {"asset.approved", "asset.rejected"}

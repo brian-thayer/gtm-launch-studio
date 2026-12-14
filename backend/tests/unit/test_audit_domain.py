@@ -39,6 +39,7 @@ def test_the_action_names_are_dotted_and_stable() -> None:
         "asset.draft_generated",
         "job.enqueued",
         "generation.requested",
+        "generation.requested_for_launch",
         "launch.created",
         "launch.renamed",
         "launch.archived",

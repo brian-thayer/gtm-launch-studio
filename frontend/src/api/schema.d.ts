@@ -486,7 +486,8 @@ export interface paths {
         };
         /**
          * List Launches
-         * @description The launches you belong to, newest first (an admin sees every launch).
+         * @description The launches you belong to, newest first (an admin sees every launch), each with how far its
+         *     solutions' drafts have come. With no catalog loaded every readiness is empty.
          */
         get: operations["launches_list_launches"];
         put?: never;
@@ -524,6 +525,27 @@ export interface paths {
          * @description Rename the launch (an owner or an admin). The warnings for the new name are in `name_warnings`.
          */
         patch: operations["launches_rename"];
+        trace?: never;
+    };
+    "/api/launches/{launch_id}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Launch Activity
+         * @description What happened in the launch, newest first: the launch's own events and those of its solutions. The IP
+         *     address and browser of whoever acted are left out unless you hold `audit:read`.
+         */
+        get: operations["launches_launch_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/launches/{launch_id}/aliases": {
@@ -581,6 +603,51 @@ export interface paths {
          * @description Archive the launch (an owner or an admin). It leaves the default list; its solutions stay.
          */
         post: operations["launches_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/launches/{launch_id}/board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Board
+         * @description The launch's board: every solution against every asset its plan asks for, a status for each, the
+         *     counts, and whether the launch has someone who can approve each asset. It writes nothing.
+         */
+        get: operations["launches_get_board"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/launches/{launch_id}/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate For Launch
+         * @description Queue the drafts the launch is missing: each planned asset that can be drafted and has no draft and no
+         *     job in flight, for the solutions and assets you name (all when you name none). Ask with `dry_run` first
+         *     to see the count. A solution with no context, or one the job service refuses, is listed in `skipped` and
+         *     the others are still queued. A failed asset is not retried here. The worker drafts the jobs; the board
+         *     shows their progress.
+         */
+        post: operations["launches_generate_for_launch"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1270,6 +1337,98 @@ export interface components {
             /** Why */
             why: string;
         };
+        /**
+         * BoardCellResponse
+         * @description The status of one asset of one solution. A column the solution's plan does not include has no cell.
+         */
+        BoardCellResponse: {
+            /** Asset Key */
+            asset_key: string;
+            /** Drafted At */
+            drafted_at: string | null;
+            /** @description Null when the system drafted it. */
+            drafted_by: components["schemas"]["DraftedByResponse"] | null;
+            /**
+             * Job Status
+             * @description The newest drafting job's status, also when a draft exists: a redraft can fail.
+             */
+            job_status: ("queued" | "running" | "succeeded" | "failed") | null;
+            /**
+             * Label
+             * @description The status as a person reads it, in sentence case.
+             */
+            label: string;
+            /** Solution Id */
+            solution_id: string;
+            status: components["schemas"]["CellStatus"];
+            /**
+             * Version
+             * @description The newest draft's version number.
+             */
+            version: number | null;
+            /** Version Id */
+            version_id: string | null;
+        };
+        /**
+         * BoardColumnResponse
+         * @description One asset on the board, shared by every solution whose plan has it.
+         */
+        BoardColumnResponse: {
+            /** Asset Key */
+            asset_key: string;
+            /** Audience */
+            audience: ("internal" | "external") | null;
+            /** Foundation */
+            foundation: boolean;
+            /**
+             * Gate
+             * @description The gate's key. Null for an asset type that is not defined yet.
+             */
+            gate: string | null;
+            /** Name */
+            name: string;
+        };
+        /**
+         * BoardResponse
+         * @description Solutions by assets. `columns` are the assets any solution's plan asks for, in catalog order with the
+         *     foundation first; `rows` are the solutions by name; each of `cells` is one solution and one column.
+         */
+        BoardResponse: {
+            /** Cells */
+            cells: components["schemas"]["BoardCellResponse"][];
+            /** Columns */
+            columns: components["schemas"]["BoardColumnResponse"][];
+            /** Coverage */
+            coverage: components["schemas"]["CoverageResponse"][];
+            /** Rows */
+            rows: components["schemas"]["BoardRowResponse"][];
+            summary: components["schemas"]["ReadinessResponse"];
+        };
+        /**
+         * BoardRowResponse
+         * @description One solution of the launch.
+         */
+        BoardRowResponse: {
+            /** Aha Reference */
+            aha_reference: string | null;
+            /** Aha Solution Id */
+            aha_solution_id: string | null;
+            /**
+             * Changed In Last Import
+             * @description True when the latest Aha! import that handled it wrote at least one fact for it.
+             */
+            changed_in_last_import: boolean;
+            /** Last Import At */
+            last_import_at: string | null;
+            /** Name */
+            name: string;
+            /** Solution Id */
+            solution_id: string;
+            /** Tier Key */
+            tier_key: string | null;
+            /** Tier Label */
+            tier_label: string | null;
+        };
         /** Body_aha_launch_preview */
         Body_aha_launch_preview: {
             /**
@@ -1355,6 +1514,12 @@ export interface components {
             /** Version Hash */
             version_hash: string;
         };
+        /**
+         * CellStatus
+         * @description Where one asset of one solution stands. The stored and sent value is the plain string.
+         * @enum {string}
+         */
+        CellStatus: "not_available" | "to_draft" | "drafting" | "draft_failed" | "ready_for_review";
         /** ChecksResponse */
         ChecksResponse: {
             /** Brand Hard */
@@ -1416,6 +1581,21 @@ export interface components {
             /** @description Why the facts suggest it, without the words 'suggested' or 'confirm'. */
             reason: components["schemas"]["Claim"];
         };
+        /**
+         * CoverageResponse
+         * @description Who may approve one asset, and whether anyone in the launch can.
+         */
+        CoverageResponse: {
+            /** Approver Roles */
+            approver_roles: components["schemas"]["RoleRefResponse"][];
+            /** Asset Key */
+            asset_key: string;
+            /**
+             * Covered
+             * @description True when a member of the launch holds one of the approver roles.
+             */
+            covered: boolean;
+        };
         /** CriterionAssessment */
         CriterionAssessment: {
             /**
@@ -1463,6 +1643,13 @@ export interface components {
             /** Fact Count */
             fact_count: number;
             source: components["schemas"]["SourceResponse"];
+        };
+        /** DraftedByResponse */
+        DraftedByResponse: {
+            /** Display Name */
+            display_name: string;
+            /** Id */
+            id: string;
         };
         /**
          * FactChangeResponse
@@ -1865,6 +2052,53 @@ export interface components {
             /** Name Warnings */
             name_warnings: components["schemas"]["NameWarningResponse"][];
         };
+        /** LaunchGenerateRequest */
+        LaunchGenerateRequest: {
+            /**
+             * Asset Keys
+             * @description Only these assets. Omit for every one.
+             */
+            asset_keys?: string[] | null;
+            /**
+             * Dry Run
+             * @description Count the drafts a real request would queue, and queue nothing.
+             * @default false
+             */
+            dry_run: boolean;
+            /**
+             * Scope
+             * @description `missing`: the assets that can be drafted and have neither a draft nor a job in flight.
+             * @default missing
+             * @constant
+             */
+            scope: "missing";
+            /**
+             * Solution Ids
+             * @description Only these solutions. Omit for every one.
+             */
+            solution_ids?: string[] | null;
+        };
+        /** LaunchGenerateResponse */
+        LaunchGenerateResponse: {
+            /**
+             * Capped
+             * @description True when `total` is over the limit for one request. A dry run says so, and a real request over the limit is refused with a 422 that names the limit and the total.
+             */
+            capped: boolean;
+            /**
+             * Counts By Solution
+             * @description Drafts queued (or, in a dry run, planned) by solution.
+             */
+            counts_by_solution: {
+                [key: string]: number;
+            };
+            /** Jobs */
+            jobs: components["schemas"]["PlannedJobResponse"][];
+            /** Skipped */
+            skipped: components["schemas"]["SkippedSolutionResponse"][];
+            /** Total */
+            total: number;
+        };
         /** LaunchGroupResponse */
         LaunchGroupResponse: {
             /** Aha Value */
@@ -1928,6 +2162,35 @@ export interface components {
             solutions_updated: components["schemas"]["SolutionUpdatedResponse"][];
             /** Tiers Set */
             tiers_set: components["schemas"]["TierSetResponse"][];
+        };
+        /**
+         * LaunchListItemResponse
+         * @description A launch in the list, with how far its solutions' drafts have come.
+         */
+        LaunchListItemResponse: {
+            /** Archived At */
+            archived_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By User Id */
+            created_by_user_id: string;
+            /** Description */
+            description: string | null;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            readiness: components["schemas"]["ReadinessResponse"];
+            /** Target Date */
+            target_date: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /** LaunchPreviewResponse */
         LaunchPreviewResponse: {
@@ -2235,6 +2498,18 @@ export interface components {
             /** Tier Key */
             tier_key: string | null;
         };
+        /** PlannedJobResponse */
+        PlannedJobResponse: {
+            /** Asset Key */
+            asset_key: string;
+            /**
+             * Job Id
+             * @description The queued job. Null in a dry run.
+             */
+            job_id: string | null;
+            /** Solution Id */
+            solution_id: string;
+        };
         /** PreferredTerm */
         PreferredTerm: {
             /** Avoid */
@@ -2264,6 +2539,29 @@ export interface components {
              * @default
              */
             rules: string;
+        };
+        /**
+         * ReadinessResponse
+         * @description The counts over a set of cells, one entry per status (zero counts included, in work order).
+         */
+        ReadinessResponse: {
+            /** Counts By Status */
+            counts_by_status: components["schemas"]["StatusCountResponse"][];
+            /**
+             * Done
+             * @description Cells that are approved and current. 0 until the approval workflow.
+             */
+            done: number;
+            /**
+             * Percent Done
+             * @description `done` as a whole percent of `plannable` (0 when none).
+             */
+            percent_done: number;
+            /**
+             * Plannable
+             * @description Cells that can be drafted and reviewed: every one but not available.
+             */
+            plannable: number;
         };
         /** ReloadResponse */
         ReloadResponse: {
@@ -2295,6 +2593,13 @@ export interface components {
              * @enum {string}
              */
             kind: "system" | "approver";
+            /** Label */
+            label: string;
+        };
+        /** RoleRefResponse */
+        RoleRefResponse: {
+            /** Key */
+            key: string;
             /** Label */
             label: string;
         };
@@ -2378,6 +2683,16 @@ export interface components {
             index: number;
             /** Reason */
             reason: string;
+        };
+        /** SkippedSolutionResponse */
+        SkippedSolutionResponse: {
+            /**
+             * Reason
+             * @description Why nothing was queued for the solution, written for people.
+             */
+            reason: string;
+            /** Solution Id */
+            solution_id: string;
         };
         /** SolutionChangesResponse */
         SolutionChangesResponse: {
@@ -2522,6 +2837,17 @@ export interface components {
             uk: string;
             /** Us */
             us: string;
+        };
+        /** StatusCountResponse */
+        StatusCountResponse: {
+            /** Count */
+            count: number;
+            /**
+             * Label
+             * @description The status as a person reads it, in sentence case.
+             */
+            label: string;
+            status: components["schemas"]["CellStatus"];
         };
         /** Terminology */
         Terminology: {
@@ -3617,7 +3943,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LaunchResponse"][];
+                    "application/json": components["schemas"]["LaunchListItemResponse"][];
                 };
             };
             /** @description Validation Error */
@@ -3749,6 +4075,48 @@ export interface operations {
             };
             /** @description Another launch has this name, or an Aha! alias of it. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    launches_launch_activity: {
+        parameters: {
+            query?: {
+                /** @description `next_cursor` of the previous page. Opaque. */
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                launch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityPage"];
+                };
+            };
+            /** @description No such launch, or you are not in it. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3907,6 +4275,91 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    launches_get_board: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                launch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardResponse"];
+                };
+            };
+            /** @description No such launch, or you are not in it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    launches_generate_for_launch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                launch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LaunchGenerateRequest"];
+            };
+        };
+        responses: {
+            /** @description A dry run: how many drafts a real request would queue. Nothing was queued. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaunchGenerateResponse"];
+                };
+            };
+            /** @description No such launch, or you are not in it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A solution or asset that is not part of the launch, or more drafts than one request may queue (the message names the limit and the total). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

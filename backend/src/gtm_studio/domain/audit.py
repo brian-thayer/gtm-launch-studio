@@ -82,6 +82,12 @@ class AuditAction(StrEnum):
     # hashes, counts). IDs, keys, hashes and counts only. Asking again for work already queued writes neither.
     JOB_ENQUEUED = "job.enqueued"
     GENERATION_REQUESTED = "generation.requested"
+    # A person asked for the missing drafts of a whole launch, or of some of its solutions and assets (S32c;
+    # entity "launch", entity_id the launch's ID). details: scope, counts of solutions, jobs and skipped
+    # solutions, and whether the request named solutions or assets. Never a name. The per-solution
+    # `job.enqueued` and `generation.requested` events are written by the same request. A dry run and a
+    # request that queues nothing write none of them.
+    GENERATION_REQUESTED_FOR_LAUNCH = "generation.requested_for_launch"
     # Launches (S16b, ADR-0010; entity "launch", entity_id the launch's ID). Details hold IDs, role keys and
     # names a person typed (a launch name, an Aha! value), never anything from a document. A change that
     # leaves things as they were (archiving an archived launch, adding an alias it has) writes nothing.
@@ -142,6 +148,9 @@ class AuditFilters:
     entity_type: str | None = None
     entity_id: str | None = None
     action_prefix: str | None = None
+    # Match an event that names one of these entities: ``(entity_type, entity_ids)`` pairs, any of which may
+    # match (S32c: a launch's own events and the events of its solutions). Empty means no such filter.
+    any_of: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
 
 class InvalidCursorError(InvalidInputError):

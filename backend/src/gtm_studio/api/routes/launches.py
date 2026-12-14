@@ -9,7 +9,14 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Path, Query, Response, status
 
-from gtm_studio.api.deps import LaunchServiceDep
+from gtm_studio.api.deps import ActivityServiceDep, BoardServiceDep, LaunchServiceDep
+from gtm_studio.api.schemas.activity import ActivityPage
+from gtm_studio.api.schemas.board import (
+    BoardResponse,
+    LaunchGenerateRequest,
+    LaunchGenerateResponse,
+    LaunchListItemResponse,
+)
 from gtm_studio.api.schemas.launches import (
     AliasAdd,
     AliasResponse,
@@ -26,12 +33,19 @@ from gtm_studio.api.schemas.solutions import SolutionCreate, SolutionResponse
 from gtm_studio.auth.deps import require
 from gtm_studio.domain.identity import Actor, Permission
 from gtm_studio.domain.launch import MemberView
+from gtm_studio.services.activity import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE
+from gtm_studio.services.board import GenerateRequest
 
 router = APIRouter(prefix="/launches", tags=["launches"])
 
 Reader = Annotated[Actor, Depends(require(Permission.SOLUTION_READ))]
 Writer = Annotated[Actor, Depends(require(Permission.CONTEXT_WRITE))]
+Generator = Annotated[Actor, Depends(require(Permission.ASSET_GENERATE))]
 LaunchId = Annotated[str, Path(max_length=36)]
+CursorParam = Annotated[
+    str | None, Query(max_length=300, description="`next_cursor` of the previous page. Opaque.")
+]
+LimitParam = Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)]
 NO_LAUNCH: dict[int | str, dict[str, Any]] = {404: {"description": "No such launch, or you are not in it."}}
 MANAGE: dict[int | str, dict[str, Any]] = {
     **NO_LAUNCH,
@@ -55,16 +69,21 @@ def create(body: LaunchCreate, actor: Writer, launches: LaunchServiceDep) -> Lau
     )
 
 
-@router.get("", response_model=list[LaunchResponse])
+@router.get("", response_model=list[LaunchListItemResponse])
 def list_launches(
     actor: Reader,
     launches: LaunchServiceDep,
+    boards: BoardServiceDep,
     archived: Annotated[bool, Query(description="Include archived launches.")] = False,
-) -> list[LaunchResponse]:
-    """The launches you belong to, newest first (an admin sees every launch)."""
+) -> list[LaunchListItemResponse]:
+    """The launches you belong to, newest first (an admin sees every launch), each with how far its
+    solutions' drafts have come. With no catalog loaded every readiness is empty."""
+    found = launches.list_for_actor(actor, include_archived=archived)
+    readiness = boards.summaries(actor, [launch.id for launch in found])
     return [
-        LaunchResponse.from_launch(launch)
-        for launch in launches.list_for_actor(actor, include_archived=archived)
+        LaunchListItemResponse.from_launch_and_readiness(launch, readiness[launch.id])
+        for launch in found
+        if launch.id in readiness
     ]
 
 
@@ -173,3 +192,60 @@ def create_solution(
     return SolutionResponse.from_solution(
         launches.create_solution_in(actor, launch_id, body.name, body.description)
     )
+
+
+@router.get("/{launch_id}/board", response_model=BoardResponse, responses=NO_LAUNCH)
+def get_board(launch_id: LaunchId, actor: Reader, boards: BoardServiceDep) -> BoardResponse:
+    """The launch's board: every solution against every asset its plan asks for, a status for each, the
+    counts, and whether the launch has someone who can approve each asset. It writes nothing."""
+    return BoardResponse.from_board(boards.board(actor, launch_id))
+
+
+@router.post(
+    "/{launch_id}/generate",
+    response_model=LaunchGenerateResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={
+        200: {"description": "A dry run: how many drafts a real request would queue. Nothing was queued."},
+        **NO_LAUNCH,
+        422: {
+            "description": "A solution or asset that is not part of the launch, or more drafts than one "
+            "request may queue (the message names the limit and the total)."
+        },
+    },
+)
+def generate_for_launch(
+    launch_id: LaunchId,
+    body: LaunchGenerateRequest,
+    response: Response,
+    actor: Generator,
+    boards: BoardServiceDep,
+) -> LaunchGenerateResponse:
+    """Queue the drafts the launch is missing: each planned asset that can be drafted and has no draft and no
+    job in flight, for the solutions and assets you name (all when you name none). Ask with `dry_run` first
+    to see the count. A solution with no context, or one the job service refuses, is listed in `skipped` and
+    the others are still queued. A failed asset is not retried here. The worker drafts the jobs; the board
+    shows their progress."""
+    request = GenerateRequest(
+        scope=body.scope,
+        solution_ids=tuple(body.solution_ids) if body.solution_ids is not None else None,
+        asset_keys=tuple(body.asset_keys) if body.asset_keys is not None else None,
+        dry_run=body.dry_run,
+    )
+    result = boards.generate(actor, launch_id, request)
+    if body.dry_run:
+        response.status_code = status.HTTP_200_OK
+    return LaunchGenerateResponse.from_result(result)
+
+
+@router.get("/{launch_id}/activity", response_model=ActivityPage, responses=NO_LAUNCH)
+def launch_activity(
+    launch_id: LaunchId,
+    actor: Reader,
+    activity: ActivityServiceDep,
+    cursor: CursorParam = None,
+    limit: LimitParam = DEFAULT_PAGE_SIZE,
+) -> ActivityPage:
+    """What happened in the launch, newest first: the launch's own events and those of its solutions. The IP
+    address and browser of whoever acted are left out unless you hold `audit:read`."""
+    return ActivityPage.from_page(activity.for_launch(actor, launch_id, cursor, limit))

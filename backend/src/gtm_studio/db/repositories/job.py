@@ -1,7 +1,7 @@
 """SQLAlchemy implementation of the ``JobRepository`` port (``services/ports.py``). ORM rows are imported as
 ``JobRow``: the plain names belong to the domain values."""
 
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from contextlib import contextmanager
 from datetime import datetime
 from typing import Any, cast
@@ -12,9 +12,10 @@ from sqlalchemy.orm import Session
 
 from gtm_studio.db.models.job import Job as JobRow
 from gtm_studio.domain.errors import ConflictError
-from gtm_studio.domain.jobs import JobStatus, JobView, NewJob
+from gtm_studio.domain.jobs import GENERATE_ASSET, JobStatus, JobView, NewJob
 
 _SQLITE_BUSY_CODES = (5, 6)  # SQLITE_BUSY, SQLITE_LOCKED (the low byte of an extended code)
+_IN_CHUNK = 400  # values per IN (...): well under SQLite's variable limit
 
 
 @contextmanager
@@ -85,6 +86,34 @@ class SqlJobRepository:
             .order_by(JobRow.created_at.desc(), JobRow.id.desc())
         )
         return [_view(row) for row in rows]
+
+    def latest_by_asset(self, solution_ids: Collection[str]) -> dict[tuple[str, str], JobView]:
+        wanted = sorted(set(solution_ids))
+        latest: dict[tuple[str, str], JobView] = {}
+        solution = JobRow.payload["solution_id"].as_string()
+        asset = JobRow.payload["asset_key"].as_string()
+        for start in range(0, len(wanted), _IN_CHUNK):
+            chunk = wanted[start : start + _IN_CHUNK]
+            ranked = (
+                select(
+                    JobRow.id.label("id"),
+                    func.row_number()
+                    .over(
+                        partition_by=(solution, asset),
+                        order_by=(JobRow.created_at.desc(), JobRow.id.desc()),
+                    )
+                    .label("rank"),
+                )
+                .where(JobRow.kind == GENERATE_ASSET, solution.in_(chunk))
+                .subquery()
+            )
+            rows = self._session.scalars(
+                select(JobRow).join(ranked, ranked.c.id == JobRow.id).where(ranked.c.rank == 1)
+            )
+            for row in rows:
+                view = _view(row)
+                latest[(view.solution_id, view.asset_key)] = view
+        return latest
 
     def claim_next(self, *, at: datetime) -> JobView | None:
         """Move the oldest queued job to ``running`` in one statement and return it; None when there is

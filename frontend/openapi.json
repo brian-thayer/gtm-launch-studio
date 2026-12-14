@@ -626,6 +626,288 @@
         "title": "AvailableLaterResponse",
         "type": "object"
       },
+      "BoardCellResponse": {
+        "description": "The status of one asset of one solution. A column the solution's plan does not include has no cell.",
+        "properties": {
+          "asset_key": {
+            "title": "Asset Key",
+            "type": "string"
+          },
+          "drafted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drafted At"
+          },
+          "drafted_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftedByResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the system drafted it."
+          },
+          "job_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "queued",
+                  "running",
+                  "succeeded",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest drafting job's status, also when a draft exists: a redraft can fail.",
+            "title": "Job Status"
+          },
+          "label": {
+            "description": "The status as a person reads it, in sentence case.",
+            "title": "Label",
+            "type": "string"
+          },
+          "solution_id": {
+            "title": "Solution Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CellStatus"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest draft's version number.",
+            "title": "Version"
+          },
+          "version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Id"
+          }
+        },
+        "required": [
+          "solution_id",
+          "asset_key",
+          "status",
+          "label",
+          "version",
+          "version_id",
+          "job_status",
+          "drafted_by",
+          "drafted_at"
+        ],
+        "title": "BoardCellResponse",
+        "type": "object"
+      },
+      "BoardColumnResponse": {
+        "description": "One asset on the board, shared by every solution whose plan has it.",
+        "properties": {
+          "asset_key": {
+            "title": "Asset Key",
+            "type": "string"
+          },
+          "audience": {
+            "anyOf": [
+              {
+                "enum": [
+                  "internal",
+                  "external"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audience"
+          },
+          "foundation": {
+            "title": "Foundation",
+            "type": "boolean"
+          },
+          "gate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The gate's key. Null for an asset type that is not defined yet.",
+            "title": "Gate"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_key",
+          "name",
+          "audience",
+          "gate",
+          "foundation"
+        ],
+        "title": "BoardColumnResponse",
+        "type": "object"
+      },
+      "BoardResponse": {
+        "description": "Solutions by assets. `columns` are the assets any solution's plan asks for, in catalog order with the\nfoundation first; `rows` are the solutions by name; each of `cells` is one solution and one column.",
+        "properties": {
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/BoardCellResponse"
+            },
+            "title": "Cells",
+            "type": "array"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/BoardColumnResponse"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "coverage": {
+            "items": {
+              "$ref": "#/components/schemas/CoverageResponse"
+            },
+            "title": "Coverage",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/BoardRowResponse"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/ReadinessResponse"
+          }
+        },
+        "required": [
+          "columns",
+          "rows",
+          "cells",
+          "summary",
+          "coverage"
+        ],
+        "title": "BoardResponse",
+        "type": "object"
+      },
+      "BoardRowResponse": {
+        "description": "One solution of the launch.",
+        "properties": {
+          "aha_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aha Reference"
+          },
+          "aha_solution_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aha Solution Id"
+          },
+          "changed_in_last_import": {
+            "description": "True when the latest Aha! import that handled it wrote at least one fact for it.",
+            "title": "Changed In Last Import",
+            "type": "boolean"
+          },
+          "last_import_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Import At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "solution_id": {
+            "title": "Solution Id",
+            "type": "string"
+          },
+          "tier_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tier Key"
+          },
+          "tier_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tier Label"
+          }
+        },
+        "required": [
+          "solution_id",
+          "name",
+          "tier_key",
+          "tier_label",
+          "aha_solution_id",
+          "aha_reference",
+          "changed_in_last_import",
+          "last_import_at"
+        ],
+        "title": "BoardRowResponse",
+        "type": "object"
+      },
       "Body_aha_launch_preview": {
         "properties": {
           "file": {
@@ -834,6 +1116,18 @@
         "title": "CatalogResponse",
         "type": "object"
       },
+      "CellStatus": {
+        "description": "Where one asset of one solution stands. The stored and sent value is the plain string.",
+        "enum": [
+          "not_available",
+          "to_draft",
+          "drafting",
+          "draft_failed",
+          "ready_for_review"
+        ],
+        "title": "CellStatus",
+        "type": "string"
+      },
       "ChecksResponse": {
         "properties": {
           "brand_hard": {
@@ -975,6 +1269,34 @@
         "title": "ConditionSuggestion",
         "type": "object"
       },
+      "CoverageResponse": {
+        "description": "Who may approve one asset, and whether anyone in the launch can.",
+        "properties": {
+          "approver_roles": {
+            "items": {
+              "$ref": "#/components/schemas/RoleRefResponse"
+            },
+            "title": "Approver Roles",
+            "type": "array"
+          },
+          "asset_key": {
+            "title": "Asset Key",
+            "type": "string"
+          },
+          "covered": {
+            "description": "True when a member of the launch holds one of the approver roles.",
+            "title": "Covered",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "asset_key",
+          "approver_roles",
+          "covered"
+        ],
+        "title": "CoverageResponse",
+        "type": "object"
+      },
       "CriterionAssessment": {
         "additionalProperties": false,
         "properties": {
@@ -1072,6 +1394,24 @@
           "already_present"
         ],
         "title": "DocumentResponse",
+        "type": "object"
+      },
+      "DraftedByResponse": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "display_name"
+        ],
+        "title": "DraftedByResponse",
         "type": "object"
       },
       "FactChangeResponse": {
@@ -2135,6 +2475,107 @@
         "title": "LaunchDetailResponse",
         "type": "object"
       },
+      "LaunchGenerateRequest": {
+        "properties": {
+          "asset_keys": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only these assets. Omit for every one.",
+            "title": "Asset Keys"
+          },
+          "dry_run": {
+            "default": false,
+            "description": "Count the drafts a real request would queue, and queue nothing.",
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "scope": {
+            "const": "missing",
+            "default": "missing",
+            "description": "`missing`: the assets that can be drafted and have neither a draft nor a job in flight.",
+            "title": "Scope",
+            "type": "string"
+          },
+          "solution_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 36,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 500,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only these solutions. Omit for every one.",
+            "title": "Solution Ids"
+          }
+        },
+        "title": "LaunchGenerateRequest",
+        "type": "object"
+      },
+      "LaunchGenerateResponse": {
+        "properties": {
+          "capped": {
+            "description": "True when `total` is over the limit for one request. A dry run says so, and a real request over the limit is refused with a 422 that names the limit and the total.",
+            "title": "Capped",
+            "type": "boolean"
+          },
+          "counts_by_solution": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Drafts queued (or, in a dry run, planned) by solution.",
+            "title": "Counts By Solution",
+            "type": "object"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedJobResponse"
+            },
+            "title": "Jobs",
+            "type": "array"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/SkippedSolutionResponse"
+            },
+            "title": "Skipped",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jobs",
+          "counts_by_solution",
+          "total",
+          "capped",
+          "skipped"
+        ],
+        "title": "LaunchGenerateResponse",
+        "type": "object"
+      },
       "LaunchGroupResponse": {
         "properties": {
           "aha_value": {
@@ -2316,6 +2757,84 @@
           "skipped"
         ],
         "title": "LaunchImportResponse",
+        "type": "object"
+      },
+      "LaunchListItemResponse": {
+        "description": "A launch in the list, with how far its solutions' drafts have come.",
+        "properties": {
+          "archived_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_user_id": {
+            "title": "Created By User Id",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "readiness": {
+            "$ref": "#/components/schemas/ReadinessResponse"
+          },
+          "target_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Date"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "target_date",
+          "created_by_user_id",
+          "created_at",
+          "updated_at",
+          "archived_at",
+          "readiness"
+        ],
+        "title": "LaunchListItemResponse",
         "type": "object"
       },
       "LaunchPreviewResponse": {
@@ -3240,6 +3759,37 @@
         "title": "PlanResponse",
         "type": "object"
       },
+      "PlannedJobResponse": {
+        "properties": {
+          "asset_key": {
+            "title": "Asset Key",
+            "type": "string"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The queued job. Null in a dry run.",
+            "title": "Job Id"
+          },
+          "solution_id": {
+            "title": "Solution Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "solution_id",
+          "asset_key",
+          "job_id"
+        ],
+        "title": "PlannedJobResponse",
+        "type": "object"
+      },
       "PreferredTerm": {
         "additionalProperties": false,
         "properties": {
@@ -3319,6 +3869,41 @@
           "name"
         ],
         "title": "ProductName",
+        "type": "object"
+      },
+      "ReadinessResponse": {
+        "description": "The counts over a set of cells, one entry per status (zero counts included, in work order).",
+        "properties": {
+          "counts_by_status": {
+            "items": {
+              "$ref": "#/components/schemas/StatusCountResponse"
+            },
+            "title": "Counts By Status",
+            "type": "array"
+          },
+          "done": {
+            "description": "Cells that are approved and current. 0 until the approval workflow.",
+            "title": "Done",
+            "type": "integer"
+          },
+          "percent_done": {
+            "description": "`done` as a whole percent of `plannable` (0 when none).",
+            "title": "Percent Done",
+            "type": "integer"
+          },
+          "plannable": {
+            "description": "Cells that can be drafted and reviewed: every one but not available.",
+            "title": "Plannable",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "counts_by_status",
+          "plannable",
+          "done",
+          "percent_done"
+        ],
+        "title": "ReadinessResponse",
         "type": "object"
       },
       "ReloadResponse": {
@@ -3411,6 +3996,24 @@
           "kind"
         ],
         "title": "RoleInfo",
+        "type": "object"
+      },
+      "RoleRefResponse": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "RoleRefResponse",
         "type": "object"
       },
       "RowChoiceBody": {
@@ -3618,6 +4221,25 @@
           "reason"
         ],
         "title": "SkippedRowResponse",
+        "type": "object"
+      },
+      "SkippedSolutionResponse": {
+        "properties": {
+          "reason": {
+            "description": "Why nothing was queued for the solution, written for people.",
+            "title": "Reason",
+            "type": "string"
+          },
+          "solution_id": {
+            "title": "Solution Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "solution_id",
+          "reason"
+        ],
+        "title": "SkippedSolutionResponse",
         "type": "object"
       },
       "SolutionChangesResponse": {
@@ -4017,6 +4639,29 @@
           "us"
         ],
         "title": "SpellingPair",
+        "type": "object"
+      },
+      "StatusCountResponse": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "label": {
+            "description": "The status as a person reads it, in sentence case.",
+            "title": "Label",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CellStatus"
+          }
+        },
+        "required": [
+          "status",
+          "label",
+          "count"
+        ],
+        "title": "StatusCountResponse",
         "type": "object"
       },
       "Terminology": {
@@ -5736,7 +6381,7 @@
     },
     "/api/launches": {
       "get": {
-        "description": "The launches you belong to, newest first (an admin sees every launch).",
+        "description": "The launches you belong to, newest first (an admin sees every launch), each with how far its\nsolutions' drafts have come. With no catalog loaded every readiness is empty.",
         "operationId": "launches_list_launches",
         "parameters": [
           {
@@ -5758,7 +6403,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/LaunchResponse"
+                    "$ref": "#/components/schemas/LaunchListItemResponse"
                   },
                   "title": "Response Launches List Launches",
                   "type": "array"
@@ -5935,6 +6580,84 @@
         ]
       }
     },
+    "/api/launches/{launch_id}/activity": {
+      "get": {
+        "description": "What happened in the launch, newest first: the launch's own events and those of its solutions. The IP\naddress and browser of whoever acted are left out unless you hold `audit:read`.",
+        "operationId": "launches_launch_activity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "launch_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Launch Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "`next_cursor` of the previous page. Opaque.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 300,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`next_cursor` of the previous page. Opaque.",
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such launch, or you are not in it."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Launch Activity",
+        "tags": [
+          "launches"
+        ]
+      }
+    },
     "/api/launches/{launch_id}/aliases": {
       "post": {
         "description": "Save an Aha! value as another name for the launch (an owner or an admin), so the next import maps it by\nitself. Saving a value the launch already has returns it.",
@@ -6096,6 +6819,106 @@
           }
         },
         "summary": "Archive",
+        "tags": [
+          "launches"
+        ]
+      }
+    },
+    "/api/launches/{launch_id}/board": {
+      "get": {
+        "description": "The launch's board: every solution against every asset its plan asks for, a status for each, the\ncounts, and whether the launch has someone who can approve each asset. It writes nothing.",
+        "operationId": "launches_get_board",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "launch_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Launch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoardResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such launch, or you are not in it."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Board",
+        "tags": [
+          "launches"
+        ]
+      }
+    },
+    "/api/launches/{launch_id}/generate": {
+      "post": {
+        "description": "Queue the drafts the launch is missing: each planned asset that can be drafted and has no draft and no\njob in flight, for the solutions and assets you name (all when you name none). Ask with `dry_run` first\nto see the count. A solution with no context, or one the job service refuses, is listed in `skipped` and\nthe others are still queued. A failed asset is not retried here. The worker drafts the jobs; the board\nshows their progress.",
+        "operationId": "launches_generate_for_launch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "launch_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Launch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LaunchGenerateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "A dry run: how many drafts a real request would queue. Nothing was queued."
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchGenerateResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such launch, or you are not in it."
+          },
+          "422": {
+            "description": "A solution or asset that is not part of the launch, or more drafts than one request may queue (the message names the limit and the total)."
+          }
+        },
+        "summary": "Generate For Launch",
         "tags": [
           "launches"
         ]

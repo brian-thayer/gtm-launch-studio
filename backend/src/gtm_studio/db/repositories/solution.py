@@ -19,6 +19,7 @@ from gtm_studio.db.models.solution import Solution as SolutionRow
 from gtm_studio.db.models.solution import SolutionOptionalAsset as OptionalAssetRow
 from gtm_studio.domain.errors import ConflictError
 from gtm_studio.domain.solution import (
+    PROFILE_SOURCE_KIND,
     ContextSource,
     ContextSourceKind,
     FactVersion,
@@ -115,6 +116,30 @@ class SqlSolutionRepository:
             select(SolutionRow).order_by(SolutionRow.created_at.desc(), SolutionRow.id)
         )
         return [_solution(row) for row in rows]
+
+    def list_for_launches(self, launch_ids: Collection[str]) -> list[Solution]:
+        wanted = sorted(set(launch_ids))
+        found: list[SolutionRow] = []
+        for start in range(0, len(wanted), _IN_CHUNK):
+            chunk = wanted[start : start + _IN_CHUNK]
+            found += self._session.scalars(select(SolutionRow).where(SolutionRow.launch_id.in_(chunk)))
+        found.sort(key=lambda row: row.id)
+        found.sort(key=lambda row: row.created_at, reverse=True)  # newest first, ties by ID (a stable sort)
+        return [_solution(row) for row in found]
+
+    def opted_in_assets_many(self, solution_ids: Collection[str]) -> dict[str, frozenset[str]]:
+        wanted = sorted(set(solution_ids))
+        chosen: dict[str, set[str]] = {}
+        for start in range(0, len(wanted), _IN_CHUNK):
+            chunk = wanted[start : start + _IN_CHUNK]
+            rows = self._session.execute(
+                select(OptionalAssetRow.solution_id, OptionalAssetRow.asset_key).where(
+                    OptionalAssetRow.solution_id.in_(chunk), OptionalAssetRow.opted_in.is_(True)
+                )
+            )
+            for solution_id, asset_key in rows:
+                chosen.setdefault(solution_id, set()).add(asset_key)
+        return {solution_id: frozenset(keys) for solution_id, keys in chosen.items()}
 
     def set_launch(self, solution_id: str, launch_id: str | None, *, at: datetime) -> Solution:
         row = self._session.get_one(SolutionRow, solution_id)
@@ -358,6 +383,46 @@ class SqlContextRepository:
             .where(FactRow.solution_id == solution_id, FactVersionRow.retired.is_(False))
         )
         return self._views(query)
+
+    def tagged_facts(self, solution_ids: Collection[str]) -> dict[str, list[FactView]]:
+        wanted = sorted(set(solution_ids))
+        found: dict[str, list[FactView]] = {}
+        for start in range(0, len(wanted), _IN_CHUNK):
+            chunk = wanted[start : start + _IN_CHUNK]
+            # The same "current version" rule as ``current_facts``, over many solutions: the newest version
+            # whose source is live, then (and only then) the filters on that version.
+            newest = (
+                select(
+                    FactVersionRow.fact_id.label("fact_id"), func.max(FactVersionRow.version).label("version")
+                )
+                .join(SourceRow, SourceRow.id == FactVersionRow.source_id)
+                .join(FactRow, FactRow.id == FactVersionRow.fact_id)
+                .where(FactRow.solution_id.in_(chunk), SourceRow.removed_at.is_(None))
+                .group_by(FactVersionRow.fact_id)
+                .subquery()
+            )
+            query = (
+                select(FactRow.solution_id, FactRow.keypath, FactVersionRow, SourceRow)
+                .select_from(FactRow)
+                .join(FactVersionRow, FactVersionRow.fact_id == FactRow.id)
+                .join(
+                    newest,
+                    and_(
+                        newest.c.fact_id == FactVersionRow.fact_id, newest.c.version == FactVersionRow.version
+                    ),
+                )
+                .join(SourceRow, SourceRow.id == FactVersionRow.source_id)
+                .where(
+                    FactRow.solution_id.in_(chunk),
+                    FactVersionRow.retired.is_(False),
+                    FactVersionRow.context_key.is_not(None),
+                    SourceRow.kind != PROFILE_SOURCE_KIND,
+                )
+                .order_by(SourceRow.seq, FactRow.keypath)
+            )
+            for solution_id, keypath, version, source in self._session.execute(query):
+                found.setdefault(solution_id, []).append(_fact_view(keypath, version, source))
+        return found
 
     # ---- snapshots
     def get_snapshot(self, snapshot_id: str) -> Snapshot | None:

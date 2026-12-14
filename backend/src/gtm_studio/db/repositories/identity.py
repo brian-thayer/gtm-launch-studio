@@ -11,6 +11,8 @@ from sqlalchemy.orm import Session
 from gtm_studio.db.models.identity import Role, User, UserRole
 from gtm_studio.domain.identity import AuthProviderName, RoleRecord, RoleSource, UserRecord
 
+_IN_CHUNK = 400  # values per IN (...): well under SQLite's variable limit
+
 
 class SqlIdentityRepository:
     """Reads and writes through the ``Session`` it is given. It flushes but never commits: the unit of
@@ -22,6 +24,14 @@ class SqlIdentityRepository:
     # ---- reads
     def get_user(self, user_id: str) -> UserRecord | None:
         return self._one(select(User).where(User.id == user_id))
+
+    def get_users(self, user_ids: Collection[str]) -> list[UserRecord]:
+        wanted = sorted(set(user_ids))
+        found: list[UserRecord] = []
+        for start in range(0, len(wanted), _IN_CHUNK):
+            chunk = wanted[start : start + _IN_CHUNK]
+            found += self._records(select(User).where(User.id.in_(chunk)).order_by(User.id))
+        return found
 
     def get_user_by_email(self, email: str) -> UserRecord | None:
         return self._one(select(User).where(User.email == email.strip().lower()))

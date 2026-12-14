@@ -96,6 +96,15 @@ class SqlAuditLog:
             statement = statement.where(AuditEvent.entity_id == filters.entity_id)
         if filters.action_prefix:
             statement = statement.where(AuditEvent.action.startswith(filters.action_prefix, autoescape=True))
+        if filters.any_of:
+            statement = statement.where(
+                or_(
+                    *(
+                        and_(AuditEvent.entity_type == entity_type, AuditEvent.entity_id.in_(entity_ids))
+                        for entity_type, entity_ids in filters.any_of
+                    )
+                )
+            )
         if cursor is not None:
             # Keyset pagination: everything strictly after the last event of the previous page. Events
             # that share a timestamp are ordered by ID, so none is skipped or repeated.

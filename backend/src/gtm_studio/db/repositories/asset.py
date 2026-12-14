@@ -1,14 +1,18 @@
 """SQLAlchemy implementation of the ``AssetRepository`` port (``services/ports.py``). ORM rows are imported
 under ``...Row`` names: the plain names belong to the domain values."""
 
+from collections.abc import Collection
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from gtm_studio.db.models.asset import Asset as AssetRow
 from gtm_studio.db.models.asset import AssetVersion as AssetVersionRow
 from gtm_studio.domain.asset import Asset, AssetVersionView, NewAssetVersion
+from gtm_studio.domain.readiness import VersionInfo
+
+_IN_CHUNK = 400  # values per IN (...): well under SQLite's variable limit
 
 
 class SqlAssetRepository:
@@ -72,6 +76,51 @@ class SqlAssetRepository:
             .distinct()
         )
         return set(rows)
+
+    def latest_versions(self, solution_ids: Collection[str]) -> dict[tuple[str, str], VersionInfo]:
+        wanted = sorted(set(solution_ids))
+        latest: dict[tuple[str, str], VersionInfo] = {}
+        for start in range(0, len(wanted), _IN_CHUNK):
+            chunk = wanted[start : start + _IN_CHUNK]
+            newest = (
+                select(
+                    AssetVersionRow.asset_id.label("asset_id"),
+                    func.max(AssetVersionRow.version).label("version"),
+                )
+                .join(AssetRow, AssetRow.id == AssetVersionRow.asset_id)
+                .where(AssetRow.solution_id.in_(chunk))
+                .group_by(AssetVersionRow.asset_id)
+                .subquery()
+            )
+            rows = self._session.execute(
+                select(
+                    AssetRow.solution_id,
+                    AssetRow.asset_type_key,
+                    AssetVersionRow.id,
+                    AssetVersionRow.version,
+                    AssetVersionRow.created_by_user_id,
+                    AssetVersionRow.created_at,
+                )
+                .join(AssetVersionRow, AssetVersionRow.asset_id == AssetRow.id)
+                .join(
+                    newest,
+                    and_(
+                        newest.c.asset_id == AssetVersionRow.asset_id,
+                        newest.c.version == AssetVersionRow.version,
+                    ),
+                )
+                .where(AssetRow.solution_id.in_(chunk))
+            )
+            for solution_id, asset_key, version_id, version, created_by, created_at in rows:
+                latest[(solution_id, asset_key)] = VersionInfo(
+                    solution_id=solution_id,
+                    asset_key=asset_key,
+                    version_id=version_id,
+                    version=version,
+                    drafted_by_user_id=created_by,
+                    drafted_at=created_at,
+                )
+        return latest
 
     def get_version(self, version_id: str) -> AssetVersionView | None:
         found = self._session.execute(

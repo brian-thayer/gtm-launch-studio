@@ -14,6 +14,7 @@ from gtm_studio.db.deps import get_session as get_session  # re-export: routers 
 from gtm_studio.db.deps import get_uow_factory
 from gtm_studio.services.activity import ActivityService
 from gtm_studio.services.aha import AhaImportService
+from gtm_studio.services.board import BoardService
 from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.context import ContextService
 from gtm_studio.services.directory import DirectoryService
@@ -147,6 +148,26 @@ def get_job_service(
 
 
 JobServiceDep = Annotated[JobService, Depends(get_job_service)]
+
+
+def get_board_service(
+    uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)],
+    catalog: CatalogServiceDep,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> BoardService:
+    """A launch's board and its launch-wide generate (S32c). It only reads, and queues jobs through
+    ``JobService``: the API never calls a model (the worker does)."""
+    context = ContextService(uow_factory, catalog=catalog)
+    return BoardService(
+        uow_factory,
+        catalog,
+        JobService(uow_factory, catalog, context),
+        context,
+        max_jobs=settings.launch_generate_max_jobs,
+    )
+
+
+BoardServiceDep = Annotated[BoardService, Depends(get_board_service)]
 
 
 def get_draft_service(
