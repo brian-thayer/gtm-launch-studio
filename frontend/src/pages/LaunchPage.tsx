@@ -4,6 +4,8 @@ import { isApiError } from "@/api/client";
 import { BrandIcon, EmptyState, PageHeader } from "@/components/brand";
 import { ForbiddenPage } from "@/components/ForbiddenPage";
 import { ImportWizard, ImportWizardButton } from "@/components/imports/ImportWizard";
+import { ActivityTab } from "@/components/launches/ActivityTab";
+import { BoardTab } from "@/components/launches/BoardTab";
 import { ImportsTab } from "@/components/launches/ImportsTab";
 import { LaunchActions } from "@/components/launches/LaunchActions";
 import { NameWarnings } from "@/components/launches/NameWarnings";
@@ -25,13 +27,13 @@ const MANAGE_NOTE_ID = "launch-permission";
 const WRITE_NOTE_ID = "launch-write-permission";
 
 /**
- * One launch: its solutions and its team. The open tab is kept in the URL (`?tab=`), so a link or a reload opens
- * the same tab. A person who isn't in the launch gets a 404 from the API and "Launch not found" here: the
+ * One launch: its board, solutions, imports, team and activity. The open tab is kept in the URL
+ * (`?tab=`), so a link or a reload opens the same tab. A person who isn't in the launch gets a 404 from the API and "Launch not found" here: the
  * page can't tell them whether it exists.
  */
 export function LaunchPage() {
   const { launchId } = launchRoute.useParams();
-  const { tab = "solutions" } = launchRoute.useSearch();
+  const { tab = "board" } = launchRoute.useSearch();
   const navigate = launchRoute.useNavigate();
   const onTabChange = (next: LaunchTab) => void navigate({ search: { tab: next }, replace: true });
   const { data: me } = useMe();
@@ -120,10 +122,15 @@ export function LaunchPage() {
             )}
             <Tabs value={tab} onValueChange={(next) => onTabChange(next as LaunchTab)}>
               <TabsList>
+                <TabsTrigger value="board">Board</TabsTrigger>
                 <TabsTrigger value="solutions">Solutions</TabsTrigger>
                 <TabsTrigger value="imports">Imports</TabsTrigger>
                 <TabsTrigger value="team">Team</TabsTrigger>
+                <TabsTrigger value="activity">Activity</TabsTrigger>
               </TabsList>
+              <TabsContent value="board" className="pt-4">
+                <BoardTab launchId={launchId} />
+              </TabsContent>
               <TabsContent value="solutions" className="pt-4">
                 <SolutionsTab
                   launchId={launchId}
@@ -140,6 +147,9 @@ export function LaunchPage() {
                   canManage={canManage}
                   managePermissionId={MANAGE_NOTE_ID}
                 />
+              </TabsContent>
+              <TabsContent value="activity" className="pt-4">
+                <ActivityTab launchId={launchId} />
               </TabsContent>
             </Tabs>
           </>

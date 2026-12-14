@@ -1,8 +1,11 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { api, unwrap } from "@/api/client";
 
-/** `all` is everyone's events (`audit:read`); `me` is the signed-in user's own. */
-export type ActivityScope = "all" | "me";
+/**
+ * `all` is everyone's events (`audit:read`); `me` is the signed-in user's own; `{ launchId }` is one launch's
+ * and its solutions' events, for any member of it (no filters: that endpoint takes only a cursor).
+ */
+export type ActivityScope = "all" | "me" | { launchId: string };
 
 export interface ActivityFilters {
   /** Matches actions that start with this, e.g. `auth.`. */
@@ -23,6 +26,13 @@ export function useActivity(scope: ActivityScope, filters: ActivityFilters) {
         action_prefix: filters.actionPrefix || undefined,
         entity_type: filters.entityType || undefined,
       };
+      if (typeof scope === "object") {
+        return unwrap(
+          await api.GET("/api/launches/{launch_id}/activity", {
+            params: { path: { launch_id: scope.launchId }, query: { cursor: pageParam } },
+          }),
+        );
+      }
       if (scope === "me") {
         return unwrap(await api.GET("/api/activity/me", { params: { query } }));
       }

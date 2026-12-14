@@ -1180,3 +1180,26 @@ The same catalog as bundles (effective core after inheritance, from `Catalog.cor
   - `uv run pytest -o addopts="" -m "not bedrock" -q`: 2079 passed, 4 skipped, 1 deselected. New: 31 tests in `test_readiness.py`, about 46 in `test_board.py`, the API tests in `test_board_api.py` (101 passed across the three files);
   - `uv run ruff check .` clean, `uv run ruff format --check .` 291 files formatted, `uv run pyright` 0 errors, `uv run lint-imports` 5 contracts kept, 0 broken;
   - `uv run gtm openapi > ../frontend/openapi.json`, then from `frontend/`: `npm run gen:api` and `npm run typecheck` clean. The reviewer also ran `npm run lint` (clean) and `npm run test` (325 passed). `npm run e2e` was not run: no UI changed.
+
+## S27f Launch board UI and dashboard readiness (2026-12-14)
+
+- Built (frontend only; no backend or OpenAPI change):
+  - **The Board tab** (the launch page's new default): the solutions x assets grid exactly as `GET .../board` sends it, with columns grouped by audience, a status label with an icon in every cell ("(None)" outside a plan), and the drafter and time in each cell's tooltip and accessible name. Status chips carry the API's counts, a search finds a solution by name or Aha! reference, and a cell opens that asset's draft (or the Plan tab when it has none).
+  - **Draft missing assets**: tick solutions (and, in a disclosure, assets), get the dry-run count, confirm in a dialog ("Draft 7 assets for 1 solution?"), then the board polls only while a cell is drafting and refreshes the dashboard when the last one finishes. Skipped solutions are listed with the API's reason; a count over the limit can't be confirmed.
+  - **Readiness on Home**: each launch card has "0/16 assets done", an 8 px segmented bar and a legend with an icon and a count per status (text carries every number; the bar is decoration).
+  - **Team tab approver coverage** (who can approve each asset, "No member can approve {asset}" with an Add member shortcut), **a launch Activity tab** (the feed without filters), `?asset=` on the solution route, and `StatusLabel` extracted from `PlanTab`.
+- Deviations (full list in the card's Notes):
+  - a cell with no draft opens the Plan tab, not the Drafts tab;
+  - the checkboxes are always shown, and assets are chosen in a disclosure, not in column headers;
+  - **the over-cap notice doesn't name the cap**, because the dry run has no `cap` (the 422 that does is shown only if the real request is refused); a decision for checkpoint L1;
+  - `refetchOnMount: "always"` on the board and the launches list; no filters on the launch Activity feed; a native table, not an arrow-key grid.
+- Follow-ups: `cap` in the dry run; a "retry failed" scope; arrow keys in the grid if Tab is too slow; the dashboard doesn't poll; `CELL_STATUS` needs a line for each status S36 and S37 add.
+- Review: `code-reviewer` gave PASS WITH NITS (no blocking item). Fixed: a ticked solution a filter hides is still drafted (now said in the helper text), the add-member field id is shared, three long comments.
+- Checked by eye: a throwaway Playwright spec (deleted) took screenshots of the confirmation, the board, the Team tab, the Activity tab and the Home card on the demo catalog; all rendered as intended.
+- **Checkpoint L1 is open**: the user walks through the launch flow on MockLLM (the steps are in the card) and records feedback in the card's Notes before S36 starts.
+- Verification (from `frontend/`; the backend commands were not run, no backend file changed):
+  - `npm run test` 27 files, 356 passed (new: 20 in `BoardTab.test.tsx`, 1 in `BoardPolling.test.tsx`, 2 readiness tests in `HomePage.test.tsx`, 4 coverage and 2 Activity tests in `LaunchPage.test.tsx`, 2 in `SolutionPage.test.tsx`; the old launch tests now open `?tab=solutions`);
+  - `npm run lint` clean; `npm run typecheck` clean; `npm run format:check` clean;
+  - `npm run e2e` 15 passed (the new board test in `launches.spec.ts` is one of them);
+  - dataviz `validate_palette.js` on the four segment colours: separation and contrast pass (see the card for the two checks that don't apply).
+

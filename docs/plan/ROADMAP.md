@@ -100,7 +100,7 @@ The dashboard lists the user's launches with aggregate readiness. Access is by l
 | S17c | Import records, per-import change report, fact retirement | done (2026-12-11) | S17b | |
 | S27d | Aha! import wizard and import history | done (2026-12-14) | S17c, S27b | |
 | S32c | Launch board read model, launch activity, selective launch-wide drafting | done (2026-12-14; the cap is the default 40, still to be confirmed, see the card's Notes) | S17c | pick the per-request job cap |
-| S27f | Launch board UI and dashboard readiness (**checkpoint L1**) | todo | S32c, S27d | **review the launch flow on MockLLM** |
+| S27f | Launch board UI and dashboard readiness (**checkpoint L1**) | done (2026-12-14; **the user's walk-through of the launch flow on MockLLM is open**; one decision for it: add `cap` to the dry run, see the card's Notes) | S32c, S27d | **review the launch flow on MockLLM** |
 | S36 | Review state machine and approvals by the approver role (moved from M5) | todo | S32c | confirm the transition rules |
 | S38b | Review in the app: approve, request changes, reopen, "Ready for my review" (moved from M5) | todo | S36, S27f | |
 | S37 | Freshness: impact and severity, Keep current draft, Defer, Update with what changed (moved from M5) | todo | S36, S17c | **set the severity thresholds** |

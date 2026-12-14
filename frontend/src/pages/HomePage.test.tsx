@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 import type { Me } from "@/api/types";
 import {
   adminMe,
+  boardCell,
   brandedTheme,
+  launchBoard,
   launchDetailFixture,
   launchFixture,
   launchSolution,
@@ -12,6 +14,7 @@ import {
   priyaMe,
   solutionFixture,
   viewerMe,
+  withCells,
 } from "@/test/fixtures";
 import {
   brandingHandler,
@@ -103,7 +106,8 @@ describe("HomePage", () => {
       openHome();
 
       const list = await screen.findByRole("list", { name: "Launches" });
-      const [first, second] = within(list).getAllByRole("listitem");
+      // The cards hold lists of their own (the readiness legend), so take the dashboard list's own items.
+      const [first, second] = Array.from(list.children) as HTMLElement[];
       expect(within(first!).getByRole("link", { name: "R1.2027" })).toHaveAttribute(
         "href",
         `/launches/${launchFixture.id}`,
@@ -115,6 +119,50 @@ describe("HomePage", () => {
       // The counts come from the solutions list, which loads after the launches.
       await waitFor(() => expect(first).toHaveTextContent("1 solution"));
       expect(second).toHaveTextContent("0 solutions");
+    });
+
+    it("shows each launch's readiness: a headline, a legend with a count per status, and a bar", async () => {
+      openHome();
+
+      const list = await screen.findByRole("list", { name: "Launches" });
+      const [first, second] = Array.from(list.children) as HTMLElement[];
+      // The numbers are the API's: 6 plannable cells, none approved yet.
+      expect(first).toHaveTextContent("0/6 assets done");
+      const legend = within(first!).getByRole("list", { name: "Assets by status" });
+      expect(
+        within(legend)
+          .getAllByRole("listitem")
+          .map((item) => item.textContent),
+      ).toEqual(["To draft: 2", "Drafting: 1", "Draft failed: 1", "Ready for review: 2"]);
+      // The bar has a segment per status that has cells, in the API's order and in proportion to its count,
+      // and it is hidden from a screen reader: the text above says the same.
+      const bar = first!.querySelector("[aria-hidden='true'].flex.h-2");
+      expect(bar).not.toBeNull();
+      const segments = Array.from(bar!.querySelectorAll<HTMLElement>("[data-status]"));
+      expect(segments.map((segment) => segment.dataset.status)).toEqual([
+        "to_draft",
+        "drafting",
+        "draft_failed",
+        "ready_for_review",
+      ]);
+      expect(segments.map((segment) => segment.style.flexGrow)).toEqual(["2", "1", "1", "2"]);
+      // A launch with nothing planned says so, with no legend.
+      expect(second).toHaveTextContent("No assets planned yet");
+      expect(within(second!).queryByRole("list", { name: "Assets by status" })).toBeNull();
+    });
+
+    it("reads the readiness again on every visit to Home", async () => {
+      const world = launchWorld();
+      const { router } = openHome(priyaMe, world);
+      await screen.findByRole("list", { name: "Launches" });
+
+      await router.navigate({ to: "/catalog" });
+      world.boards[launchFixture.id] = withCells(launchBoard, [
+        boardCell(launchSolution.id, "brief", "ready_for_review"),
+      ]);
+      await router.navigate({ to: "/" });
+
+      expect(await screen.findByText("0/1 assets done")).toBeInTheDocument();
     });
 
     it("badges a launch whose name the API warned about, with the API's own text", async () => {

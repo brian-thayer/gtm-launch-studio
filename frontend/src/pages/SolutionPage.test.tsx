@@ -37,11 +37,14 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function openSolution({
   me = adminMe,
   tab,
+  asset,
   world = solutionWorld(),
   overrides = [],
 }: {
   me?: typeof adminMe;
   tab?: string;
+  /** The `?asset=` the Drafts tab opens on, as a link from the launch board has it. */
+  asset?: string;
   world?: SolutionWorld;
   overrides?: HttpHandler[];
 } = {}) {
@@ -53,7 +56,8 @@ async function openSolution({
     ...catalogHandlers(),
     ...solutionHandlers(world, calls),
   );
-  const rendered = renderApp(`/solutions/${world.solution.id}${tab ? `?tab=${tab}` : ""}`);
+  const search = new URLSearchParams({ ...(tab && { tab }), ...(asset && { asset }) }).toString();
+  const rendered = renderApp(`/solutions/${world.solution.id}${search ? `?${search}` : ""}`);
   // The first render in a file loads the router and the page, which is slow while other test files run.
   await screen.findByRole("heading", { level: 1, name: world.solution.name }, { timeout: 5000 });
   return { ...rendered, world, calls };
@@ -596,6 +600,31 @@ describe("Drafts tab", () => {
     expect(screen.getByRole("note")).toHaveTextContent("Draft, not approved");
     expect(within(draft).getByText("Version 1")).toBeInTheDocument();
     expect(within(draft).getByText("Context changed since this draft")).toBeInTheDocument();
+  });
+
+  it("opens the draft the URL names, and keeps the pick in the URL", async () => {
+    const world = solutionWorld({
+      assets: [draftSummary("brief", "Brief"), draftSummary("classify", "Classify")],
+    });
+    const { user, router } = await openSolution({ tab: "drafts", asset: "classify", world });
+
+    expect(await screen.findByRole("tab", { name: "Classify", selected: true })).toBeVisible();
+    expect(await screen.findByRole("article", { name: "Classify" })).toBeVisible();
+
+    await user.click(screen.getByRole("tab", { name: "Brief" }));
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ tab: "drafts", asset: "brief" }),
+    );
+    expect(await screen.findByRole("article", { name: "Brief" })).toBeVisible();
+  });
+
+  it("opens the first draft when the asset the URL names has none yet", async () => {
+    const world = solutionWorld({
+      assets: [draftSummary("brief", "Brief"), draftSummary("classify", "Classify")],
+    });
+    await openSolution({ tab: "drafts", asset: "webinar", world });
+
+    expect(await screen.findByRole("tab", { name: "Brief", selected: true })).toBeVisible();
   });
 
   it("points an empty list to the Plan tab", async () => {

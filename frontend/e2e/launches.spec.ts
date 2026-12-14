@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { logInAs, logOut } from "./helpers";
 
 // Launches are the unit a team works in (ADR-0010): the creator owns one, adds a member, the member sees it
@@ -68,6 +68,23 @@ function exportFile(stamp: number, alpha: string, beta: string, alphaOneText: st
   return { name: "e2e-launches.csv", mimeType: "text/csv", buffer: Buffer.from(lines.join("\n")) };
 }
 
+/** Open the wizard from the page's button, upload the file and wait for step 1 to have read it. */
+async function startImport(page: Page, file: ReturnType<typeof exportFile>) {
+  await page.getByRole("button", { name: "Import from Aha!" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Import from Aha!" });
+  await dialog.getByLabel(/Drag and drop or select/).setInputFiles(file);
+  await expect(dialog.getByText(/e2e-launches\.csv: /)).toBeVisible();
+  return dialog;
+}
+
+/** Move the wizard to its next step and wait for that step's heading to take focus. */
+async function nextStep(page: Page, title: string) {
+  await page.getByRole("dialog").getByRole("button", { name: "Next" }).click();
+  const dialog = page.getByRole("dialog", { name: title });
+  await expect(dialog.getByRole("heading", { name: title })).toBeFocused();
+  return dialog;
+}
+
 test("a team imports one export into two new launches, imports it again unchanged, then changes one fact", async ({
   page,
 }) => {
@@ -76,20 +93,8 @@ test("a team imports one export into two new launches, imports it again unchange
   const beta = `E2E Beta ${stamp}`;
   await logInAs(page, "Priya Marketing");
 
-  /** Open the wizard from the page's button, upload the file and wait for step 1 to have read it. */
-  const start = async (file: ReturnType<typeof exportFile>) => {
-    await page.getByRole("button", { name: "Import from Aha!" }).first().click();
-    const dialog = page.getByRole("dialog", { name: "Import from Aha!" });
-    await dialog.getByLabel(/Drag and drop or select/).setInputFiles(file);
-    await expect(dialog.getByText(/e2e-launches\.csv: /)).toBeVisible();
-    return dialog;
-  };
-  const next = async (title: string) => {
-    await page.getByRole("dialog").getByRole("button", { name: "Next" }).click();
-    const dialog = page.getByRole("dialog", { name: title });
-    await expect(dialog.getByRole("heading", { name: title })).toBeFocused();
-    return dialog;
-  };
+  const start = (file: ReturnType<typeof exportFile>) => startImport(page, file);
+  const next = (title: string) => nextStep(page, title);
 
   // First import, from Home: the two launch names become two new launches, and the backlog value is skipped.
   await start(exportFile(stamp, alpha, beta, "First description."));
@@ -169,4 +174,84 @@ test("a team imports one export into two new launches, imports it again unchange
     .first()
     .click();
   await expect(page.getByRole("list", { name: "Solutions in this import" })).toBeVisible();
+});
+
+// The launch board (S27f, checkpoint L1): import into a launch, set tiers on the Solutions tab, then draft the
+// missing assets of one ticked solution from the Board. The count comes first, the worker (on the mock model)
+// writes the drafts, and the board shows each cell go from "To draft" through to "Ready for review" while the
+// other solution stays untouched. The dashboard's card for the launch then shows the readiness.
+test("a team sets tiers, drafts one solution's missing assets from the board and sees the cells become ready", async ({
+  page,
+}) => {
+  const stamp = Date.now();
+  const alpha = `E2E Board Alpha ${stamp}`;
+  const beta = `E2E Board Beta ${stamp}`;
+  await logInAs(page, "Priya Marketing");
+
+  await startImport(page, exportFile(stamp, alpha, beta, "First description."));
+  await nextStep(page, "Match launches");
+  await nextStep(page, "Review solutions");
+  let dialog = await nextStep(page, "Ready to import");
+  await dialog.getByRole("button", { name: "Import 3 solutions" }).click();
+  dialog = page.getByRole("dialog", { name: "What this import changed" });
+  await dialog.getByRole("link", { name: `Open ${alpha}` }).click();
+  await expect(page.getByRole("heading", { level: 1, name: alpha })).toBeVisible();
+
+  // Without a tier only the asset that recommends one is planned. Tier 3 plans the rest of the launch.
+  await page.getByRole("tab", { name: "Solutions" }).click();
+  for (const name of ["Alpha one", "Alpha two"]) {
+    await page
+      .getByRole("combobox", { name: `Select a tier for ${name}` })
+      .selectOption({ label: "Tier 3" });
+    await page.getByRole("button", { name: `Set tier for ${name}` }).click();
+    await expect(
+      page.getByRole("row", { name: new RegExp(name) }).getByText("Tier set to Tier 3"),
+    ).toBeVisible();
+  }
+
+  // The board has a row per solution and nothing drafted yet.
+  await page.getByRole("tab", { name: "Board" }).click();
+  const board = page.getByRole("table", { name: "Launch board" });
+  const alphaOne = board.getByRole("row", { name: /Alpha one/ });
+  const alphaTwo = board.getByRole("row", { name: /Alpha two/ });
+  await expect(alphaOne.getByRole("link", { name: "To draft" }).first()).toBeVisible();
+  await expect(alphaTwo.getByRole("link", { name: "To draft" }).first()).toBeVisible();
+  await expect(board.getByRole("link", { name: /^Ready for review/ })).toHaveCount(0);
+
+  // Tick one solution: the count comes first, and nothing is queued until it is confirmed.
+  await board.getByRole("checkbox", { name: "Select Alpha one" }).check();
+  await page.getByRole("button", { name: "Draft missing assets" }).click();
+  const confirm = page.getByRole("dialog", { name: /^Draft \d+ assets? for 1 solution\?$/ });
+  await expect(confirm).toBeVisible();
+  await expect(board.getByRole("link", { name: "Drafting" })).toHaveCount(0);
+  await confirm.getByRole("button", { name: /^Draft \d+ assets?$/ }).click();
+  await expect(page.getByText(/^Queued \d+ drafts? for 1 solution\.$/)).toBeVisible();
+
+  // The worker drafts them and the board follows by itself: Alpha one's cells become ready, Alpha two's stay put.
+  await expect(alphaOne.getByRole("link", { name: /^Ready for review/ }).first()).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(alphaOne.getByRole("link", { name: "To draft" })).toHaveCount(0, {
+    timeout: 60_000,
+  });
+  await expect(page.getByText(/^Drafting \d+ assets?\./)).toHaveCount(0);
+  await expect(alphaTwo.getByRole("link", { name: /^Ready for review/ })).toHaveCount(0);
+  await expect(alphaTwo.getByRole("link", { name: "To draft" }).first()).toBeVisible();
+
+  // A ready cell opens that asset's draft.
+  await alphaOne
+    .getByRole("link", { name: /^Ready for review/ })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/solutions\/[^/]+\?tab=drafts&asset=/);
+  await expect(page.getByRole("note")).toContainText("Draft, not approved");
+
+  // The dashboard's card for the launch shows how far it has come, in text.
+  await page.goto("/");
+  const card = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: alpha }) });
+  await expect(card).toContainText("assets done");
+  await expect(card.getByRole("list", { name: "Assets by status" })).toContainText(
+    "Ready for review:",
+  );
+  await expect(card.getByRole("list", { name: "Assets by status" })).toContainText("To draft:");
 });

@@ -10,6 +10,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { Job, Plan, PlanItem, Solution } from "@/api/types";
+import { StatusLabel } from "@/components/StatusLabel";
 import { ErrorAlert, FieldLabel, PermissionNote } from "@/components/solutions/shared";
 import { TierSelect } from "@/components/solutions/TierSelect";
 import { Badge } from "@/components/ui/badge";
@@ -29,7 +30,6 @@ import { can, useMe } from "@/hooks/useMe";
 import { useSetOptionalAsset, useSetTier } from "@/hooks/useSolutions";
 import { couldNot, errorMessage } from "@/lib/errors";
 import { usableTier } from "@/lib/tiers";
-import { cn } from "@/lib/utils";
 
 const PLAN_STATUS: Record<
   PlanItem["status"],
@@ -50,24 +50,6 @@ const JOB_STATUS: Record<Job["status"], { label: string; icon: LucideIcon; class
   succeeded: { label: "Ready", icon: CheckCircle2 },
   failed: { label: "Failed", icon: XCircle },
 };
-
-/** Every status is text with an icon, never colour alone. */
-function StatusLabel({
-  label,
-  icon: Icon,
-  className,
-}: {
-  label: string;
-  icon: LucideIcon;
-  className?: string;
-}) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <Icon aria-hidden className={cn("size-4 shrink-0", className)} />
-      {label}
-    </span>
-  );
-}
 
 function permissionNote(canWrite: boolean, canGenerate: boolean): string | null {
   if (canWrite && canGenerate) return null;

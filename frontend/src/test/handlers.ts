@@ -8,12 +8,15 @@ import type {
   AssetDetail,
   AssetSummary,
   AuthOptions,
+  Board,
   Branding,
   Fact,
   ImportRecord,
   Job,
   Launch,
   LaunchDetail,
+  LaunchGenerateRequest,
+  LaunchGenerateResult,
   LaunchImportResult,
   LaunchPreview,
   Me,
@@ -35,8 +38,11 @@ import {
   devUsers,
   directoryUsers,
   draftDetail,
+  emptyBoard,
   emptyBranding,
+  emptyReadiness,
   importRecord,
+  launchBoard,
   launchChanges,
   launchDetailFixture,
   launchFixture,
@@ -49,6 +55,7 @@ import {
   solutionFacts,
   solutionFixture,
   tierPlan,
+  withCells,
 } from "./fixtures";
 
 const NOT_SIGNED_IN = { detail: "Not authenticated" };
@@ -350,6 +357,12 @@ export interface LaunchWorld {
   users: UserEntry[];
   /** The warnings that creating a launch answers with. */
   createWarnings: NameWarning[];
+  /** `GET /api/launches/:id/board`, by launch ID, and the readiness each launch in the list carries. */
+  boards: Record<string, Board>;
+  /** The most drafts one launch-wide request may queue (the API's `GTM_LAUNCH_GENERATE_MAX_JOBS`). */
+  generateCap: number;
+  /** `GET /api/launches/:id/activity`, for any launch. */
+  activity: ActivityEvent[];
 }
 
 /** Two launches (Priya owns both, Pat is a member of the first) and one solution in the first. */
@@ -368,6 +381,9 @@ export function launchWorld(overrides: Partial<LaunchWorld> = {}): LaunchWorld {
     solutions: [launchSolution],
     users: directoryUsers,
     createWarnings: [],
+    boards: { [launchFixture.id]: launchBoard, [otherLaunchFixture.id]: emptyBoard },
+    generateCap: 40,
+    activity: [],
     ...overrides,
   };
 }
@@ -395,7 +411,14 @@ export function launchHandlers(world: LaunchWorld, calls: Call[] = []): HttpHand
 
   return [
     http.get("*/api/launches", () =>
-      HttpResponse.json(world.launches.filter((launch) => !launch.archived_at)),
+      HttpResponse.json(
+        world.launches
+          .filter((launch) => !launch.archived_at)
+          .map((launch) => ({
+            ...launch,
+            readiness: world.boards[launch.id]?.summary ?? emptyReadiness,
+          })),
+      ),
     ),
     http.post("*/api/launches", async ({ request }) => {
       const body = (await record(request)) as {
@@ -501,6 +524,65 @@ export function launchHandlers(world: LaunchWorld, calls: Call[] = []): HttpHand
       };
       world.solutions = [created, ...world.solutions];
       return HttpResponse.json(created, { status: 201 });
+    }),
+    http.get(`${base}/board`, ({ params }) => {
+      const board = world.boards[String(params.id)];
+      return board ? HttpResponse.json(board) : gone();
+    }),
+    http.post(`${base}/generate`, async ({ request, params }) => {
+      const body = (await record(request)) as LaunchGenerateRequest;
+      const id = String(params.id);
+      const board = world.boards[id];
+      if (!board) return gone();
+      // Only a cell that is still to draft, for the solutions and assets named (all when none are).
+      const wanted = board.cells.filter(
+        (cell) =>
+          cell.status === "to_draft" &&
+          (!body.solution_ids || body.solution_ids.includes(cell.solution_id)) &&
+          (!body.asset_keys || body.asset_keys.includes(cell.asset_key)),
+      );
+      const counts: Record<string, number> = {};
+      for (const cell of wanted) counts[cell.solution_id] = (counts[cell.solution_id] ?? 0) + 1;
+      const result: LaunchGenerateResult = {
+        jobs: wanted.map((cell, index) => ({
+          solution_id: cell.solution_id,
+          asset_key: cell.asset_key,
+          job_id: body.dry_run ? null : `job-${index}`,
+        })),
+        counts_by_solution: counts,
+        total: wanted.length,
+        capped: wanted.length > world.generateCap,
+        skipped: [],
+      };
+      if (body.dry_run) return HttpResponse.json(result, { status: 200 });
+      if (result.capped) {
+        return HttpResponse.json(
+          {
+            detail: `this would queue ${result.total} drafts, more than the limit of ${world.generateCap} for one request: choose fewer solutions or assets`,
+            cap: world.generateCap,
+            total: result.total,
+          },
+          { status: 422 },
+        );
+      }
+      // The worker has not run yet: the cells are queued, which the board calls drafting.
+      world.boards[id] = withCells(
+        board,
+        board.cells.map((cell) =>
+          wanted.includes(cell)
+            ? { ...cell, status: "drafting", label: "Drafting", job_status: "queued" }
+            : cell,
+        ),
+      );
+      return HttpResponse.json(result, { status: 202 });
+    }),
+    http.get(`${base}/activity`, ({ request }) => {
+      const start = Number(new URL(request.url).searchParams.get("cursor") ?? 0);
+      const end = start + 50;
+      return HttpResponse.json({
+        items: world.activity.slice(start, end),
+        next_cursor: end < world.activity.length ? String(end) : null,
+      });
     }),
     http.get("*/api/users", ({ request }) => {
       const q = new URL(request.url).searchParams.get("q") ?? "";

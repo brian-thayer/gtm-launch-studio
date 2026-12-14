@@ -11,9 +11,15 @@ import type {
   AssetSummary,
   AssetTypeResponse,
   AuthOptions,
+  Board,
+  BoardCell,
+  BoardColumn,
+  BoardRow,
   Brand,
   Branding,
   CatalogResponse,
+  CellStatus,
+  Coverage,
   Fact,
   FactChange,
   FactCounts,
@@ -29,6 +35,7 @@ import type {
   Me,
   Permission,
   Plan,
+  Readiness,
   ReloadResponse,
   Solution,
   SolutionChanges,
@@ -894,4 +901,180 @@ export const importRecord: ImportRecord = {
     facts_changed: 1,
     facts_retired: 1,
   },
+};
+
+// ---- Launch board (S27f) -----------------------------------------------------------------------------------
+
+const CELL_LABELS: Record<CellStatus, string> = {
+  not_available: "Not available",
+  to_draft: "To draft",
+  drafting: "Drafting",
+  draft_failed: "Draft failed",
+  ready_for_review: "Ready for review",
+};
+
+/**
+ * What the API's `summarize` answers for `cells`: one entry per status in work order (zeros included),
+ * `plannable` is every cell but the not-available ones, and nothing is done yet. Test data only: the UI never
+ * computes this, it reads it.
+ */
+export function readinessOf(cells: BoardCell[]): Readiness {
+  return {
+    counts_by_status: (Object.keys(CELL_LABELS) as CellStatus[]).map((status) => ({
+      status,
+      label: CELL_LABELS[status],
+      count: cells.filter((cell) => cell.status === status).length,
+    })),
+    plannable: cells.filter((cell) => cell.status !== "not_available").length,
+    done: 0,
+    percent_done: 0,
+  };
+}
+
+export const emptyReadiness: Readiness = readinessOf([]);
+
+/** A cell. A draft has a version, a drafter and a time; the other statuses have none. */
+export function boardCell(
+  solutionId: string,
+  assetKey: string,
+  status: CellStatus,
+  overrides: Partial<BoardCell> = {},
+): BoardCell {
+  const drafted = status === "ready_for_review";
+  return {
+    solution_id: solutionId,
+    asset_key: assetKey,
+    status,
+    label: CELL_LABELS[status],
+    version: drafted ? 1 : null,
+    version_id: drafted ? `version-${solutionId}-${assetKey}` : null,
+    job_status: drafted
+      ? "succeeded"
+      : status === "drafting"
+        ? "queued"
+        : status === "draft_failed"
+          ? "failed"
+          : null,
+    drafted_by: drafted ? { id: priyaMe.id, display_name: priyaMe.display_name } : null,
+    drafted_at: drafted ? "2026-12-12T10:00:00Z" : null,
+    ...overrides,
+  };
+}
+
+/** The same board with other cells and the summary the API would give them. */
+export const withCells = (board: Board, cells: BoardCell[]): Board => ({
+  ...board,
+  cells,
+  summary: readinessOf(cells),
+});
+
+export const boardColumns: BoardColumn[] = [
+  { asset_key: "brief", name: "Brief", audience: "internal", gate: "g1", foundation: true },
+  {
+    asset_key: "datasheet",
+    name: "Datasheet",
+    audience: "external",
+    gate: "g1",
+    foundation: false,
+  },
+  {
+    asset_key: "battlecard",
+    name: "Battlecard",
+    audience: "internal",
+    gate: "g1",
+    foundation: false,
+  },
+  { asset_key: "webinar", name: "Webinar", audience: null, gate: null, foundation: false },
+];
+
+export function boardRow(id: string, name: string, overrides: Partial<BoardRow> = {}): BoardRow {
+  return {
+    solution_id: id,
+    name,
+    tier_key: "tier_big",
+    tier_label: "Big launch",
+    aha_solution_id: null,
+    aha_reference: null,
+    changed_in_last_import: false,
+    last_import_at: null,
+    ...overrides,
+  };
+}
+
+/** Three solutions: the first changed in the last import, the third has no tier and so one planned asset. */
+export const boardRows: BoardRow[] = [
+  boardRow(launchSolution.id, "Alpha one", {
+    aha_solution_id: "7000000000000000001",
+    aha_reference: "ALPHA-1",
+    changed_in_last_import: true,
+    last_import_at: "2026-12-12T09:00:00Z",
+  }),
+  boardRow("solution-alpha-two", "Alpha two", {
+    tier_key: "tier_small",
+    tier_label: "Small launch",
+    aha_reference: "ALPHA-2",
+  }),
+  boardRow("solution-beta-three", "Beta three", { tier_key: null, tier_label: null }),
+];
+
+/** Who can approve each asset. Nobody in the launch holds the Battlecard's approver role. */
+export const boardCoverage: Coverage[] = [
+  {
+    asset_key: "brief",
+    approver_roles: [{ key: "pmm", label: "Product marketing" }],
+    covered: true,
+  },
+  {
+    asset_key: "datasheet",
+    approver_roles: [
+      { key: "pmm", label: "Product marketing" },
+      { key: "product", label: "Product" },
+    ],
+    covered: true,
+  },
+  {
+    asset_key: "battlecard",
+    approver_roles: [{ key: "product_enablement", label: "Product enablement" }],
+    covered: false,
+  },
+];
+
+const [alphaOne, alphaTwo, betaThree] = boardRows.map((row) => row.solution_id) as [
+  string,
+  string,
+  string,
+];
+
+/**
+ * The launch fixture's board: a draft, one being drafted, one waiting and one the asset can't be drafted yet
+ * (Alpha one); a failed draft, a draft and no cell at all for the Datasheet (Alpha two); and only the Brief,
+ * still to draft (Beta three).
+ */
+export const launchBoard: Board = withCells(
+  {
+    columns: boardColumns,
+    rows: boardRows,
+    cells: [],
+    summary: emptyReadiness,
+    coverage: boardCoverage,
+  },
+  [
+    boardCell(alphaOne, "brief", "ready_for_review"),
+    boardCell(alphaOne, "datasheet", "drafting"),
+    boardCell(alphaOne, "battlecard", "to_draft"),
+    boardCell(alphaOne, "webinar", "not_available"),
+    boardCell(alphaTwo, "brief", "draft_failed"),
+    boardCell(alphaTwo, "battlecard", "ready_for_review"),
+    boardCell(alphaTwo, "webinar", "not_available"),
+    boardCell(betaThree, "brief", "to_draft"),
+  ],
+);
+
+/** A launch with no solutions. */
+export const emptyBoard: Board = {
+  columns: [],
+  rows: [],
+  cells: [],
+  summary: emptyReadiness,
+  coverage: [],
 };

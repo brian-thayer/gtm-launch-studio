@@ -1,0 +1,435 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse, type HttpHandler } from "msw";
+import { describe, expect, it } from "vitest";
+import type { Me } from "@/api/types";
+import {
+  draftSummary,
+  emptyBoard,
+  emptyReadiness,
+  launchBoard,
+  launchFixture,
+  launchSolution,
+  meWith,
+  priyaMe,
+} from "@/test/fixtures";
+import {
+  catalogHandlers,
+  launchHandlers,
+  launchWorld,
+  sessionHandlers,
+  solutionHandlers,
+  solutionWorld,
+  type Call,
+  type LaunchWorld,
+} from "@/test/handlers";
+import { renderApp } from "@/test/renderApp";
+import { server } from "@/test/server";
+
+const BOARD_PATH = `/launches/${launchFixture.id}?tab=board`;
+const GENERATE_PATH = `/api/launches/${launchFixture.id}/generate`;
+const [ALPHA_ONE, ALPHA_TWO, BETA_THREE] = launchBoard.rows.map((row) => row.solution_id) as [
+  string,
+  string,
+  string,
+];
+
+/** The board tab as `me`. `overrides` go first: MSW answers with the first handler that matches. */
+function openBoard({
+  me = priyaMe,
+  world = launchWorld(),
+  overrides = [],
+  extra = [],
+}: { me?: Me; world?: LaunchWorld; overrides?: HttpHandler[]; extra?: HttpHandler[] } = {}) {
+  const calls: Call[] = [];
+  server.use(
+    ...overrides,
+    ...sessionHandlers({ me }),
+    ...catalogHandlers(),
+    ...launchHandlers(world, calls),
+    ...extra,
+  );
+  return { ...renderApp(BOARD_PATH), calls, world };
+}
+
+const generateCalls = (calls: Call[]) => calls.filter((call) => call.path === GENERATE_PATH);
+const board = () => screen.findByRole("table", { name: "Launch board" });
+const rowOf = (table: HTMLElement, name: string) =>
+  within(table).getByRole("row", { name: new RegExp(name) });
+
+describe("BoardTab: the grid", () => {
+  it("renders the API's columns grouped by audience and a cell for every plan item", async () => {
+    openBoard();
+    const table = await board();
+
+    // The API sent Brief, Datasheet, Battlecard, Webinar. The columns are grouped by audience, in the order
+    // each audience first appears, and keep the API's order inside a group.
+    const [groups, columns] = within(table).getAllByRole("row");
+    expect(
+      within(groups!).getByRole("checkbox", { name: "Select all solutions shown" }),
+    ).toBeInTheDocument();
+    expect(
+      within(groups!)
+        .getAllByRole("columnheader")
+        .slice(1)
+        .map((header) => header.textContent),
+    ).toEqual(["Solution", "Internal", "External", "Not defined yet"]);
+    expect(
+      within(columns!)
+        .getAllByRole("columnheader")
+        .map((h) => h.textContent),
+    ).toEqual(["BriefFoundation", "Battlecard", "Datasheet", "Webinar"]);
+
+    // Each cell shows the API's label. A column outside a solution's plan says "(None)".
+    const alphaOne = rowOf(table, "Alpha one");
+    expect(
+      within(alphaOne)
+        .getAllByRole("cell")
+        .slice(1)
+        .map((c) => c.textContent),
+    ).toEqual(["Ready for review", "To draft", "Drafting", "Not available"]);
+    const alphaTwo = rowOf(table, "Alpha two");
+    expect(
+      within(alphaTwo)
+        .getAllByRole("cell")
+        .slice(1)
+        .map((c) => c.textContent),
+    ).toEqual(["Draft failed", "Ready for review", "(None)", "Not available"]);
+    // Beta three has no tier: only the Brief is planned.
+    expect(
+      within(rowOf(table, "Beta three"))
+        .getAllByRole("cell")
+        .slice(1)
+        .map((c) => c.textContent),
+    ).toEqual(["To draft", "(None)", "(None)", "(None)"]);
+  });
+
+  it("names each solution with its tier, Aha! reference and whether the last import changed it", async () => {
+    openBoard();
+    const table = await board();
+
+    const alphaOne = within(table).getByRole("rowheader", { name: /Alpha one/ });
+    expect(alphaOne).toHaveTextContent("Big launch");
+    expect(alphaOne).toHaveTextContent("ALPHA-1");
+    expect(alphaOne).toHaveTextContent("Changed in the last import");
+    expect(within(alphaOne).getByRole("link", { name: "Alpha one" })).toHaveAttribute(
+      "href",
+      `/solutions/${ALPHA_ONE}`,
+    );
+    const betaThree = within(table).getByRole("rowheader", { name: /Beta three/ });
+    expect(betaThree).toHaveTextContent("No tier set");
+    expect(betaThree).not.toHaveTextContent("Changed in the last import");
+  });
+
+  it("gives every status as text with the drafter and time in the tooltip and accessible name", async () => {
+    openBoard();
+    const table = await board();
+    const alphaOne = rowOf(table, "Alpha one");
+
+    const ready = within(alphaOne).getByRole("link", { name: /^Ready for review, by Priya/ });
+    expect(ready).toHaveAttribute("title", expect.stringMatching(/^Ready for review, by Priya/));
+    expect(ready).toHaveTextContent("Ready for review");
+    // A status with no draft has no drafter or time to add.
+    expect(within(alphaOne).getByRole("link", { name: "Drafting" })).toBeInTheDocument();
+  });
+
+  it("opens a draft in the Drafts tab, and a cell with no draft in the plan", async () => {
+    openBoard();
+    const table = await board();
+    const alphaOne = rowOf(table, "Alpha one");
+
+    expect(within(alphaOne).getByRole("link", { name: /^Ready for review/ })).toHaveAttribute(
+      "href",
+      `/solutions/${ALPHA_ONE}?tab=drafts&asset=brief`,
+    );
+    expect(within(alphaOne).getByRole("link", { name: "To draft" })).toHaveAttribute(
+      "href",
+      `/solutions/${ALPHA_ONE}?tab=plan`,
+    );
+    expect(
+      within(rowOf(table, "Alpha two")).getByRole("link", { name: "Draft failed" }),
+    ).toHaveAttribute("href", `/solutions/${ALPHA_TWO}?tab=plan`);
+  });
+
+  it("lands on that asset's draft when a cell is opened", async () => {
+    const solution = solutionWorld({
+      solution: launchSolution,
+      assets: [draftSummary("classify", "Classify"), draftSummary("brief", "Brief")],
+    });
+    const { user, router } = openBoard({ extra: solutionHandlers(solution) });
+    const table = await board();
+
+    await user.click(
+      within(rowOf(table, "Alpha one")).getByRole("link", { name: /^Ready for review/ }),
+    );
+
+    expect(router.state.location.pathname).toBe(`/solutions/${ALPHA_ONE}`);
+    expect(router.state.location.search).toEqual({ tab: "drafts", asset: "brief" });
+    expect(await screen.findByRole("tab", { name: "Brief", selected: true })).toBeVisible();
+  });
+
+  it("says so when the launch has no solutions", async () => {
+    openBoard({ world: launchWorld({ boards: { [launchFixture.id]: emptyBoard } }) });
+    expect(await screen.findByText("No solutions on the board yet")).toBeInTheDocument();
+  });
+
+  it("says so when solutions have no tier and so nothing is planned", async () => {
+    const unplanned = { ...launchBoard, columns: [], cells: [], summary: emptyReadiness };
+    openBoard({ world: launchWorld({ boards: { [launchFixture.id]: unplanned } }) });
+    expect(await screen.findByText(/No assets are planned yet/)).toBeInTheDocument();
+  });
+
+  it("is a table with row and column headers, so a screen reader announces both", async () => {
+    openBoard();
+    const table = await board();
+    expect(within(table).getAllByRole("rowheader")).toHaveLength(3);
+    expect(within(table).getByRole("columnheader", { name: "Battlecard" })).toHaveAttribute(
+      "scope",
+      "col",
+    );
+    expect(within(table).getByRole("columnheader", { name: "Internal" })).toHaveAttribute(
+      "scope",
+      "colgroup",
+    );
+    expect(within(table).getAllByRole("rowheader")[0]).toHaveAttribute("scope", "row");
+  });
+});
+
+describe("BoardTab: filters", () => {
+  it("shows a chip for each status with the API's count", async () => {
+    openBoard();
+    await board();
+    const chips = within(screen.getByRole("group", { name: "Filter by status" }));
+    expect(chips.getAllByRole("button").map((chip) => chip.textContent)).toEqual([
+      "All",
+      "Not available: 2",
+      "To draft: 2",
+      "Drafting: 1",
+      "Draft failed: 1",
+      "Ready for review: 2",
+    ]);
+    expect(chips.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("keeps only the solutions that have a cell in that status", async () => {
+    const { user } = openBoard();
+    const table = await board();
+
+    await user.click(screen.getByRole("button", { name: "Draft failed: 1" }));
+
+    expect(screen.getByRole("button", { name: "Draft failed: 1" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(within(table).getAllByRole("rowheader")).toHaveLength(1);
+    expect(within(table).getByRole("rowheader", { name: /Alpha two/ })).toBeInTheDocument();
+
+    // Choosing the same chip again, or All, shows every solution.
+    await user.click(screen.getByRole("button", { name: "Draft failed: 1" }));
+    expect(within(table).getAllByRole("rowheader")).toHaveLength(3);
+  });
+
+  it("searches by solution name or Aha! reference, and says when nothing matches", async () => {
+    const { user } = openBoard();
+    const table = await board();
+    const search = screen.getByRole("textbox", { name: "Search solutions" });
+
+    await user.type(search, "beta");
+    expect(within(table).getAllByRole("rowheader")).toHaveLength(1);
+    await user.clear(search);
+    await user.type(search, "alpha-2");
+    expect(within(table).getByRole("rowheader", { name: /Alpha two/ })).toBeInTheDocument();
+    await user.clear(search);
+    await user.type(search, "zzz");
+    expect(within(table).getByText("No solutions match these filters")).toBeInTheDocument();
+  });
+});
+
+describe("BoardTab: Draft missing assets", () => {
+  it("counts first, then queues only the ticked solutions' missing assets", async () => {
+    const { user, calls, world } = openBoard();
+    const table = await board();
+
+    // Two of the three solutions: Alpha one's Battlecard and Beta three's Brief are the missing ones.
+    await user.click(within(table).getByRole("checkbox", { name: "Select Alpha one" }));
+    await user.click(within(table).getByRole("checkbox", { name: "Select Beta three" }));
+    await user.click(screen.getByRole("button", { name: "Draft missing assets" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Draft 2 assets for 2 solutions?" });
+    expect(generateCalls(calls)).toHaveLength(1);
+    expect(generateCalls(calls)[0]!.body).toEqual({
+      scope: "missing",
+      solution_ids: [ALPHA_ONE, BETA_THREE],
+      asset_keys: null,
+      dry_run: true,
+    });
+    // The dry run changed nothing.
+    expect(world.boards[launchFixture.id]).toBe(launchBoard);
+
+    await user.click(within(dialog).getByRole("button", { name: "Draft 2 assets" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(generateCalls(calls)).toHaveLength(2);
+    expect(generateCalls(calls)[1]!.body).toEqual({
+      scope: "missing",
+      solution_ids: [ALPHA_ONE, BETA_THREE],
+      asset_keys: null,
+      dry_run: false,
+    });
+    expect(await screen.findByText("Queued 2 drafts for 2 solutions.")).toBeInTheDocument();
+    // The board is read again and shows the new cells as drafting; Alpha two was never touched.
+    await waitFor(() =>
+      expect(
+        within(rowOf(table, "Beta three")).getByRole("link", { name: "Drafting" }),
+      ).toBeVisible(),
+    );
+    expect(
+      within(rowOf(table, "Alpha two")).getByRole("link", { name: "Draft failed" }),
+    ).toBeVisible();
+    // Focus returns to the button that opened the dialog.
+    expect(screen.getByRole("button", { name: "Draft missing assets" })).toHaveFocus();
+  });
+
+  it("limits the request to the assets ticked in the picker", async () => {
+    const { user, calls } = openBoard();
+    await board();
+
+    await user.click(screen.getByText("Assets to draft: all"));
+    await user.click(screen.getByRole("checkbox", { name: "Battlecard" }));
+    expect(screen.getByText("Assets to draft: 1 selected")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Draft missing assets" }));
+
+    // Every solution, but only the Battlecard: Alpha one's is the one missing.
+    await screen.findByRole("dialog", { name: "Draft 1 asset for 1 solution?" });
+    expect(generateCalls(calls)[0]!.body).toMatchObject({
+      solution_ids: null,
+      asset_keys: ["battlecard"],
+      dry_run: true,
+    });
+  });
+
+  it("asks for nothing when everything is drafted or in flight, and says so", async () => {
+    const { user } = openBoard();
+    const table = await board();
+
+    await user.click(within(table).getByRole("checkbox", { name: "Select Alpha two" }));
+    await user.click(screen.getByRole("button", { name: "Draft missing assets" }));
+
+    expect(
+      await screen.findByText(/Nothing to draft\. Every planned asset in this selection/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("can't confirm a count over the limit: it asks for fewer solutions or assets", async () => {
+    const world = launchWorld({ generateCap: 1 });
+    const { user, calls } = openBoard({ world });
+    await board();
+
+    await user.click(screen.getByRole("button", { name: "Draft missing assets" }));
+
+    const dialog = await screen.findByRole("dialog", { name: /Draft 2 assets for 2 solutions\?/ });
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "2 drafts is more than one request can queue. Select fewer solutions or assets, then try again.",
+    );
+    expect(within(dialog).getByRole("button", { name: "Draft 2 assets" })).toBeDisabled();
+    expect(generateCalls(calls)).toHaveLength(1);
+  });
+
+  it("shows the API's reason, which names the limit, when the real request is refused", async () => {
+    const refusal = {
+      detail:
+        "this would queue 70 drafts, more than the limit of 40 for one request: choose fewer solutions or assets",
+      cap: 40,
+      total: 70,
+    };
+    const { user } = openBoard({
+      overrides: [
+        http.post(`*${GENERATE_PATH}`, async ({ request }) => {
+          const body = (await request.json()) as { dry_run: boolean };
+          return body.dry_run
+            ? HttpResponse.json({
+                jobs: [],
+                counts_by_solution: { [ALPHA_ONE]: 1 },
+                total: 1,
+                capped: false,
+                skipped: [],
+              })
+            : HttpResponse.json(refusal, { status: 422 });
+        }),
+      ],
+    });
+    await board();
+
+    await user.click(screen.getByRole("button", { name: "Draft missing assets" }));
+    const dialog = await screen.findByRole("dialog", { name: /Draft 1 asset/ });
+    await user.click(within(dialog).getByRole("button", { name: "Draft 1 asset" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Could not queue the drafts. This would queue 70 drafts, more than the limit of 40 for one request: choose fewer solutions or assets.",
+    );
+    // The dialog stays open so the person can cancel and narrow the selection.
+    expect(dialog).toBeVisible();
+  });
+
+  it("lists the solutions the API skipped, with its reason", async () => {
+    const { user } = openBoard({
+      overrides: [
+        http.post(`*${GENERATE_PATH}`, () =>
+          HttpResponse.json({
+            jobs: [],
+            counts_by_solution: { [ALPHA_ONE]: 1 },
+            total: 1,
+            capped: false,
+            skipped: [{ solution_id: BETA_THREE, reason: "no context yet: add a note first" }],
+          }),
+        ),
+      ],
+    });
+    await board();
+
+    await user.click(screen.getByRole("button", { name: "Draft missing assets" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Skipped")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("Beta three: no context yet: add a note first"),
+    ).toBeInTheDocument();
+  });
+
+  it("is disabled, with a note, for someone who can read the board but not generate", async () => {
+    openBoard({ me: meWith("solution:read") });
+    await board();
+
+    const button = screen.getByRole("button", { name: "Draft missing assets" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription(/You can read this board but not generate drafts/);
+  });
+
+  it("says how many ticked solutions a filter hides, because they are still drafted", async () => {
+    const { user } = openBoard();
+    const table = await board();
+
+    await user.click(within(table).getByRole("checkbox", { name: "Select Alpha one" }));
+    await user.type(screen.getByRole("textbox", { name: "Search solutions" }), "beta");
+
+    expect(within(table).queryByRole("rowheader", { name: /Alpha one/ })).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/For the 1 solution ticked \(1 hidden by the filters\)\./),
+    ).toBeInTheDocument();
+  });
+
+  it("ticks every solution shown from the header checkbox", async () => {
+    const { user } = openBoard();
+    const table = await board();
+
+    await user.click(within(table).getByRole("checkbox", { name: "Select Alpha one" }));
+    const all = within(table).getByRole("checkbox", { name: "Select all solutions shown" });
+    expect(all).toHaveProperty("indeterminate", true);
+    await user.click(all);
+
+    for (const name of ["Alpha one", "Alpha two", "Beta three"]) {
+      expect(within(table).getByRole("checkbox", { name: `Select ${name}` })).toBeChecked();
+    }
+    expect(screen.getByText(/For the 3 solutions ticked/)).toBeInTheDocument();
+  });
+});

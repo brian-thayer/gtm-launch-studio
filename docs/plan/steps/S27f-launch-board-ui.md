@@ -1,6 +1,6 @@
 # S27f: Launch board UI and dashboard readiness (checkpoint L1)
 
-Status: todo
+Status: done (2026-12-14; **checkpoint L1, the user's walk-through, is open**: record it under "Checkpoint L1 feedback" below)
 Milestone: ML
 Depends on: S32c, S27d
 Human in the loop: yes (**checkpoint L1**: the user walks through the launch flow on MockLLM and decides what changes before review and freshness are built)
@@ -63,3 +63,29 @@ The user records their feedback in this card's Notes. Revisit S36 to S46a before
 - Dollar cost estimates (S29b).
 
 ## Notes
+
+- **Built (frontend only; no backend or OpenAPI change):**
+  - `components/launches/BoardTab.tsx`: the grid (a sticky checkbox column and solution column; columns grouped by audience; "(None)" for a column outside a plan), the status chips with the API's counts, the name or Aha! reference search, the "Assets to draft" picker and "Draft missing assets" (`DraftMissingDialog.tsx`: dry-run count, then confirm). `ApproverCoverage.tsx` in the Team tab, `ActivityTab.tsx`, `ReadinessBar.tsx` on Home's launch cards, `StatusLabel.tsx` extracted from `PlanTab`, `hooks/useBoard.ts` (polls only while a cell is drafting), `lib/board.ts`.
+  - `?tab=board|solutions|imports|team|activity` (the Board is the default), and `?asset=<key>` on the solution route, which `DraftsTab` now reads and writes (it was local state).
+  - Tests: `BoardTab.test.tsx` (20), `BoardPolling.test.tsx` (the polling sequence), readiness and coverage and Activity tests in `HomePage.test.tsx` and `LaunchPage.test.tsx`, two `?asset=` tests in `SolutionPage.test.tsx`, and a third test in `e2e/launches.spec.ts` (import, set tiers, draft one solution, watch its cells become ready, open a draft, read the dashboard card). The import steps of that spec are now shared helpers.
+- **Deviations from the card:**
+  - **A cell opens the Drafts tab only when it has a draft** (`version_id`). A cell with none (`to_draft`, `drafting`, `draft_failed`, `not_available`) opens `?tab=plan`, where the asset is drafted or retried: the Drafts tab has nothing for that asset, and a `draft_failed` cell never has a draft to fall back on.
+  - **Selection**: the checkboxes are always there (no separate selection mode), and asset columns are chosen in an "Assets to draft" disclosure, not with checkboxes in the column headers (a checkbox in a header makes every cell's announced column name longer). Nothing ticked means every solution and asset, and the helper text says so. A ticked solution that a filter hides is still drafted; the text says how many are hidden.
+  - **The over-cap message in the normal flow does not name the cap.** The dry run answers `capped: true` and the total but no `cap`, so a capped count shows "N drafts is more than one request can queue. Select fewer solutions or assets, then try again." and can't be confirmed. The 422 that names the limit is shown only if the real request is refused anyway (a test pins it). **Decide at checkpoint L1:** add `cap` to `LaunchGenerateResponse` (a small S32c change: the schema, the generated client, the notice) so the notice can name it.
+  - The launch Activity tab has no filters: that endpoint takes only a cursor.
+  - `useLaunches` and `useBoard` use `refetchOnMount: "always"` (the card doesn't say): the board and Home's readiness follow drafts made on other pages, and the 30 s `staleTime` would show them stale.
+  - The grid is a native table (headers with `scope`, Tab through the links), not an ARIA grid with arrow-key movement.
+- **Colour check (dataviz validator, on the neutral theme's four segment colours):** adjacent separation passes (worst ΔE 8.6 deutan, with icons, text and a 2 px gap as the other encoding), the normal-vision floor passes, and contrast against the card passes 3:1 (the to-draft segment was darkened from 60% to 70% to get there). Its lightness and chroma checks fail because two segments are neutral on purpose (the validator is for categorical palettes). It was not run on the real brand theme.
+- **Follow-ups:**
+  - the `cap` in the dry run (above);
+  - a "retry failed" scope for a launch-wide request (S32c's note): a `draft_failed` cell has nothing to open but the Plan tab, where Retry is per asset;
+  - arrow-key movement in the grid, if the walk-through shows Tab through about 90 links is too slow;
+  - the Home dashboard reads the readiness once per visit and doesn't poll; a long drafting run is watched on the board;
+  - after S36 and S37 add statuses, `CELL_STATUS` needs a line each (the compiler will say so), and `done` becomes non-zero in the headline.
+- **Review:** `code-reviewer` gave PASS WITH NITS (every criterion met except that the over-cap notice doesn't name the cap, no invariant broken). Fixed: the hidden ticked solutions, the add-member id shared as `MEMBER_SEARCH_ID`, three long comments. The rest are the follow-ups above.
+
+## Checkpoint L1 feedback
+
+The user records their feedback here (the flow: `scripts/dev.ps1`; as Priya, import `fixtures/demo/aha/aha_launch_mix.xlsx` into two launches, set tiers for three solutions, draft missing assets for two of them, add Pat, check approver coverage). Revisit S36 to S46a before starting S36.
+
+-

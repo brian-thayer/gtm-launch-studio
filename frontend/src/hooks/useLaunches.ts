@@ -21,10 +21,14 @@ export function useRefreshLaunches() {
     ]);
 }
 
-/** `GET /api/launches`: the launches the person belongs to (an admin sees all), newest first. */
+/**
+ * `GET /api/launches`: the launches the person belongs to (an admin sees all), newest first, each with its
+ * readiness. The readiness follows drafts made on a solution's own page, so every visit to Home reads it again.
+ */
 export function useLaunches() {
   return useQuery({
     queryKey: LAUNCHES_KEY,
+    refetchOnMount: "always",
     queryFn: async () => unwrap(await api.GET("/api/launches")),
   });
 }

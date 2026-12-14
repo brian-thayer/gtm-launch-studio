@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { UserMinus } from "lucide-react";
 import type { LaunchAlias, LaunchDetail, LaunchMember, UserEntry } from "@/api/types";
+import { ApproverCoverage } from "@/components/launches/ApproverCoverage";
 import { UserCombobox } from "@/components/launches/UserCombobox";
 import { ErrorAlert, FieldLabel } from "@/components/solutions/shared";
 import { Badge } from "@/components/ui/badge";
@@ -25,6 +26,7 @@ import {
 } from "@/components/ui/table";
 import { useAddMember, useRemoveAlias, useRemoveMember } from "@/hooks/useLaunches";
 import { errorMessage } from "@/lib/errors";
+import { MEMBER_SEARCH_ID } from "@/lib/launches";
 
 function RemoveMemberDialog({
   launchId,
@@ -118,10 +120,10 @@ function AddMemberForm({
       </h3>
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-72 space-y-1">
-          <FieldLabel htmlFor="member-search">Select a person</FieldLabel>
+          <FieldLabel htmlFor={MEMBER_SEARCH_ID}>Select a person</FieldLabel>
           <UserCombobox
             key={pickerKey}
-            id="member-search"
+            id={MEMBER_SEARCH_ID}
             value={picked}
             onChange={(user) => {
               setPicked(user);
@@ -218,7 +220,8 @@ function AliasList({
 }
 
 /**
- * Who is in a launch and the Aha! names it answers to. Both are changed by the launch's owner or an
+ * Who is in a launch, whether someone in it can approve each asset, and the Aha! names it answers to. The
+ * people and the names are changed by the launch's owner or an
  * administrator (`canManage`, presentation only: the backend checks it again). The people come from the
  * launch's detail; the picker searches the directory.
  */
@@ -314,6 +317,11 @@ export function TeamTab({
         members={members}
         disabled={!canManage}
         permissionId={managePermissionId}
+      />
+      <ApproverCoverage
+        launchId={launch.id}
+        canManage={canManage}
+        managePermissionId={managePermissionId}
       />
       <AliasList
         launchId={launch.id}

@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { FileText, RefreshCw } from "lucide-react";
 import type { Job, Solution } from "@/api/types";
 import { BrandIcon, EmptyState } from "@/components/brand";
@@ -18,17 +17,21 @@ import { errorMessage } from "@/lib/errors";
 export function DraftsTab({
   solution,
   jobs,
+  asset,
+  onAssetChange,
   onOpenPlan,
 }: {
   solution: Solution;
   jobs: Job[] | undefined;
+  /** The asset key the page's URL names (`?asset=`), for a link from the launch board. */
+  asset: string | undefined;
+  onAssetChange: (assetKey: string) => void;
   onOpenPlan: () => void;
 }) {
   const assets = useAssets(solution.id);
-  const [picked, setPicked] = useState<string | null>(null);
   const list = assets.data ?? [];
-  // The pick is UI state; a pick that is no longer listed falls back to the first draft.
-  const selected = list.some((asset) => asset.asset_key === picked) ? picked : list[0]?.asset_key;
+  // The pick lives in the URL; one that isn't listed (no draft of it yet) falls back to the first draft.
+  const selected = list.some((item) => item.asset_key === asset) ? asset : list[0]?.asset_key;
 
   return (
     <section aria-labelledby="drafts-heading" className="space-y-4">
@@ -54,7 +57,7 @@ export function DraftsTab({
         <Tabs
           orientation="vertical"
           value={selected}
-          onValueChange={setPicked}
+          onValueChange={onAssetChange}
           className="items-start gap-6"
         >
           <TabsList variant="line" aria-label="Drafts" className="w-56 shrink-0">

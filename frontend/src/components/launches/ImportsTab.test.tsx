@@ -48,7 +48,7 @@ describe("ImportsTab", () => {
       within(tabs)
         .getAllByRole("tab")
         .map((tab) => tab.textContent),
-    ).toEqual(["Solutions", "Imports", "Team"]);
+    ).toEqual(["Board", "Solutions", "Imports", "Team", "Activity"]);
     await user.click(within(tabs).getByRole("tab", { name: "Imports" }));
     expect(router.state.location.search).toEqual({ tab: "imports" });
     expect(await screen.findByRole("table", { name: "Imports" })).toBeInTheDocument();
@@ -141,7 +141,7 @@ describe("ImportsTab", () => {
         { ...launchSolution, id: "plain", name: "By hand", aha_reference: null },
       ],
     });
-    openLaunch(`/launches/${launchFixture.id}`, { launches: world });
+    openLaunch(`/launches/${launchFixture.id}?tab=solutions`, { launches: world });
     const table = await screen.findByRole("table", { name: "Solutions in this launch" });
     expect(within(table).getByRole("row", { name: /Widget launch/ })).toHaveTextContent("SOL-77");
     expect(within(table).getByRole("row", { name: /By hand/ })).toHaveTextContent("(None)");

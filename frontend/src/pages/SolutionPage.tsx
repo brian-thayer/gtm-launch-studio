@@ -19,15 +19,18 @@ const solutionRoute = getRouteApi("/authenticated/solutions/$solutionId");
 
 /**
  * One solution: its context, the plan its tier asks for and the drafts. The open tab is kept in the URL
- * (`?tab=`), so a link or a reload opens the same tab. Jobs are read here, not in the Plan tab, so they keep
- * polling and the Drafts tab refreshes when one finishes, whichever tab is open.
+ * (`?tab=`, and `?asset=` for the open draft), so a link or a reload opens the same tab. Jobs are read
+ * here, not in the Plan tab, so they keep polling and the Drafts tab refreshes when one finishes,
+ * whichever tab is open.
  */
 export function SolutionPage() {
   const { solutionId } = solutionRoute.useParams();
-  const { tab = "context" } = solutionRoute.useSearch();
+  const { tab = "context", asset } = solutionRoute.useSearch();
   const navigate = solutionRoute.useNavigate();
   const onTabChange = (next: SolutionTab) =>
     void navigate({ search: { tab: next }, replace: true });
+  const onAssetChange = (assetKey: string) =>
+    void navigate({ search: { tab: "drafts", asset: assetKey }, replace: true });
   const solution = useSolution(solutionId);
   const jobs = useJobs(solutionId);
   const { tierLabel } = useTiers();
@@ -90,6 +93,8 @@ export function SolutionPage() {
             <DraftsTab
               solution={solution.data}
               jobs={jobs.data}
+              asset={asset}
+              onAssetChange={onAssetChange}
               onOpenPlan={() => onTabChange("plan")}
             />
           </TabsContent>

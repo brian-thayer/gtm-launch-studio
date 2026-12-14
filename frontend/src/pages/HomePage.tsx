@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { BookOpen, History, Rocket, TriangleAlert, type LucideIcon } from "lucide-react";
-import type { Launch } from "@/api/types";
+import type { LaunchListItem } from "@/api/types";
 import { BrandIcon, EmptyState, PageHeader } from "@/components/brand";
 import { ImportWizard, ImportWizardButton } from "@/components/imports/ImportWizard";
 import { CreateLaunchButton, CreateLaunchDialog } from "@/components/launches/CreateLaunchDialog";
 import { NameWarnings } from "@/components/launches/NameWarnings";
+import { ReadinessBar } from "@/components/launches/ReadinessBar";
 import { ErrorAlert, PermissionNote } from "@/components/solutions/shared";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,6 +15,7 @@ import { useLaunch, useLaunches } from "@/hooks/useLaunches";
 import { can, useMe } from "@/hooks/useMe";
 import { useSolutions } from "@/hooks/useSolutions";
 import { errorMessage } from "@/lib/errors";
+import { plural } from "@/lib/text";
 import { formatDate } from "@/lib/time";
 
 function ApiStatusBadge() {
@@ -70,14 +72,18 @@ function AreaCard({
 
 const linkClass = "text-sm font-medium text-primary underline underline-offset-4";
 
-const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
-
 /**
- * One launch on the dashboard. The solution count is passed in (counted from the solutions list, the one
- * place the launch's solutions are read from). The name warnings are the API's: the launch's detail is read
+ * One launch on the dashboard, with how far its assets have come (the API's counts). The solution count
+ * is passed in (counted from the solutions list, the one place the launch's solutions are read from). The name warnings are the API's: the launch's detail is read
  * here, so the launch page opens from the same cache.
  */
-function LaunchCard({ launch, solutionCount }: { launch: Launch; solutionCount: number | null }) {
+function LaunchCard({
+  launch,
+  solutionCount,
+}: {
+  launch: LaunchListItem;
+  solutionCount: number | null;
+}) {
   const warnings = useLaunch(launch.id).data?.name_warnings ?? [];
   return (
     <Card className="gap-3 py-5">
@@ -100,6 +106,7 @@ function LaunchCard({ launch, solutionCount }: { launch: Launch; solutionCount: 
           Target date: {launch.target_date ? formatDate(launch.target_date) : "(None)"}
           {solutionCount !== null && <> · {plural(solutionCount, "solution")}</>}
         </p>
+        <ReadinessBar readiness={launch.readiness} />
         {warnings.length > 0 && (
           <div className="space-y-1">
             <Badge variant="outline">

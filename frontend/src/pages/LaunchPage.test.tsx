@@ -3,7 +3,9 @@ import { http, HttpResponse, type HttpHandler } from "msw";
 import { describe, expect, it } from "vitest";
 import type { Me } from "@/api/types";
 import {
+  activityEvent,
   adminMe,
+  emptyBoard,
   launchDetailFixture,
   launchFixture,
   launchSolution,
@@ -38,7 +40,7 @@ const loose = { ...solutionFixture, id: "loose", name: "Loose", launch_id: null 
 
 /** The launch page at `path` as `me`, with the launch endpoints answering from `world`. */
 function openLaunch({
-  path = LAUNCH_PATH,
+  path = `${LAUNCH_PATH}?tab=solutions`,
   me = priyaMe,
   world = launchWorld(),
   extra = [],
@@ -68,10 +70,10 @@ describe("LaunchPage", () => {
     expect(within(crumbs).getByText("R1.2027")).toHaveAttribute("aria-current", "page");
   });
 
-  it("opens on Solutions and keeps the open tab in the URL", async () => {
-    const { user, router } = openLaunch();
-    const solutions = await screen.findByRole("tab", { name: "Solutions" });
-    expect(solutions).toHaveAttribute("aria-selected", "true");
+  it("opens on the Board and keeps the open tab in the URL", async () => {
+    const { user, router } = openLaunch({ path: LAUNCH_PATH });
+    const board = await screen.findByRole("tab", { name: "Board" });
+    expect(board).toHaveAttribute("aria-selected", "true");
 
     await user.click(screen.getByRole("tab", { name: "Team" }));
 
@@ -84,9 +86,9 @@ describe("LaunchPage", () => {
     expect(await screen.findByRole("heading", { name: "Members" })).toBeInTheDocument();
   });
 
-  it("falls back to Solutions for an unknown tab", async () => {
-    const { router } = openLaunch({ path: `${LAUNCH_PATH}?tab=board` });
-    expect(await screen.findByRole("tab", { name: "Solutions", selected: true })).toBeVisible();
+  it("falls back to the Board for an unknown tab", async () => {
+    const { router } = openLaunch({ path: `${LAUNCH_PATH}?tab=nonsense` });
+    expect(await screen.findByRole("tab", { name: "Board", selected: true })).toBeVisible();
     expect(router.state.location.search).toEqual({});
   });
 
@@ -342,6 +344,48 @@ describe("Team tab", () => {
     expect(within(pat!).queryByText("Owner")).not.toBeInTheDocument();
   });
 
+  describe("Approver coverage", () => {
+    it("lists who can approve each asset and flags the one no member can approve", async () => {
+      openTeam();
+
+      const table = await screen.findByRole("table", { name: "Approver coverage" });
+      const brief = within(table).getByRole("row", { name: /Brief/ });
+      expect(within(brief).getByText("Product marketing")).toBeInTheDocument();
+      expect(within(brief).getByText("A member can approve")).toBeInTheDocument();
+      const datasheet = within(table).getByRole("row", { name: /Datasheet/ });
+      expect(within(datasheet).getByText("Product")).toBeInTheDocument();
+      const battlecard = within(table).getByRole("row", { name: /Battlecard/ });
+      expect(within(battlecard).getByText("Product enablement")).toBeInTheDocument();
+      expect(within(battlecard).getByText("No member can approve Battlecard")).toBeInTheDocument();
+      expect(within(brief).queryByText(/No member can approve/)).not.toBeInTheDocument();
+    });
+
+    it("takes an owner to the Add member field from a flagged asset", async () => {
+      const { user } = openTeam();
+
+      await user.click(await screen.findByRole("button", { name: "Add member for Battlecard" }));
+
+      expect(screen.getByRole("combobox", { name: "Select a person" })).toHaveFocus();
+    });
+
+    it("disables the shortcut for a member who can't add people, and says why", async () => {
+      openTeam({ me: patMe });
+
+      const button = await screen.findByRole("button", { name: "Add member for Battlecard" });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAccessibleDescription(/Only a launch owner or an administrator/);
+    });
+
+    it("says so when nothing is planned", async () => {
+      const world = launchWorld({ boards: { [launchFixture.id]: emptyBoard } });
+      openTeam({ world });
+
+      expect(
+        await screen.findByText("No assets are planned yet, so nothing needs an approver."),
+      ).toBeInTheDocument();
+    });
+  });
+
   describe("Add member", () => {
     it("finds a person by name, adds them as an owner and clears the picker", async () => {
       const { user, calls } = openTeam();
@@ -509,6 +553,36 @@ describe("Team tab", () => {
       });
       expect(screen.getByText("No Aha! launch names yet")).toBeInTheDocument();
     });
+  });
+});
+
+describe("Activity tab", () => {
+  const openActivity = (world = launchWorld()) =>
+    openLaunch({ path: `${LAUNCH_PATH}?tab=activity`, world });
+
+  it("lists what happened in the launch, with no filters", async () => {
+    const world = launchWorld({
+      activity: [
+        activityEvent(0, {
+          action: "generation.requested_for_launch",
+          entity_type: "launch",
+          actor_display: "Priya Marketing",
+        }),
+        activityEvent(1, { action: "launch.created", entity_type: "launch" }),
+      ],
+    });
+    openActivity(world);
+
+    expect(await screen.findByRole("heading", { name: "Activity", level: 2 })).toBeInTheDocument();
+    expect(await screen.findByText("generation.requested_for_launch")).toBeInTheDocument();
+    expect(screen.getByText("launch.created")).toBeInTheDocument();
+    // The launch's endpoint takes only a cursor, so the feed offers no filters.
+    expect(screen.queryByRole("form", { name: "Filters" })).not.toBeInTheDocument();
+  });
+
+  it("says when there is no activity yet", async () => {
+    openActivity();
+    expect(await screen.findByText("No activity yet")).toBeInTheDocument();
   });
 });
 

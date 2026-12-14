@@ -111,9 +111,11 @@ const solutionsRoute = createRoute({
 const solutionRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
   path: "/solutions/$solutionId",
-  // The open tab lives in the URL. Any other value is dropped, so the page opens on Context.
-  validateSearch: (search: Record<string, unknown>): { tab?: SolutionTab } => ({
+  // The open tab lives in the URL. Any other value is dropped, so the page opens on Context. `asset` is the
+  // asset key whose draft the Drafts tab opens on (a link from a board cell); the tab checks it is listed.
+  validateSearch: (search: Record<string, unknown>): { tab?: SolutionTab; asset?: string } => ({
     tab: SOLUTION_TABS.find((known) => known === search.tab),
+    asset: typeof search.asset === "string" && search.asset ? search.asset : undefined,
   }),
   component: SolutionPage,
 });
@@ -121,7 +123,7 @@ const solutionRoute = createRoute({
 const launchRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
   path: "/launches/$launchId",
-  // The open tab lives in the URL. Any other value is dropped, so the page opens on Solutions.
+  // The open tab lives in the URL. Any other value is dropped, so the page opens on the Board.
   validateSearch: (search: Record<string, unknown>): { tab?: LaunchTab } => ({
     tab: LAUNCH_TABS.find((known) => known === search.tab),
   }),

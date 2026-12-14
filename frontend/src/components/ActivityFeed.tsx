@@ -95,11 +95,15 @@ function ActivityRow({
   );
 }
 
-/** Filters, the table and "Load more" for one scope. Filters apply on submit, not on every keystroke. */
+/**
+ * Filters, the table and "Load more" for one scope. Filters apply on submit, not on every keystroke. A launch's
+ * feed has no filters: its endpoint takes only a cursor.
+ */
 export function ActivityFeed({ scope }: { scope: ActivityScope }) {
   const [filters, setFilters] = useState<ActivityFilters>({});
   const [actor, setActor] = useState<{ id: string; label: string } | null>(null);
   const activity = useActivity(scope, { ...filters, actorId: actor?.id });
+  const filterable = typeof scope === "string";
 
   function applyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -118,25 +122,31 @@ export function ActivityFeed({ scope }: { scope: ActivityScope }) {
 
   return (
     <div className="space-y-4">
-      <form onSubmit={applyFilters} className="flex flex-wrap items-end gap-3" aria-label="Filters">
-        <label className="space-y-1 text-sm">
-          <span>Action starts with</span>
-          <Input name="action_prefix" placeholder="auth." className="w-44" />
-        </label>
-        <label className="space-y-1 text-sm">
-          <span>Entity type</span>
-          <Input name="entity_type" placeholder="user" className="w-44" />
-        </label>
-        <Button type="submit" variant="secondary">
-          Apply filters
-        </Button>
-        {actor && (
-          <Button type="button" variant="outline" size="sm" onClick={() => setActor(null)}>
-            Actor: {actor.label}
-            <X aria-label="Clear actor filter" />
+      {filterable && (
+        <form
+          onSubmit={applyFilters}
+          className="flex flex-wrap items-end gap-3"
+          aria-label="Filters"
+        >
+          <label className="space-y-1 text-sm">
+            <span>Action starts with</span>
+            <Input name="action_prefix" placeholder="auth." className="w-44" />
+          </label>
+          <label className="space-y-1 text-sm">
+            <span>Entity type</span>
+            <Input name="entity_type" placeholder="user" className="w-44" />
+          </label>
+          <Button type="submit" variant="secondary">
+            Apply filters
           </Button>
-        )}
-      </form>
+          {actor && (
+            <Button type="button" variant="outline" size="sm" onClick={() => setActor(null)}>
+              Actor: {actor.label}
+              <X aria-label="Clear actor filter" />
+            </Button>
+          )}
+        </form>
+      )}
 
       {activity.isPending && <p role="status">Loading activity...</p>}
       {activity.isError && (
@@ -160,7 +170,7 @@ export function ActivityFeed({ scope }: { scope: ActivityScope }) {
             {events.length === 0 && (
               <TableRow>
                 <TableCell colSpan={5} className="text-center text-muted-foreground">
-                  No activity matches these filters
+                  {filterable ? "No activity matches these filters" : "No activity yet"}
                 </TableCell>
               </TableRow>
             )}
