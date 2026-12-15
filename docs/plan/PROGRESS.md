@@ -1267,3 +1267,31 @@ Built after four decisions by the user, all the recommended option (recorded in 
   - from `backend/`: `uv run gtm db upgrade` (head `0015_asset_reviews`); `uv run pytest -q` 2224 passed, 4 skipped, 0 failed (2092 before this step; 132 new tests in `test_review_domain`, `test_reviews`, `test_review_real_catalog`, `test_reviews_api`, the access matrix, the pack, import, prompting, readiness and render tests); `uv run ruff check .` clean; `uv run ruff format --check .` 303 files formatted; `uv run pyright` 0 errors; `uv run lint-imports` 5 kept, 0 broken;
   - `uv run gtm openapi > ../frontend/openapi.json` then `npm run gen:api` (committed; `test_openapi_contract` passes);
   - from `frontend/`: `npm run test` 27 files, 365 passed; `npm run typecheck`, `npm run lint` and `npm run format:check` clean; `npm run e2e` 15 passed (ports 8000 and 5173 were free, so it ran on its own `storage/e2e.db` and left the dev database alone).
+
+## S38b Review in the app: approve, request changes, reopen, and "Ready for my review" (2026-12-15)
+
+- Built:
+  - **Review panel in the draft viewer** (`ReviewPanel.tsx`, `useReviews.ts`, `lib/review.ts`): a state badge (icon and text), "Approve draft" (one click), "Request changes" and "Reopen approval" (each a dialog with a required comment), and the review history, oldest first. A control that is off says why in a `PermissionNote` ("Only Product marketing can approve this asset."); a refusal from the API shows in the dialog. After a decision a status line says what happened and focus moves to the Review heading.
+  - **The viewer's banner follows the state**: "Draft, not approved", "Approved by {name}, {date}. This version only..." or "Changes requested by {name}...". Nothing in the UI says "approved" for a version that isn't.
+  - **Board:** a "Ready for my review: {n}" filter (the API's count and `can_review`), combined with the status filter; cell tooltips name the reviewer and the time for approved and changes-requested cells.
+  - **Home:** each launch card says "Waiting for your review: {n}" when the API's `ready_for_my_review` is above 0.
+  - **Backend, additive:** `AssetSummary` has `approver_roles` and `can_review`, and the asset routes pass the actor (see Deviations). OpenAPI and the typed client regenerated.
+  - Docs: `frontend/CLAUDE.md` (the "No approval controls yet" rule replaced by "Review in the draft viewer", the board filter and the validator result), `backend/CLAUDE.md`, `docs/ux-content-rules.md` (review copy).
+- Deviations (all in the card's Notes):
+  - The card says the UI reads `can_review` and the approver roles from the API, but the viewer's asset answer had neither (only the board cell did), so they were added to the asset summary.
+  - The e2e can't read the reviewer feedback in the prompt (the worker has its own mock); the backend tests cover it, and the e2e shows the redraft (Version 2) and the approval.
+  - The e2e uses the GTM Brief and Release Digest, because in the demo catalog the battlecard has three approver roles and nobody can be refused on it.
+  - The dataviz validator was run on the board's six drawn statuses, for the neutral theme and the real catalog. Adjacent CVD separation and the normal-vision floor pass in both; the lightness and chroma checks fail only for neutral greys and the catalog's cyan, and the contrast warning is covered by the legend's labels and counts. Nothing was recoloured.
+- Follow-ups:
+  - "Set tier" is still shown to an administrator, who gets a 403 (the API has no field for who may set a tier).
+  - The import wizard doesn't show `tiers_not_applied`.
+  - `PackPanel` and `DraftsTab` docstrings still say "not approved" / "nothing here approves".
+  - The viewer's date is local time and the pack banner's is UTC, so they can differ by a day near midnight.
+  - Per-asset assignment, co-approvers, and an optional "since my last visit" cue.
+  - `tests/service/test_jobs.py::test_finishing_a_job_only_works_on_a_running_one` failed once in a full run under load and passed alone, on a clean tree, and in the final full run (a clock tie on Windows, not from this step).
+  - If the reviewer feedback should be seen end to end, the worker would need a test-only artifact (a prompt log in `GTM_ENV=test`) that Playwright can read.
+- Review: `code-reviewer` gave PASS WITH NITS on the first pass (nothing blocking; all five acceptance criteria met, with the e2e prompt check as a documented gap). Fixed from its nits: the docs said the review history shows a day and the code shows the day and time (the docs now match the code, because one asset can have several decisions in a day), and the comment field's id came from `useId` instead of a fixed string. Left as they are: the card's example "Product Marketing (PMM)" is the role label from the API, so the screen shows the catalog's own label.
+- Verification:
+  - from `backend/`: `uv run gtm db upgrade` (head `0015_asset_reviews`, no new migration); `uv run pytest -o addopts="" -m "not bedrock" -q` 2226 passed, 4 skipped, 1 deselected (2224 before this step; 2 new in `test_reviews_api.py`); `uv run ruff check .` clean; `uv run ruff format --check .` 303 files formatted; `uv run pyright` 0 errors; `uv run lint-imports` 5 kept, 0 broken;
+  - `uv run gtm openapi > ../frontend/openapi.json` then `npm run gen:api` (committed; `test_openapi_contract` passes);
+  - from `frontend/`: `npm run test` 28 files, 387 passed (365 before; 15 in the new `ReviewPanel.test.tsx`, 5 in `BoardTab.test.tsx`, 2 in `HomePage.test.tsx`); `npm run lint`, `npm run typecheck` and `npm run format:check` clean; `npm run e2e` 16 passed (ports 8000 and 5173 were free, so it ran on its own `storage/e2e.db`; the new `review.spec.ts` passed on its first run).

@@ -23,6 +23,9 @@ import type {
   NameWarning,
   PackSummary,
   Plan,
+  ReviewDecision,
+  ReviewEntry,
+  ReviewState,
   Solution,
   SolutionChanges,
   UserEntry,
@@ -51,7 +54,9 @@ import {
   launchSolution,
   otherLaunchFixture,
   planItem,
+  priyaMe,
   reloadOk,
+  REVIEW_STATE_LABEL,
   solutionFacts,
   solutionFixture,
   tierPlan,
@@ -183,13 +188,49 @@ export interface SolutionWorld {
   details: Record<string, AssetDetail>;
   /** `GET .../pack/summary`. Left out, it is every listed draft with the one status and nothing missing. */
   pack?: PackSummary;
+  /** `GET .../assets/{key}/reviews`: each asset's decisions, oldest first. A decision posted adds to it. */
+  reviews?: Record<string, ReviewEntry[]>;
+  /** Who a posted decision is by. Left out, it is Priya (`priyaMe`). */
+  reviewer?: Me;
 }
+
+/** Where a decision leaves a draft: the API's transition table, as test data. */
+const AFTER_DECISION: Record<ReviewDecision, ReviewState> = {
+  approve: "approved",
+  request_changes: "changes_requested",
+  reopen: "ready_for_review",
+};
+
+/** The moment every decision made through the handlers happened (a fixed time, so a date is the same in any run). */
+export const DECIDED_AT = "2026-12-15T12:00:00Z";
 
 /** One request a solution handler received, for a test to check what was sent. */
 export interface Call {
   method: string;
   path: string;
   body?: unknown;
+}
+
+const PACK_STATUS: Record<ReviewState, { status: string; label: string }> = {
+  ready_for_review: { status: "draft_not_approved", label: "Draft, not approved" },
+  changes_requested: { status: "changes_requested", label: "Changes requested" },
+  approved: { status: "approved", label: "Approved" },
+};
+
+/** What `GET .../pack/summary` says when a test sets none: every listed draft by its review state, nothing missing. */
+function defaultPackSummary(world: SolutionWorld): PackSummary {
+  const states = (Object.keys(PACK_STATUS) as ReviewState[]).filter((state) =>
+    world.assets.some((asset) => asset.review_state === state),
+  );
+  return {
+    solution_id: world.solution.id,
+    drafts: world.assets.length,
+    by_status: states.map((state) => ({
+      ...PACK_STATUS[state],
+      count: world.assets.filter((asset) => asset.review_state === state).length,
+    })),
+    missing: [],
+  };
 }
 
 /** Records a write in `calls` (method, path and JSON body) and returns the body, for a handler to use. */
@@ -241,22 +282,7 @@ export function solutionHandlers(world: SolutionWorld, calls: Call[] = []): Http
     http.get(`${base}/jobs`, () => HttpResponse.json(world.jobs)),
     http.get(`${base}/assets`, () => HttpResponse.json(world.assets)),
     http.get(`${base}/pack/summary`, () =>
-      HttpResponse.json(
-        world.pack ?? {
-          solution_id: world.solution.id,
-          drafts: world.assets.length,
-          by_status: world.assets.length
-            ? [
-                {
-                  status: "draft_not_approved",
-                  label: "Draft, not approved",
-                  count: world.assets.length,
-                },
-              ]
-            : [],
-          missing: [],
-        },
-      ),
+      HttpResponse.json(world.pack ?? defaultPackSummary(world)),
     ),
     http.get(`${base}/assets/:assetKey`, ({ params }) => {
       const key = String(params.assetKey);
@@ -264,6 +290,56 @@ export function solutionHandlers(world: SolutionWorld, calls: Call[] = []): Http
       if (!summary)
         return HttpResponse.json({ detail: "no draft of that asset yet" }, { status: 404 });
       return HttpResponse.json(world.details[key] ?? draftDetail(summary));
+    }),
+    http.get(`${base}/assets/:assetKey/reviews`, ({ params }) =>
+      HttpResponse.json(world.reviews?.[String(params.assetKey)] ?? []),
+    ),
+    // A decision moves the draft the way the API's table does, so the next read shows it: the asset, its
+    // history and (for `can_review`) who may act next. Who may decide is the test's `can_review`, not decided here.
+    http.post("*/api/asset-versions/:versionId/review", async ({ request, params }) => {
+      const body = (await record(request)) as { decision: ReviewDecision; comment?: string | null };
+      const summary = world.assets.find((asset) => asset.latest.id === params.versionId);
+      if (!summary) return HttpResponse.json({ detail: "no such draft" }, { status: 404 });
+      const person = world.reviewer ?? priyaMe;
+      const state = AFTER_DECISION[body.decision];
+      const stamp = {
+        review_state: state,
+        reviewed_by: { id: person.id, display_name: person.display_name },
+        reviewed_at: DECIDED_AT,
+      };
+      const next: AssetSummary = {
+        ...summary,
+        ...stamp,
+        can_review: state !== "changes_requested",
+        latest: { ...summary.latest, ...stamp },
+      };
+      world.assets = world.assets.map((asset) => (asset === summary ? next : asset));
+      const detail = world.details[summary.asset_key];
+      if (detail) world.details[summary.asset_key] = { ...detail, asset: next };
+      const history = world.reviews?.[summary.asset_key] ?? [];
+      world.reviews = {
+        ...world.reviews,
+        [summary.asset_key]: [
+          ...history,
+          {
+            version: summary.latest.version,
+            decision: body.decision,
+            comment: body.comment ?? "",
+            reviewer: {
+              id: person.id,
+              display_name: person.display_name,
+              role_labels: person.role_info.map((role) => role.label),
+            },
+            at: DECIDED_AT,
+          },
+        ],
+      };
+      return HttpResponse.json({
+        state,
+        label: REVIEW_STATE_LABEL[state],
+        decided_by: { id: person.id, display_name: person.display_name },
+        decided_at: DECIDED_AT,
+      });
     }),
     http.post(`${base}/notes`, async ({ request }) => {
       await record(request);

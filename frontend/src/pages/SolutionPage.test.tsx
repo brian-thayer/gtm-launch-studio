@@ -716,22 +716,29 @@ describe("Drafts tab", () => {
     expect(await screen.findByRole("article", { name: "Brief" })).toBeInTheDocument();
   });
 
-  it("never offers to approve a draft", async () => {
+  it("keeps approval in the draft viewer, and says nothing is approved until it is", async () => {
     const world = solutionWorld({ assets: [recommendationDraft, draftSummary("brief", "Brief")] });
     const { user } = await openSolution({ world });
 
-    for (const tab of ["Context", "Plan", "Drafts"]) {
+    // Context and Plan have nothing to review: no control and no word about approval.
+    for (const tab of ["Context", "Plan"]) {
       await user.click(await screen.findByRole("tab", { name: tab }));
       await screen.findByRole("tab", { name: tab, selected: true });
-      // The Drafts tab: wait for the viewer itself, not only its loading text.
-      if (tab === "Drafts") await screen.findByRole("note");
-      // The one place the word may appear is the status label itself.
-      const text = screen.getByRole("main").textContent ?? "";
-      expect(text.replaceAll("Draft, not approved", "")).not.toMatch(/approv/i);
+      expect(screen.getByRole("main").textContent ?? "").not.toMatch(/approv/i);
+      expect(
+        screen.queryByRole("button", { name: /approv|reject|publish|reopen/i }),
+      ).not.toBeInTheDocument();
     }
-    expect(
-      screen.queryByRole("button", { name: /approv|reject|publish/i }),
-    ).not.toBeInTheDocument();
+
+    // Drafts: the review panel is the one place with the controls. These drafts are not approved, so the word
+    // "approved" appears only in their status, "Draft, not approved".
+    await user.click(await screen.findByRole("tab", { name: "Drafts" }));
+    await screen.findByRole("note");
+    const panel = await screen.findByRole("region", { name: "Review" });
+    expect(within(panel).getByRole("button", { name: "Approve draft" })).toBeInTheDocument();
+    const text = screen.getByRole("main").textContent ?? "";
+    expect(text.replaceAll("Draft, not approved", "")).not.toMatch(/approved/i);
+    expect(screen.queryByRole("button", { name: /publish|reject/i })).not.toBeInTheDocument();
   });
 });
 

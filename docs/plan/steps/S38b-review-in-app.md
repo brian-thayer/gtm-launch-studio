@@ -1,6 +1,6 @@
 # S38b: Review in the app: approve, request changes, reopen, and "Ready for my review"
 
-Status: todo (revisit after checkpoint L1)
+Status: done
 Milestone: ML
 Depends on: S36, S27f
 Human in the loop: no
@@ -39,11 +39,11 @@ It turns the board into a team workflow: drafters see what came back, and approv
   - On success: "Draft approved" and "Changes requested".
 
 ## Acceptance criteria
-- [ ] Pat sees Approve disabled on a battlecard with the PMM note. Priya sees it enabled.
-- [ ] Request changes can't be sent without a comment.
-- [ ] After a decision, the board cell and the dashboard count update without a reload.
-- [ ] e2e: Priya drafts, requests changes on her own battlecard, regenerates (the feedback is reflected in the MockLLM call log or prompt fixture), and approves. The board shows Approved.
-- [ ] No text in the UI implies approval for a version that isn't approved.
+- [x] Pat sees Approve disabled on a battlecard with the PMM note. Priya sees it enabled.
+- [x] Request changes can't be sent without a comment.
+- [x] After a decision, the board cell and the dashboard count update without a reload.
+- [x] e2e: Priya drafts, requests changes on her own battlecard, regenerates (the feedback is reflected in the MockLLM call log or prompt fixture), and approves. The board shows Approved.
+- [x] No text in the UI implies approval for a version that isn't approved.
 
 ## Verification
 ```bash
@@ -57,3 +57,17 @@ cd frontend && npm run test && npm run lint && npm run typecheck && npm run form
 - Comments that aren't review decisions.
 
 ## Notes
+Deviations:
+- **Backend change the card didn't list.** The card says whether a person can review comes from the API's `can_review` and the role labels from the asset's approver roles, but `AssetSummaryResponse` (the draft viewer's data) had neither; only the board cell had them. Added `approver_roles` (`{key, label}`) and `can_review` to `AssetSummary` and its response, and made `DraftService.list_assets` and `get_asset` take the actor. The rule is the board cell's (the actor holds an approver role and a decision is open), and it ignores jobs: the panel handles "a draft is being written" itself. Additive; OpenAPI and the typed client regenerated; two API tests added. `RoleRefResponse` moved from `schemas/board.py` to `schemas/reviews.py` (same OpenAPI name) to avoid a circular import.
+- **The e2e can't read the prompt.** The card wants the reviewer's feedback seen in the MockLLM call log. The worker is a separate process with its own mock, so a Playwright test can't read it. `e2e/review.spec.ts` shows the requested change leading to Version 2 and the approval; the backend tests (`test_prompting`, `test_reviews`) check the feedback reaches the prompt.
+- **The e2e uses the GTM Brief and Release Digest, not the battlecard.** The e2e runs on the demo catalog, where the battlecard is approved by pmm, product and support, so nobody can be refused on it. The GTM Brief and Release Digest are pmm only; Pat is refused on the Release Digest and approves the Capability Summary (product). The real catalog's "Pat can't approve a battlecard" is covered by `test_review_real_catalog.py` (S36).
+- The two guards on "approv" (`SolutionPage.test.tsx` and `e2e/solution-flow.spec.ts`) now say what is still true: Context and Plan have no approval words or buttons, and nothing says "Approved by" before a decision.
+- The board's colours were checked with the dataviz validator (the result is in `frontend/CLAUDE.md`, "ReadinessBar"). Nothing was recoloured.
+
+Follow-ups (not built):
+- "Set tier" is still shown to an administrator, who gets a 403 (S36's follow-up named S38b; the API has no field that says who may set a tier, so hiding it needs one).
+- The import wizard doesn't show `tiers_not_applied`.
+- Per-asset assignment and co-approvers (backlog).
+- `PackPanel` and `DraftsTab` docstrings still say "not approved" / "nothing here approves".
+- The viewer's banner date is local time and the backend's pack banner is UTC, so they can differ by a day near midnight.
+- An optional "since my last visit" cue on Home.

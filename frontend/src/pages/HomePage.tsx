@@ -8,12 +8,14 @@ import { CreateLaunchButton, CreateLaunchDialog } from "@/components/launches/Cr
 import { NameWarnings } from "@/components/launches/NameWarnings";
 import { ReadinessBar } from "@/components/launches/ReadinessBar";
 import { ErrorAlert, PermissionNote } from "@/components/solutions/shared";
+import { StatusLabel } from "@/components/StatusLabel";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useHealth } from "@/hooks/useHealth";
 import { useLaunch, useLaunches } from "@/hooks/useLaunches";
 import { can, useMe } from "@/hooks/useMe";
 import { useSolutions } from "@/hooks/useSolutions";
+import { CELL_STATUS } from "@/lib/board";
 import { errorMessage } from "@/lib/errors";
 import { plural } from "@/lib/text";
 import { formatDate } from "@/lib/time";
@@ -107,6 +109,16 @@ function LaunchCard({
           {solutionCount !== null && <> · {plural(solutionCount, "solution")}</>}
         </p>
         <ReadinessBar readiness={launch.readiness} />
+        {/* The API's count: the drafts this person holds the approver role for. Left out at 0, so a person who
+            reviews nothing sees no line. */}
+        {launch.readiness.ready_for_my_review > 0 && (
+          <p className="font-medium">
+            <StatusLabel
+              label={`Waiting for your review: ${launch.readiness.ready_for_my_review}`}
+              icon={CELL_STATUS.ready_for_review.icon}
+            />
+          </p>
+        )}
         {warnings.length > 0 && (
           <div className="space-y-1">
             <Badge variant="outline">

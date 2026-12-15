@@ -17,6 +17,16 @@ class PersonResponse(BaseModel):
     display_name: str
 
 
+class RoleRefResponse(BaseModel):
+    """A role as a screen names it: its key and its label ("Product Marketing (PMM)"). The screen shows the
+    label and never reads the key to decide anything."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    key: str
+    label: str
+
+
 class ReviewRequest(BaseModel):
     decision: Decision = Field(description="`approve`, `request_changes` or `reopen`.")
     comment: str | None = Field(

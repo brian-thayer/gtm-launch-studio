@@ -3,6 +3,7 @@ import { http, HttpResponse, type HttpHandler } from "msw";
 import { describe, expect, it } from "vitest";
 import type { Me } from "@/api/types";
 import {
+  boardCell,
   draftSummary,
   emptyBoard,
   emptyReadiness,
@@ -10,7 +11,9 @@ import {
   launchFixture,
   launchSolution,
   meWith,
+  patMe,
   priyaMe,
+  withCells,
 } from "@/test/fixtures";
 import {
   catalogHandlers,
@@ -543,5 +546,100 @@ describe("BoardTab: Draft missing assets", () => {
       expect(within(table).getByRole("checkbox", { name: `Select ${name}` })).toBeChecked();
     }
     expect(screen.getByText(/For the 3 solutions ticked/)).toBeInTheDocument();
+  });
+});
+
+// The review states (S36 sent them, S38b shows them): the API's `can_review` says which drafts are the signed-in
+// person's to decide, and `summary.ready_for_my_review` counts them.
+describe("BoardTab: review", () => {
+  const patRef = { id: patMe.id, display_name: patMe.display_name };
+  /** Alpha one: a draft for the person to review and an approval. Alpha two: one sent back, one for someone else. */
+  const reviewBoard = withCells(launchBoard, [
+    boardCell(ALPHA_ONE, "brief", "ready_for_review", { can_review: true }),
+    boardCell(ALPHA_ONE, "battlecard", "approved", {
+      version: 1,
+      version_id: "version-approved",
+      reviewed_by: patRef,
+      reviewed_at: "2026-12-12T11:00:00Z",
+      can_review: true,
+    }),
+    boardCell(ALPHA_TWO, "brief", "changes_requested", {
+      version: 1,
+      version_id: "version-sent-back",
+      reviewed_by: patRef,
+      reviewed_at: "2026-12-12T11:00:00Z",
+    }),
+    boardCell(ALPHA_TWO, "battlecard", "ready_for_review"),
+    boardCell(BETA_THREE, "brief", "to_draft"),
+  ]);
+  const withReviews = () => launchWorld({ boards: { [launchFixture.id]: reviewBoard } });
+
+  it("lists the drafts to review with the API's count, and keeps only the solutions that have one", async () => {
+    const { user } = openBoard({ world: withReviews() });
+    const table = await board();
+
+    // One draft is ready and the person can decide on it. Alpha two's ready draft is someone else's.
+    const mine = screen.getByRole("button", { name: "Ready for my review: 1" });
+    expect(mine).toHaveAttribute("aria-pressed", "false");
+    expect(within(table).getAllByRole("rowheader")).toHaveLength(3);
+
+    await user.click(mine);
+
+    expect(mine).toHaveAttribute("aria-pressed", "true");
+    expect(within(table).getAllByRole("rowheader")).toHaveLength(1);
+    expect(within(table).getByRole("rowheader", { name: /Alpha one/ })).toBeInTheDocument();
+    await user.click(mine);
+    expect(within(table).getAllByRole("rowheader")).toHaveLength(3);
+  });
+
+  it("combines with the status filter", async () => {
+    const { user } = openBoard({ world: withReviews() });
+    const table = await board();
+
+    await user.click(screen.getByRole("button", { name: "Ready for my review: 1" }));
+    await user.click(screen.getByRole("button", { name: "Changes requested: 1" }));
+
+    // Alpha one has a draft to review but nothing sent back, and Alpha two the reverse: no solution has both.
+    expect(within(table).queryAllByRole("rowheader")).toHaveLength(0);
+    expect(within(table).getByText("No solutions match these filters")).toBeInTheDocument();
+  });
+
+  it("is off when nothing is waiting for the person", async () => {
+    openBoard({ me: patMe });
+    await board();
+
+    // The fixture board has two ready drafts, and `can_review` is false on both.
+    expect(screen.getByRole("button", { name: "Ready for my review: 0" })).toBeDisabled();
+  });
+
+  it("has a chip for the changes requested and for the approved drafts, with the API's counts", async () => {
+    const { user } = openBoard({ world: withReviews() });
+    const table = await board();
+
+    expect(screen.getByRole("button", { name: "Approved: 1" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Changes requested: 1" }));
+
+    expect(within(table).getAllByRole("rowheader")).toHaveLength(1);
+    expect(within(table).getByRole("rowheader", { name: /Alpha two/ })).toBeInTheDocument();
+  });
+
+  it("names who approved or asked for changes in the cell's tooltip, and opens that draft", async () => {
+    openBoard({ world: withReviews() });
+    const table = await board();
+
+    const approved = within(rowOf(table, "Alpha one")).getByRole("link", { name: /^Approved/ });
+    expect(approved).toHaveAttribute("title", expect.stringMatching(/^Approved, by Pat Product, /));
+    expect(approved).toHaveAttribute("href", `/solutions/${ALPHA_ONE}?tab=drafts&asset=battlecard`);
+    const sentBack = within(rowOf(table, "Alpha two")).getByRole("link", {
+      name: /^Changes requested/,
+    });
+    expect(sentBack).toHaveAttribute(
+      "title",
+      expect.stringMatching(/^Changes requested, by Pat Product, /),
+    );
+    // A draft nobody has decided on still names who wrote it.
+    expect(
+      within(rowOf(table, "Alpha one")).getByRole("link", { name: /^Ready for review, by Priya/ }),
+    ).toBeInTheDocument();
   });
 });

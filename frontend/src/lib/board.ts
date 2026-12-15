@@ -69,12 +69,22 @@ export function indexCells(cells: BoardCell[]): Map<string, Map<string, BoardCel
   return bySolution;
 }
 
-/** "Ready for review, by Priya, 5 minutes ago": the cell's tooltip and accessible name. */
+/** A draft the signed-in person can approve or ask changes to now: what "Ready for my review" lists. */
+export const isMyReview = (cell: BoardCell): boolean =>
+  cell.can_review && cell.status === "ready_for_review";
+
+/**
+ * "Ready for review, by Priya, 5 minutes ago": the cell's tooltip and accessible name. For an approved draft or
+ * one sent back it names the reviewer instead ("Changes requested, by Pat, 5 minutes ago"), because that is who
+ * the drafter needs to ask.
+ */
 export function cellDescription(cell: BoardCell): string {
-  const by = [
-    cell.drafted_by ? `by ${cell.drafted_by.display_name}` : null,
-    cell.drafted_at ? relativeTime(cell.drafted_at) : null,
-  ]
+  const decided =
+    (cell.status === "approved" || cell.status === "changes_requested") && cell.reviewed_by;
+  const [who, when] = decided
+    ? [cell.reviewed_by, cell.reviewed_at]
+    : [cell.drafted_by, cell.drafted_at];
+  const by = [who ? `by ${who.display_name}` : null, when ? relativeTime(when) : null]
     .filter(Boolean)
     .join(", ");
   return by ? `${cell.label}, ${by}` : cell.label;

@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from gtm_studio.api.schemas.reviews import PersonResponse
+from gtm_studio.api.schemas.reviews import PersonResponse, RoleRefResponse
 from gtm_studio.domain.drafting import TierRecommendation
 from gtm_studio.domain.jobs import JobStatus, JobView
 from gtm_studio.domain.planner import Plan, PlanOrigin, PlanStatus
@@ -149,6 +149,15 @@ class AssetSummaryResponse(_FromDomain):
     )
     reviewed_by: PersonResponse | None = Field(description="Who decided last on the latest version.")
     reviewed_at: datetime | None
+    approver_roles: list[RoleRefResponse] = Field(
+        description="The roles that may review this asset: a person who holds any one of them can. Empty "
+        "when the catalog no longer defines the asset type."
+    )
+    can_review: bool = Field(
+        description="True when the signed-in person holds one of the approver roles and has a decision open "
+        "on the latest draft: it is ready for review (approve or ask for changes) or approved (reopen). It "
+        "does not look at jobs: a draft being redrafted is still refused (409) when decided on."
+    )
 
     @classmethod
     def from_summary(cls, summary: AssetSummary) -> "AssetSummaryResponse":

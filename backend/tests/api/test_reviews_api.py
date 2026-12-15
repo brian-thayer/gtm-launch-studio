@@ -241,6 +241,46 @@ def test_the_asset_and_its_versions_carry_the_review_state(
     assert listed["deep_dive"]["review_state"] == "ready_for_review"  # another asset, another state
 
 
+def test_the_asset_says_who_may_review_it_and_whether_the_asker_may_now(
+    login_as: LoginAs, drafted: dict[str, str]
+) -> None:
+    """S38b: the viewer never compares roles. The asset names the approver roles (with labels) and answers
+    `can_review` for the signed-in person: the role, and a decision open on the latest draft."""
+    path = f"/api/solutions/{drafted['solution_id']}"
+
+    def asset(client: TestClient, key: str = "brief") -> dict[str, Any]:
+        return client.get(f"{path}/assets/{key}").json()["asset"]
+
+    priya, pat = login_as("pmm"), login_as("product")
+    seen = asset(priya)
+    assert [role["key"] for role in seen["approver_roles"]] == ["pmm"]
+    assert seen["approver_roles"][0]["label"] == "Product marketing"
+    assert seen["can_review"] is True
+    # the same asset for people who may not: the roles are named, `can_review` is false
+    for role in ("product", "admin", "viewer", "cs"):
+        other = asset(login_as(role))
+        assert other["approver_roles"] == seen["approver_roles"]
+        assert other["can_review"] is False
+    assert asset(pat, "classify")["can_review"] is True  # Pat does hold classify's role
+
+    # a decision still open on an approved draft (reopen), none once changes were requested
+    assert _review(priya, drafted["brief"], "approve").status_code == 200
+    assert asset(priya)["can_review"] is True
+    assert _review(priya, drafted["brief"], "reopen", "Wrong audience.").status_code == 200
+    assert _review(priya, drafted["brief"], "request_changes", "Shorter.").status_code == 200
+    assert asset(priya)["can_review"] is False  # nothing to decide until there is a new draft
+
+
+def test_the_asset_list_carries_the_same_review_fields(login_as: LoginAs, drafted: dict[str, str]) -> None:
+    listed = {
+        item["asset_key"]: item
+        for item in login_as("pmm").get(f"/api/solutions/{drafted['solution_id']}/assets").json()
+    }
+    assert listed["brief"]["can_review"] is True and listed["classify"]["can_review"] is True
+    assert listed["deep_dive"]["can_review"] is False  # another gate's role
+    assert [role["key"] for role in listed["deep_dive"]["approver_roles"]] == ["product_enablement"]
+
+
 def test_a_new_draft_starts_ready_for_review_even_after_an_approval(
     login_as: LoginAs, settings: Settings, drafted: dict[str, str]
 ) -> None:

@@ -832,7 +832,8 @@ export interface paths {
          * List Assets
          * @description Each asset with a draft: its latest version's checks, whether the context changed since, and for the
          *     tier recommendation the recommendation itself. Each carries its review state: a draft nobody has approved
-         *     is "Draft, not approved".
+         *     is "Draft, not approved". It also names who may review it (`approver_roles`) and says whether the
+         *     signed-in person may now (`can_review`).
          */
         get: operations["generation_list_assets"];
         put?: never;
@@ -853,7 +854,8 @@ export interface paths {
         /**
          * Get Asset
          * @description The latest draft in full (Markdown, structured claims with their fact IDs, manifest, checks and missing
-         *     inputs) and a summary of each older version.
+         *     inputs) and a summary of each older version. `asset.can_review` and `asset.approver_roles` say whether
+         *     the signed-in person may decide on it and who may.
          */
         get: operations["generation_get_asset"];
         put?: never;
@@ -1253,10 +1255,20 @@ export interface components {
         };
         /** AssetSummaryResponse */
         AssetSummaryResponse: {
+            /**
+             * Approver Roles
+             * @description The roles that may review this asset: a person who holds any one of them can. Empty when the catalog no longer defines the asset type.
+             */
+            approver_roles: components["schemas"]["RoleRefResponse"][];
             /** Asset Key */
             asset_key: string;
             /** Audience */
             audience: ("internal" | "external") | null;
+            /**
+             * Can Review
+             * @description True when the signed-in person holds one of the approver roles and has a decision open on the latest draft: it is ready for review (approve or ask for changes) or approved (reopen). It does not look at jobs: a draft being redrafted is still refused (409) when decided on.
+             */
+            can_review: boolean;
             /** Formats */
             formats: string[];
             latest: components["schemas"]["VersionSummaryResponse"];
@@ -2759,7 +2771,11 @@ export interface components {
             /** Label */
             label: string;
         };
-        /** RoleRefResponse */
+        /**
+         * RoleRefResponse
+         * @description A role as a screen names it: its key and its label ("Product Marketing (PMM)"). The screen shows the
+         *     label and never reads the key to decide anything.
+         */
         RoleRefResponse: {
             /** Key */
             key: string;

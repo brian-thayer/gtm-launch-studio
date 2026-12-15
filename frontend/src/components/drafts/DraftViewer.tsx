@@ -6,10 +6,13 @@ import {
   Copy,
   Download,
   FileWarning,
+  MessageSquareMore,
   RefreshCw,
+  ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
-import type { AssetDetail, Fact, Job, Solution } from "@/api/types";
+import type { AssetDetail, AssetSummary, Fact, Job, Solution } from "@/api/types";
+import { ReviewPanel } from "@/components/drafts/ReviewPanel";
 import { TierRecommendationPanel } from "@/components/drafts/TierRecommendationPanel";
 import { Markdown } from "@/components/Markdown";
 import { ErrorAlert, PermissionNote } from "@/components/solutions/shared";
@@ -27,7 +30,7 @@ import { can, useMe } from "@/hooks/useMe";
 import { useFacts } from "@/hooks/useSolutions";
 import { readChecks, type BrandFinding } from "@/lib/checks";
 import { couldNot, errorMessage } from "@/lib/errors";
-import { formatDateTime } from "@/lib/time";
+import { formatDateTime, formatDay } from "@/lib/time";
 
 const NO_GENERATE_PERMISSION =
   "You can read this draft but not regenerate it. Contact your administrator to get access.";
@@ -277,9 +280,58 @@ function DownloadMenu({
 }
 
 /**
- * One asset's latest draft: the "Draft, not approved" banner, the Markdown, its checks, missing inputs and
- * citations. Regenerate is an explicit user action (it queues a new version); nothing here changes a draft's
- * status. `job` is the asset's newest job from the page's polling list.
+ * The one persistent note at the top of a draft, from the API's `review_state`: "Draft, not approved" until
+ * someone approves this version, "Changes requested by {name}" after they ask for changes, and "Approved by
+ * {name}, {date}" only for an approved version. An approval belongs to one version, so a new draft starts
+ * again as not approved.
+ */
+function ReviewBanner({ asset }: { asset: AssetSummary }) {
+  const by = asset.reviewed_by?.display_name;
+  if (asset.review_state === "approved") {
+    return (
+      <div
+        role="note"
+        className="flex items-center gap-2 rounded-md border border-success bg-success/15 p-3 text-sm"
+      >
+        <ShieldCheck aria-hidden className="size-4 shrink-0" />
+        <span>
+          <strong>
+            Approved{by ? ` by ${by}` : ""}
+            {asset.reviewed_at ? `, ${formatDay(asset.reviewed_at)}` : ""}
+          </strong>
+          . This version only: a new draft starts again as not approved.
+        </span>
+      </div>
+    );
+  }
+  const changes = asset.review_state === "changes_requested";
+  const Icon = changes ? MessageSquareMore : AlertTriangle;
+  return (
+    <div
+      role="note"
+      className="flex items-center gap-2 rounded-md border border-warning bg-warning/15 p-3 text-sm"
+    >
+      <Icon aria-hidden className="size-4 shrink-0" />
+      <span>
+        {changes ? (
+          <>
+            <strong>Changes requested{by ? ` by ${by}` : ""}</strong>. Regenerate the draft to write
+            a new version with their comment.
+          </>
+        ) : (
+          <>
+            <strong>Draft, not approved</strong>. Check its citations and checks before you use it.
+          </>
+        )}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * One asset's latest draft: its review banner, the Markdown, its checks, missing inputs and citations, and the
+ * review panel (approve, request changes, reopen, and the history). Regenerate is an explicit user action (it
+ * queues a new version); a decision starts nothing. `job` is the asset's newest job from the page's polling list.
  */
 export function DraftViewer({
   solution,
@@ -329,15 +381,7 @@ export function DraftViewer({
 
   return (
     <article aria-labelledby={ids("heading")} className="space-y-6">
-      <div
-        role="note"
-        className="flex items-center gap-2 rounded-md border border-warning bg-warning/15 p-3 text-sm"
-      >
-        <AlertTriangle aria-hidden className="size-4 shrink-0" />
-        <span>
-          <strong>Draft, not approved</strong>. Check its citations and checks before you use it.
-        </span>
-      </div>
+      <ReviewBanner asset={detail.asset} />
 
       <div className="space-y-2">
         <h3 id={ids("heading")} className="text-lg">
@@ -411,6 +455,14 @@ export function DraftViewer({
           <ErrorAlert>{couldNot("write a new version", job.error)}</ErrorAlert>
         )}
       </div>
+
+      <ReviewPanel
+        key={latest.id}
+        solutionId={solution.id}
+        asset={detail.asset}
+        drafting={drafting}
+        idPrefix={`draft-${assetKey}`}
+      />
 
       {detail.asset.tier_recommendation && (
         <TierRecommendationPanel

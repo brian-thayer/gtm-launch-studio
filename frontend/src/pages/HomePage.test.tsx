@@ -151,6 +151,36 @@ describe("HomePage", () => {
       expect(within(second!).queryByRole("list", { name: "Assets by status" })).toBeNull();
     });
 
+    it("says how many drafts wait for the person's review, from the API's count", async () => {
+      const world = launchWorld();
+      world.boards[launchFixture.id] = withCells(launchBoard, [
+        boardCell(launchSolution.id, "brief", "ready_for_review", { can_review: true }),
+        boardCell(launchSolution.id, "battlecard", "ready_for_review", { can_review: true }),
+        boardCell(launchSolution.id, "datasheet", "ready_for_review"),
+      ]);
+      openHome(priyaMe, world);
+
+      const list = await screen.findByRole("list", { name: "Launches" });
+      const [first, second] = Array.from(list.children) as HTMLElement[];
+      // Two of the three ready drafts are Priya's to review. A launch with none waiting has no such line.
+      expect(first).toHaveTextContent("Waiting for your review: 2");
+      expect(second).not.toHaveTextContent("Waiting for your review");
+    });
+
+    it("counts approved drafts as done", async () => {
+      const world = launchWorld();
+      world.boards[launchFixture.id] = withCells(launchBoard, [
+        boardCell(launchSolution.id, "brief", "approved"),
+        boardCell(launchSolution.id, "battlecard", "ready_for_review"),
+      ]);
+      openHome(priyaMe, world);
+
+      expect(await screen.findByText("1/2 assets done")).toBeInTheDocument();
+      expect(screen.getByRole("list", { name: "Assets by status" })).toHaveTextContent(
+        "Approved: 1",
+      );
+    });
+
     it("reads the readiness again on every visit to Home", async () => {
       const world = launchWorld();
       const { router } = openHome(priyaMe, world);

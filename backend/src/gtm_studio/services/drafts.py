@@ -3,6 +3,9 @@
 Each version carries its review (S36): ready for review, approved or changes requested, with who decided and
 when. ``context_changed`` is a hint that the solution's facts differ from the ones a version was drafted
 from. It never enqueues anything (invariant 2).
+
+An asset also says who may review it (``approver_roles``, with labels) and whether the person asking has a
+decision open on it (``can_review``, S38b), so the viewer never compares roles itself.
 """
 
 from dataclasses import dataclass, field
@@ -14,9 +17,17 @@ from pydantic import ValidationError
 from gtm_studio.domain.asset import AssetVersionView, ChecksSummary, summarize_checks
 from gtm_studio.domain.drafting import TierRecommendation
 from gtm_studio.domain.errors import NotFoundError
-from gtm_studio.domain.review import PersonRef, ReviewStamp, ReviewState
+from gtm_studio.domain.identity import Actor, can_approve
+from gtm_studio.domain.readiness import RoleRef
+from gtm_studio.domain.review import (
+    DECISIONS_OPEN_TO_A_REVIEWER,
+    PersonRef,
+    ReviewStamp,
+    ReviewState,
+)
 from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.context import ContextService
+from gtm_studio.services.directory import role_labels_by_key
 from gtm_studio.services.ports import UnitOfWorkFactory
 from gtm_studio.services.reviews import review_stamps
 
@@ -57,6 +68,10 @@ class AssetSummary:
     family: str | None = None  # None when the catalog no longer defines the type
     formats: list[str] = field(default_factory=list[str])  # the spec's, in its order
     primary_format: str | None = None
+    approver_roles: tuple[
+        RoleRef, ...
+    ] = ()  # who may review it: any one of them (empty if no longer defined)
+    can_review: bool = False  # the actor holds one of those roles and a decision is open on the latest draft
 
     @property
     def review_state(self) -> ReviewState:
@@ -98,25 +113,29 @@ class DraftService:
         self._catalog = catalog
         self._context = context
 
-    def list_assets(self, solution_id: str) -> list[AssetSummary]:
-        """Each asset that has a draft, by asset type key. ``NotFoundError`` for an unknown solution."""
-        versions, current, stamps = self._read(solution_id)
+    def list_assets(self, solution_id: str, actor: Actor | None = None) -> list[AssetSummary]:
+        """Each asset that has a draft, by asset type key. ``NotFoundError`` for an unknown solution.
+        ``actor`` is who is asking, only so each asset can say whether they may review it (``can_review``);
+        reading needs no actor (launches are open), and without one nothing is reviewable."""
+        read = self._read(solution_id)
         grouped: dict[str, list[AssetVersionView]] = {}
-        for version in versions:
+        for version in read.versions:
             grouped.setdefault(version.asset_type_key, []).append(version)
-        return [self._summary(group, current, stamps) for group in grouped.values()]
+        return [self._summary(group, read, actor) for group in grouped.values()]
 
-    def get_asset(self, solution_id: str, asset_key: str) -> AssetDetail:
+    def get_asset(self, solution_id: str, asset_key: str, actor: Actor | None = None) -> AssetDetail:
         """The latest draft in full and the older versions' summaries. ``NotFoundError`` when the solution
-        has no draft of that asset."""
-        versions, current, stamps = self._read(solution_id)
-        group = [version for version in versions if version.asset_type_key == asset_key]
+        has no draft of that asset. ``actor`` is as in ``list_assets``."""
+        read = self._read(solution_id)
+        group = [version for version in read.versions if version.asset_type_key == asset_key]
         if not group:
             raise NotFoundError("no draft of this asset yet")
         return AssetDetail(
-            summary=self._summary(group, current, stamps),
+            summary=self._summary(group, read, actor),
             latest=group[-1],
-            older=[_version_summary(version, current, stamps) for version in reversed(group[:-1])],
+            older=[
+                _version_summary(version, read.current_hash, read.stamps) for version in reversed(group[:-1])
+            ],
         )
 
     def get_version(self, version_id: str) -> RenderableVersion:
@@ -139,33 +158,50 @@ class DraftService:
             review=stamp,
         )
 
-    def _read(self, solution_id: str) -> tuple[list[AssetVersionView], str, dict[str, ReviewStamp]]:
+    def _read(self, solution_id: str) -> "_Read":
         with self._uow_factory() as uow:
             solution = uow.solutions.get(solution_id)
             if solution is None:
                 raise NotFoundError("no such solution")
             versions = uow.assets.list_versions(solution_id)
             stamps = review_stamps(uow, [version.id for version in versions])
+            labels = role_labels_by_key(uow)
         # With the shared competitor profile in it, when the solution's plan needs it: editing the profile
         # is changed context.
-        return versions, self._context.current_snapshot_hash(solution_id), stamps
+        return _Read(versions, self._context.current_snapshot_hash(solution_id), stamps, labels)
 
-    def _summary(
-        self, group: list[AssetVersionView], current_hash: str, stamps: dict[str, ReviewStamp]
-    ) -> AssetSummary:
+    def _summary(self, group: list[AssetVersionView], read: "_Read", actor: Actor | None) -> AssetSummary:
         latest = group[-1]
-        asset = self._catalog.current.asset_types.get(latest.asset_type_key)
+        catalog = self._catalog.current
+        asset = catalog.asset_types.get(latest.asset_type_key)
+        roles = catalog.approver_roles_for(latest.asset_type_key) if asset else []
+        summary = _version_summary(latest, read.current_hash, read.stamps)
         return AssetSummary(
             asset_key=latest.asset_type_key,
             name=asset.spec.name if asset else latest.asset_type_key,
             audience=asset.spec.audience if asset else None,
-            latest=_version_summary(latest, current_hash, stamps),
+            latest=summary,
             version_count=len(group),
             tier_recommendation=_recommendation(latest) if asset and asset.spec.decides == "tier" else None,
             family=asset.spec.family if asset else None,
             formats=list(asset.spec.formats) if asset else [],
             primary_format=asset.spec.primary_format if asset else None,
+            approver_roles=tuple(RoleRef(role, read.labels.get(role, role)) for role in roles),
+            can_review=actor is not None
+            and can_approve(actor, roles)
+            and summary.review_state in DECISIONS_OPEN_TO_A_REVIEWER,
         )
+
+
+@dataclass(frozen=True)
+class _Read:
+    """What one read of a solution's drafts found: every version, the current context hash (for
+    ``context_changed``), each version's review and the roles' labels."""
+
+    versions: list[AssetVersionView]
+    current_hash: str
+    stamps: dict[str, ReviewStamp]
+    labels: dict[str, str]
 
 
 def _version_summary(

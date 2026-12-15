@@ -37,6 +37,7 @@ import type {
   Plan,
   Readiness,
   ReloadResponse,
+  ReviewState,
   Solution,
   SolutionChanges,
   Source,
@@ -463,6 +464,10 @@ export const draftSummary = (
   review_state: "ready_for_review",
   reviewed_by: null,
   reviewed_at: null,
+  // Who may review it (a role of the fixtures' catalog) and whether the signed-in person may. Nobody may by
+  // default: a test of a decision sets `can_review: true`.
+  approver_roles: [{ key: "pmm", label: "Product marketing" }],
+  can_review: false,
   latest: {
     id: `version-${asset_key}`,
     version: 1,
@@ -922,22 +927,33 @@ const CELL_LABELS: Record<CellStatus, string> = {
   approved: "Approved",
 };
 
+/** The label the API sends for each review state (sentence case). A test fixture, so a drift in the UI's own copy shows. */
+export const REVIEW_STATE_LABEL: Record<ReviewState, string> = {
+  ready_for_review: "Ready for review",
+  changes_requested: "Changes requested",
+  approved: "Approved",
+};
+
 /**
  * What the API's `summarize` answers for `cells`: one entry per status in work order (zeros included),
- * `plannable` is every cell but the not-available ones, and nothing is done yet. Test data only: the UI never
- * computes this, it reads it.
+ * `plannable` is every cell but the not-available ones, `done` counts approved cells, and `ready_for_my_review`
+ * the ready cells the person can review. Test data only: the UI never computes this, it reads it.
  */
 export function readinessOf(cells: BoardCell[]): Readiness {
+  const plannable = cells.filter((cell) => cell.status !== "not_available").length;
+  const done = cells.filter((cell) => cell.status === "approved").length;
   return {
     counts_by_status: (Object.keys(CELL_LABELS) as CellStatus[]).map((status) => ({
       status,
       label: CELL_LABELS[status],
       count: cells.filter((cell) => cell.status === status).length,
     })),
-    plannable: cells.filter((cell) => cell.status !== "not_available").length,
-    done: 0,
-    percent_done: 0,
-    ready_for_my_review: 0,
+    plannable,
+    done,
+    percent_done: plannable === 0 ? 0 : Math.round((done / plannable) * 100),
+    ready_for_my_review: cells.filter(
+      (cell) => cell.can_review && cell.status === "ready_for_review",
+    ).length,
   };
 }
 

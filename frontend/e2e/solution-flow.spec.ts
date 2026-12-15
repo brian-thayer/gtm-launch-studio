@@ -59,7 +59,8 @@ test("import, add context, set a tier, generate and read the drafts", async ({ p
   await page.getByRole("button", { name: "Generate drafts" }).click();
   await expect(page.getByText(/^\d+\/\d+ drafts ready$/)).toBeVisible({ timeout: 60_000 });
 
-  // Every draft is labelled as not approved and cites fact IDs.
+  // Every draft is labelled as not approved and cites fact IDs. Nothing is approved until someone does it in
+  // the draft's review panel (review.spec.ts), so nothing says so.
   await page.getByRole("tab", { name: "Drafts" }).click();
   const drafts = page.getByRole("tablist", { name: "Drafts" }).getByRole("tab");
   const count = await drafts.count();
@@ -70,7 +71,7 @@ test("import, add context, set a tier, generate and read the drafts", async ({ p
     const citations = page.getByRole("region", { name: "Citations" });
     await expect(citations.getByText(/^F:/).first()).toBeVisible();
   }
-  await expect(page.getByRole("button", { name: /approv/i })).toHaveCount(0);
+  await expect(page.getByText(/Approved by/)).toHaveCount(0);
 
   // The asset pack: counted by status, and a zip comes down from the link (a zip starts with "PK").
   const pack = page.getByRole("region", { name: "Asset pack" });
@@ -87,7 +88,7 @@ test("import, add context, set a tier, generate and read the drafts", async ({ p
       .subarray(0, 2)
       .toString(),
   ).toBe("PK");
-  await expect(page.getByRole("button", { name: /approv/i })).toHaveCount(0);
+  await expect(page.getByText(/Approved by/)).toHaveCount(0);
 
   expect(outside).toEqual([]);
 });

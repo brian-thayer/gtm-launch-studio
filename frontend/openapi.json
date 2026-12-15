@@ -267,6 +267,14 @@
       },
       "AssetSummaryResponse": {
         "properties": {
+          "approver_roles": {
+            "description": "The roles that may review this asset: a person who holds any one of them can. Empty when the catalog no longer defines the asset type.",
+            "items": {
+              "$ref": "#/components/schemas/RoleRefResponse"
+            },
+            "title": "Approver Roles",
+            "type": "array"
+          },
           "asset_key": {
             "title": "Asset Key",
             "type": "string"
@@ -285,6 +293,11 @@
               }
             ],
             "title": "Audience"
+          },
+          "can_review": {
+            "description": "True when the signed-in person holds one of the approver roles and has a decision open on the latest draft: it is ready for review (approve or ask for changes) or approved (reopen). It does not look at jobs: a draft being redrafted is still refused (409) when decided on.",
+            "title": "Can Review",
+            "type": "boolean"
           },
           "formats": {
             "items": {
@@ -372,7 +385,9 @@
           "renderable_formats",
           "review_state",
           "reviewed_by",
-          "reviewed_at"
+          "reviewed_at",
+          "approver_roles",
+          "can_review"
         ],
         "title": "AssetSummaryResponse",
         "type": "object"
@@ -4249,6 +4264,7 @@
         "type": "object"
       },
       "RoleRefResponse": {
+        "description": "A role as a screen names it: its key and its label (\"Product Marketing (PMM)\"). The screen shows the\nlabel and never reads the key to decide anything.",
         "properties": {
           "key": {
             "title": "Key",
@@ -7685,7 +7701,7 @@
     },
     "/api/solutions/{solution_id}/assets": {
       "get": {
-        "description": "Each asset with a draft: its latest version's checks, whether the context changed since, and for the\ntier recommendation the recommendation itself. Each carries its review state: a draft nobody has approved\nis \"Draft, not approved\".",
+        "description": "Each asset with a draft: its latest version's checks, whether the context changed since, and for the\ntier recommendation the recommendation itself. Each carries its review state: a draft nobody has approved\nis \"Draft, not approved\". It also names who may review it (`approver_roles`) and says whether the\nsigned-in person may now (`can_review`).",
         "operationId": "generation_list_assets",
         "parameters": [
           {
@@ -7736,7 +7752,7 @@
     },
     "/api/solutions/{solution_id}/assets/{asset_key}": {
       "get": {
-        "description": "The latest draft in full (Markdown, structured claims with their fact IDs, manifest, checks and missing\ninputs) and a summary of each older version.",
+        "description": "The latest draft in full (Markdown, structured claims with their fact IDs, manifest, checks and missing\ninputs) and a summary of each older version. `asset.can_review` and `asset.approver_roles` say whether\nthe signed-in person may decide on it and who may.",
         "operationId": "generation_get_asset",
         "parameters": [
           {

@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from gtm_studio.api.schemas.generation import AssetKey
 from gtm_studio.api.schemas.launches import LaunchResponse
+from gtm_studio.api.schemas.reviews import RoleRefResponse
 from gtm_studio.domain.jobs import JobStatus
 from gtm_studio.domain.launch import Launch
 from gtm_studio.domain.readiness import CellStatus, Column, Readiness
@@ -170,11 +171,6 @@ class BoardCellResponse(BaseModel):
             reviewed_at=cell.reviewed_at,
             can_review=item.can_review,
         )
-
-
-class RoleRefResponse(BaseModel):
-    key: str
-    label: str
 
 
 class CoverageResponse(BaseModel):

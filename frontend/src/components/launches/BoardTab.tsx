@@ -31,7 +31,7 @@ import {
 } from "@/components/ui/table";
 import { useBoard, useDraftMissing } from "@/hooks/useBoard";
 import { can, useMe } from "@/hooks/useMe";
-import { CELL_STATUS, cellDescription, groupColumns, indexCells } from "@/lib/board";
+import { CELL_STATUS, cellDescription, groupColumns, indexCells, isMyReview } from "@/lib/board";
 import { errorMessage } from "@/lib/errors";
 import { plural } from "@/lib/text";
 import { formatDateTime } from "@/lib/time";
@@ -205,16 +205,47 @@ function StatusFilter({
   );
 }
 
+/**
+ * "Ready for my review: n": keeps the solutions that have a draft the signed-in person can decide on. The count
+ * is the API's (`summary.ready_for_my_review`), and a cell counts for it when the API says `can_review` and its
+ * status is ready for review. It combines with the status filter.
+ */
+function ReviewFilter({
+  board,
+  on,
+  onChange,
+}: {
+  board: Board;
+  on: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  const count = board.summary.ready_for_my_review;
+  return (
+    <Button
+      size="sm"
+      variant={on ? "default" : "outline"}
+      aria-pressed={on}
+      disabled={count === 0 && !on}
+      onClick={() => onChange(!on)}
+    >
+      Ready for my review: {count}
+    </Button>
+  );
+}
+
 function BoardGrid({
   board,
   rows,
   filter,
+  mine,
   picked,
   onPick,
 }: {
   board: Board;
   rows: BoardRow[];
   filter: CellStatus | null;
+  /** The "Ready for my review" filter is on: those cells are marked. */
+  mine: boolean;
   picked: Set<string>;
   onPick: (picked: Set<string>) => void;
 }) {
@@ -304,7 +335,10 @@ function BoardGrid({
                   key={column.asset_key}
                   cell={cell}
                   column={column}
-                  highlight={filter !== null && cell?.status === filter}
+                  highlight={
+                    (filter !== null && cell?.status === filter) ||
+                    (mine && cell !== undefined && isMyReview(cell))
+                  }
                 />
               );
             })}
@@ -334,6 +368,7 @@ export function BoardTab({ launchId }: { launchId: string }) {
   const board = useBoard(launchId);
   const count = useDraftMissing(launchId);
   const [filter, setFilter] = useState<CellStatus | null>(null);
+  const [mine, setMine] = useState(false);
   const [search, setSearch] = useState("");
   const [pickedRows, setPickedRows] = useState<Set<string>>(new Set());
   const [pickedAssets, setPickedAssets] = useState<Set<string>>(new Set());
@@ -365,14 +400,16 @@ export function BoardTab({ launchId }: { launchId: string }) {
 
   const names = new Map(data.rows.map((row) => [row.solution_id, row.name]));
   const needle = search.trim().toLowerCase();
-  const statusOf = (row: BoardRow) =>
-    new Set(data.cells.filter((cell) => cell.solution_id === row.solution_id).map((c) => c.status));
+  const cellsOf = (row: BoardRow) =>
+    data.cells.filter((cell) => cell.solution_id === row.solution_id);
+  const statusOf = (row: BoardRow) => new Set(cellsOf(row).map((c) => c.status));
   const shown = data.rows.filter(
     (row) =>
       (!needle ||
         row.name.toLowerCase().includes(needle) ||
         (row.aha_reference ?? "").toLowerCase().includes(needle)) &&
-      (filter === null || statusOf(row).has(filter)),
+      (filter === null || statusOf(row).has(filter)) &&
+      (!mine || cellsOf(row).some(isMyReview)),
   );
 
   const solutionIds = data.rows.map((row) => row.solution_id).filter((id) => pickedRows.has(id));
@@ -416,6 +453,7 @@ export function BoardTab({ launchId }: { launchId: string }) {
           />
         </div>
         <StatusFilter board={data} value={filter} onChange={setFilter} />
+        <ReviewFilter board={data} on={mine} onChange={setMine} />
       </div>
 
       <div className="flex flex-wrap items-start gap-3">
@@ -463,6 +501,7 @@ export function BoardTab({ launchId }: { launchId: string }) {
         board={data}
         rows={shown}
         filter={filter}
+        mine={mine}
         picked={pickedRows}
         onPick={setPickedRows}
       />

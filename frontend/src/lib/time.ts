@@ -18,6 +18,12 @@ export function formatDateTime(iso: string): string {
   return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/** "12 Feb 2026" from a moment, in local time: the day part of `formatDateTime`, for "Approved by Priya, 12 Feb 2026". */
+export function formatDay(iso: string): string {
+  const d = new Date(iso);
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
 /**
  * "12 Feb 2026" from a date with no time ("2026-02-12", a launch's target date). It is read as written, not
  * as a moment, so the viewer's time zone can't move it to the day before. Anything else is returned as is.

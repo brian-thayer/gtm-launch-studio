@@ -87,8 +87,9 @@ def list_assets(
 ) -> list[AssetSummaryResponse]:
     """Each asset with a draft: its latest version's checks, whether the context changed since, and for the
     tier recommendation the recommendation itself. Each carries its review state: a draft nobody has approved
-    is "Draft, not approved"."""
-    return summaries(drafts.list_assets(solution_id))
+    is "Draft, not approved". It also names who may review it (`approver_roles`) and says whether the
+    signed-in person may now (`can_review`)."""
+    return summaries(drafts.list_assets(solution_id, actor))
 
 
 @router.get(
@@ -100,5 +101,6 @@ def get_asset(
     solution_id: SolutionId, asset_key: Annotated[AssetKey, Path()], actor: Reader, drafts: DraftServiceDep
 ) -> AssetDetailResponse:
     """The latest draft in full (Markdown, structured claims with their fact IDs, manifest, checks and missing
-    inputs) and a summary of each older version."""
-    return AssetDetailResponse.from_detail(drafts.get_asset(solution_id, asset_key))
+    inputs) and a summary of each older version. `asset.can_review` and `asset.approver_roles` say whether
+    the signed-in person may decide on it and who may."""
+    return AssetDetailResponse.from_detail(drafts.get_asset(solution_id, asset_key, actor))
