@@ -154,6 +154,10 @@ class SourceRef:
     kind: ContextSourceKind
     label: str
     seq: int
+    # Who supplied the source and through which Aha! import (S37: who changed a fact). None for the system
+    # and for the shared profile, which the catalog supplies.
+    created_by_user_id: str | None = None
+    import_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -169,6 +173,7 @@ class FactView:
     context_key: str | None
     confirmed: bool
     source: SourceRef
+    created_at: datetime | None = None  # when this version was written; None for a profile fact not stored
 
     @property
     def id(self) -> str:

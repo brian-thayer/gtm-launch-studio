@@ -484,6 +484,7 @@ export const draftSummary = (
       brand_soft: 0,
       tier_ok: null,
     },
+    freshness: { stale: false, severity: null, changed_count: 0, cited_total: 1, deferred: false },
     review_state: "ready_for_review",
     reviewed_by: null,
     reviewed_at: null,
@@ -925,6 +926,8 @@ const CELL_LABELS: Record<CellStatus, string> = {
   ready_for_review: "Ready for review",
   changes_requested: "Changes requested",
   approved: "Approved",
+  needs_update: "Needs update",
+  approved_needs_update: "Approved, needs update",
 };
 
 /** The label the API sends for each review state (sentence case). A test fixture, so a drift in the UI's own copy shows. */
@@ -986,6 +989,10 @@ export function boardCell(
     reviewed_by: null,
     reviewed_at: null,
     can_review: false,
+    severity: null,
+    deferred: false,
+    stale_since: null,
+    last_change_by: null,
     ...overrides,
   };
 }

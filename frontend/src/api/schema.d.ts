@@ -136,6 +136,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/asset-versions/{version_id}/defer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Defer Update
+         * @description Choose to wait on a stale draft. It holds while the same changes are the only ones outstanding, and
+         *     lapses when another change arrives. Anyone who can generate assets may. It starts no job.
+         */
+        post: operations["freshness_defer_update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/asset-versions/{version_id}/freshness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Freshness
+         * @description How out of date one draft is: each cited fact that changed or was removed (old value, new value, who
+         *     changed it, through which import and when), each new fact its asset asks for, a tier change, a severity
+         *     and the history of keeps and deferrals. It writes nothing.
+         */
+        get: operations["freshness_get_freshness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/asset-versions/{version_id}/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep Current
+         * @description Keep the draft as it is. The facts and tier as they are now become what it is measured against, and
+         *     any approval it has survives. Only a holder of one of the asset's approver roles may, and a reason is
+         *     required. It starts no job.
+         */
+        post: operations["freshness_keep_current"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/asset-versions/{version_id}/review": {
         parameters: {
             query?: never;
@@ -720,6 +785,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/launches/{launch_id}/imports/{import_id}/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Import Impact
+         * @description Which assets of each of the launch's solutions this import made stale, with each one's severity now
+         *     and the facts the import changed that touch it. It writes nothing and queues nothing.
+         */
+        get: operations["freshness_import_impact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/launches/{launch_id}/members": {
         parameters: {
             query?: never;
@@ -1207,6 +1293,23 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /**
+         * AddedFactResponse
+         * @description A fact the asset type asks for that the draft didn't have.
+         */
+        AddedFactResponse: {
+            added_by: components["schemas"]["PersonResponse"] | null;
+            /** At */
+            at: string | null;
+            /** Context Key */
+            context_key: string;
+            /** Import Id */
+            import_id: string | null;
+            /** Keypath */
+            keypath: string;
+            /** Label */
+            label: string;
+        };
         /** AliasAdd */
         AliasAdd: {
             /**
@@ -1411,6 +1514,11 @@ export interface components {
              * @description True when the signed-in person holds an approver role for this asset and has a decision open on it: the draft is ready for review (approve or ask for changes) or approved (reopen).
              */
             can_review: boolean;
+            /**
+             * Deferred
+             * @description True while a person's choice to wait on the update holds.
+             */
+            deferred: boolean;
             /** Drafted At */
             drafted_at: string | null;
             /** @description Null when the system drafted it. */
@@ -1425,12 +1533,24 @@ export interface components {
              * @description The status as a person reads it, in sentence case.
              */
             label: string;
+            /** @description Who made the latest change that made the draft stale, when it is known. */
+            last_change_by: components["schemas"]["DraftedByResponse"] | null;
             /** Reviewed At */
             reviewed_at: string | null;
             /** @description Who made the newest draft's latest decision: approved it, asked for changes or reopened it. Null until someone has. */
             reviewed_by: components["schemas"]["DraftedByResponse"] | null;
+            /**
+             * Severity
+             * @description How out of date the newest draft is, when it is stale and nobody has kept it (S37). Null for a fresh draft. Advice: it never starts a draft.
+             */
+            severity: ("minor" | "moderate" | "major") | null;
             /** Solution Id */
             solution_id: string;
+            /**
+             * Stale Since
+             * @description When the earliest change that made it stale was made.
+             */
+            stale_since: string | null;
             status: components["schemas"]["CellStatus"];
             /**
              * Version
@@ -1590,7 +1710,7 @@ export interface components {
          * @description Where one asset of one solution stands. The stored and sent value is the plain string.
          * @enum {string}
          */
-        CellStatus: "not_available" | "to_draft" | "drafting" | "draft_failed" | "ready_for_review" | "changes_requested" | "approved";
+        CellStatus: "not_available" | "to_draft" | "drafting" | "draft_failed" | "ready_for_review" | "changes_requested" | "approved" | "needs_update" | "approved_needs_update";
         /** ChecksResponse */
         ChecksResponse: {
             /** Brand Hard */
@@ -1692,10 +1812,19 @@ export interface components {
         };
         /**
          * Decision
-         * @description What a reviewer does. S37 adds ``keep_current``.
+         * @description What a reviewer does. ``keep_current`` (S37) is not a move: it leaves the state as it is and records
+         *     that the person accepted the draft against today's facts (``ReviewRecord.baseline_snapshot_id``).
          * @enum {string}
          */
-        Decision: "approve" | "request_changes" | "reopen";
+        Decision: "approve" | "request_changes" | "reopen" | "keep_current";
+        /** DeferRequest */
+        DeferRequest: {
+            /**
+             * Reason
+             * @description Optional: why you are waiting. Stored with the deferral, never in the audit trail.
+             */
+            reason?: string | null;
+        };
         /** DevLoginRequest */
         DevLoginRequest: {
             /** User Id */
@@ -1785,6 +1914,168 @@ export interface components {
             value: string;
             /** Version */
             version: number;
+        };
+        /**
+         * FreshnessActionResponse
+         * @description A keep or a deferral, naming the person behind it.
+         */
+        FreshnessActionResponse: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            by: components["schemas"]["PersonResponse"];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "keep" | "defer";
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * FreshnessFactChangeResponse
+         * @description One cited fact that changed or was removed, and who did it.
+         */
+        FreshnessFactChangeResponse: {
+            /** At */
+            at: string | null;
+            /**
+             * Change Ratio
+             * @description How different the text is: 0 the same, 1 nothing in common.
+             */
+            change_ratio: number;
+            /** @description Null when no person supplied it. */
+            changed_by: components["schemas"]["PersonResponse"] | null;
+            /**
+             * Import Id
+             * @description The Aha! import that wrote it, when one did.
+             */
+            import_id: string | null;
+            /** Keypath */
+            keypath: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "changed" | "removed";
+            /** Label */
+            label: string;
+            /**
+             * New
+             * @description The value now. Null for a removed fact.
+             */
+            new: string | null;
+            /**
+             * Old
+             * @description The value the draft was measured against.
+             */
+            old: string | null;
+        };
+        /**
+         * FreshnessResponse
+         * @description The full freshness of one draft version.
+         */
+        FreshnessResponse: {
+            /** Added Required */
+            added_required: components["schemas"]["AddedFactResponse"][];
+            /** Asset Key */
+            asset_key: string;
+            /**
+             * Can Keep
+             * @description True when the signed-in person holds an approver role for the asset and the newest draft is stale.
+             */
+            can_keep: boolean;
+            /** Changed */
+            changed: components["schemas"]["FreshnessFactChangeResponse"][];
+            /**
+             * Changed Count
+             * @description Cited facts that changed or were removed.
+             */
+            changed_count: number;
+            /**
+             * Cited Total
+             * @description Facts the draft cited.
+             */
+            cited_total: number;
+            /**
+             * Deferred
+             * @description True while a person's choice to wait holds: it lapses when another change arrives.
+             */
+            deferred: boolean;
+            /**
+             * Fingerprint
+             * @description The same for the same set of changes: a deferral holds while it is.
+             */
+            fingerprint: string;
+            /**
+             * History
+             * @description Every keep and deferral, oldest first.
+             */
+            history: components["schemas"]["FreshnessActionResponse"][];
+            /**
+             * Is Latest
+             * @description Only the newest version of an asset can be kept or deferred.
+             */
+            is_latest: boolean;
+            /** Removed */
+            removed: components["schemas"]["FreshnessFactChangeResponse"][];
+            /**
+             * Severity
+             * @description Null for a fresh draft.
+             */
+            severity: ("minor" | "moderate" | "major") | null;
+            /** Solution Id */
+            solution_id: string;
+            /**
+             * Stale
+             * @description True when a fact the draft cited changed or was removed, a fact its asset type asks for was added, or the tier changed, and nobody has kept it as it is.
+             */
+            stale: boolean;
+            /**
+             * Stale Since
+             * @description When the earliest change that makes it stale was made.
+             */
+            stale_since: string | null;
+            /** Tier Changed */
+            tier_changed: boolean;
+            /** Version */
+            version: number;
+            /** Version Id */
+            version_id: string;
+        };
+        /**
+         * FreshnessSummaryResponse
+         * @description Whether a draft is stale, how severe, and how many of the facts it cited changed or left. Advice only:
+         *     it never starts a draft.
+         */
+        FreshnessSummaryResponse: {
+            /**
+             * Changed Count
+             * @description Cited facts that changed or were removed.
+             */
+            changed_count: number;
+            /**
+             * Cited Total
+             * @description Facts the draft cited.
+             */
+            cited_total: number;
+            /**
+             * Deferred
+             * @description True while a person's choice to wait holds: it lapses when another change arrives.
+             */
+            deferred: boolean;
+            /**
+             * Severity
+             * @description Null for a fresh draft.
+             */
+            severity: ("minor" | "moderate" | "major") | null;
+            /**
+             * Stale
+             * @description True when a fact the draft cited changed or was removed, a fact its asset type asks for was added, or the tier changed, and nobody has kept it as it is.
+             */
+            stale: boolean;
         };
         /** Gate */
         Gate: {
@@ -1928,6 +2219,25 @@ export interface components {
              * @default []
              */
             tags: string[];
+        };
+        /** ImpactAssetResponse */
+        ImpactAssetResponse: {
+            /** Asset Key */
+            asset_key: string;
+            /**
+             * Changed Facts
+             * @description Keypaths of the facts this import changed that touch it.
+             */
+            changed_facts: string[];
+            /** Deferred */
+            deferred: boolean;
+            review_state: components["schemas"]["ReviewState"];
+            /**
+             * Severity
+             * @description The draft's severity now, over all its changes.
+             * @enum {string}
+             */
+            severity: "minor" | "moderate" | "major";
         };
         /** ImportRecordResponse */
         ImportRecordResponse: {
@@ -2097,6 +2407,14 @@ export interface components {
             /** Version */
             version: number | null;
         };
+        /** KeepRequest */
+        KeepRequest: {
+            /**
+             * Reason
+             * @description Required: say why the draft is still right. Stored with the keep, never in the audit trail.
+             */
+            reason?: string | null;
+        };
         /** LaunchCreate */
         LaunchCreate: {
             /** Description */
@@ -2143,12 +2461,23 @@ export interface components {
              */
             dry_run: boolean;
             /**
-             * Scope
-             * @description `missing`: the assets that can be drafted and have neither a draft nor a job in flight.
-             * @default missing
-             * @constant
+             * Include Deferred
+             * @description With `needs_update`: also the drafts a person chose to wait on. They are left out by default.
+             * @default false
              */
-            scope: "missing";
+            include_deferred: boolean;
+            /**
+             * Min Severity
+             * @description With `needs_update`: only drafts at this severity or worse. Omit for every severity.
+             */
+            min_severity?: ("minor" | "moderate" | "major") | null;
+            /**
+             * Scope
+             * @description `missing`: the assets that can be drafted and have neither a draft nor a job in flight. `needs_update`: the stale drafts, drafted again from what changed (the old version stays; the new one starts ready for review).
+             * @default missing
+             * @enum {string}
+             */
+            scope: "missing" | "needs_update";
             /**
              * Solution Ids
              * @description Only these solutions. Omit for every one.
@@ -2713,8 +3042,12 @@ export interface components {
              * @description Required for `request_changes` and `reopen`. Stored with the decision, never in the audit trail.
              */
             comment?: string | null;
-            /** @description `approve`, `request_changes` or `reopen`. */
-            decision: components["schemas"]["Decision"];
+            /**
+             * Decision
+             * @description `approve`, `request_changes` or `reopen`. Keeping a stale draft as it is has its own route (`keep`).
+             * @enum {string}
+             */
+            decision: "approve" | "request_changes" | "reopen";
         };
         /**
          * ReviewResultResponse
@@ -2907,6 +3240,18 @@ export interface components {
             launch_id: string;
             /** Solution Id */
             solution_id: string;
+        };
+        /**
+         * SolutionImpactResponse
+         * @description The assets of one solution that an import made stale.
+         */
+        SolutionImpactResponse: {
+            /** Assets */
+            assets: components["schemas"]["ImpactAssetResponse"][];
+            /** Solution Id */
+            solution_id: string;
+            /** Solution Name */
+            solution_name: string;
         };
         /** SolutionLaunchSet */
         SolutionLaunchSet: {
@@ -3219,7 +3564,10 @@ export interface components {
         /** VersionSummaryResponse */
         VersionSummaryResponse: {
             checks: components["schemas"]["ChecksResponse"];
-            /** Context Changed */
+            /**
+             * Context Changed
+             * @description Alias of `freshness.stale`, kept for one step. It starts nothing.
+             */
             context_changed: boolean;
             /**
              * Created At
@@ -3228,6 +3576,8 @@ export interface components {
             created_at: string;
             /** Created By User Id */
             created_by_user_id: string | null;
+            /** @description Whether what the draft was written from has changed in a way that touches it, and how much. Advice: it starts nothing. */
+            freshness: components["schemas"]["FreshnessSummaryResponse"];
             /** Id */
             id: string;
             /** Missing Inputs */
@@ -3615,6 +3965,147 @@ export interface operations {
                 content?: never;
             };
             /** @description Not a .csv or .xlsx export, content that doesn't match its type, a file over a limit (sheets, rows, columns), a sheet or row that isn't in the file, or a sheet without the Solution ID and Solution reference # columns (the body then also has `missing_required` and `expected_headers`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    freshness_defer_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeferRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FreshnessActionResponse"];
+                };
+            };
+            /** @description No such draft, or no catalog is loaded. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not the newest draft, or the draft is up to date and has nothing to defer. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    freshness_get_freshness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FreshnessResponse"];
+                };
+            };
+            /** @description No such draft, or no catalog is loaded. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    freshness_keep_current: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeepRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FreshnessActionResponse"];
+                };
+            };
+            /** @description The person holds none of the asset's approver roles; the message names them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such draft, or no catalog is loaded. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not the newest draft, a new draft is being made, or the draft is up to date and has nothing to keep. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A reason is required. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4677,6 +5168,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SolutionChangesResponse"][];
+                };
+            };
+            /** @description No such launch or import, or an import that did not touch the launch. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    freshness_import_impact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                launch_id: string;
+                import_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SolutionImpactResponse"][];
                 };
             };
             /** @description No such launch or import, or an import that did not touch the launch. */

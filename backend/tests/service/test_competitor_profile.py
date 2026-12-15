@@ -16,12 +16,14 @@ from gtm_studio.catalog.source import FileCatalogSource
 from gtm_studio.domain.audit import AuditAction, AuditEventView, AuditFilters
 from gtm_studio.domain.drafting import Claim, GenericDraft, Section
 from gtm_studio.domain.errors import ConflictError, InvalidInputError
+from gtm_studio.domain.freshness import FreshnessRules
 from gtm_studio.domain.identity import Actor
 from gtm_studio.domain.solution import PROFILE_SOURCE_ID, Solution
 from gtm_studio.services.activity import ActivityService
 from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.context import ContextService
 from gtm_studio.services.drafts import DraftService
+from gtm_studio.services.freshness import FreshnessService
 from gtm_studio.services.generation import GenerationService, GenerationSettings
 from gtm_studio.services.identity import IdentityService, SeedSummary
 from gtm_studio.services.jobs import JobService
@@ -318,6 +320,7 @@ def test_editing_the_profile_marks_a_draft_as_changed_and_queues_nothing(
     root: Path,
     uow_factory: UnitOfWorkFactory,
     pmm: Actor,
+    freshness_rules: FreshnessRules,
 ) -> None:
     """The hint is not a trigger (invariant 2): a person regenerates."""
     solution = make_solution("tier_big")
@@ -330,15 +333,25 @@ def test_editing_the_profile_marks_a_draft_as_changed_and_queues_nothing(
         load_writer_policy(REPO_ROOT / "config" / "prompts"),
         GenerationSettings(max_context_chars=120_000, route_max_tokens={"writer": 16_000}),
     ).generate_asset(pmm, solution.id, "deep_dive", snapshot.snapshot.id)
-    drafts = DraftService(uow_factory, catalog, context)
+    drafts = DraftService(
+        uow_factory, catalog, FreshnessService(uow_factory, catalog, context, freshness_rules)
+    )
     (summary,) = drafts.list_assets(solution.id)
     assert summary.latest.context_changed is False
 
+    # The mock writer cites the first two facts of the context: the note and Acme's strengths. Beta's source
+    # is a fact the draft never cited, so editing it changes nothing (S37).
     _edit_profile(root, "Customer interview", "Customer call")
+    catalog.reload(pmm)
+    (summary,) = drafts.list_assets(solution.id)
+    assert summary.latest.context_changed is False
+
+    _edit_profile(root, "Analyst report", "Analyst note")
     catalog.reload(pmm)
 
     (summary,) = drafts.list_assets(solution.id)
     assert summary.latest.context_changed is True
+    assert (summary.latest.freshness.severity, summary.latest.freshness.changed_count) == ("minor", 1)
     assert len(llm.calls) == 1
     with uow_factory() as uow:
         assert uow.jobs.list_for_solution(solution.id) == []

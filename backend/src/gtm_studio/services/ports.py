@@ -16,6 +16,7 @@ from gtm_studio.domain.catalog import Catalog, Issue
 from gtm_studio.domain.catalog_rules import SERVED_SUFFIXES
 from gtm_studio.domain.changes import FactStep, ImportEntry, ImportRecord, ImportSolutionRow, LastImport
 from gtm_studio.domain.documents import BlobRef, ExtractedDocument
+from gtm_studio.domain.freshness import DeferralRecord, FactRemoval
 from gtm_studio.domain.identity import Actor, RoleRecord, RoleSource, UserRecord
 from gtm_studio.domain.jobs import JobView, NewJob
 from gtm_studio.domain.launch import Launch, LaunchAlias, LaunchMember, MemberRole
@@ -464,6 +465,24 @@ class ContextRepository(Protocol):
         fact with no key."""
         ...
 
+    def current_facts_many(self, solution_ids: Collection[str]) -> dict[str, list[FactView]]:
+        """``current_facts`` for many solutions at once, **stored facts only** (no profile overlay): each fact
+        at its current version, with who supplied it and when. A solution with none is absent. A batch read:
+        one query per chunk of IDs."""
+        ...
+
+    def snapshot_facts_many(self, snapshot_ids: Collection[str]) -> dict[str, list[FactView]]:
+        """``snapshot_facts`` for many snapshots at once. A snapshot with no facts is absent. A batch read."""
+        ...
+
+    def removals(
+        self, solution_ids: Collection[str], keypaths: Collection[str]
+    ) -> dict[tuple[str, str], FactRemoval]:
+        """How each of these facts, by ``(solution_id, keypath)``, left the context: retired by an import (the
+        tombstone), or every source that supplied it removed (who and when). A fact that is still current is
+        absent. Meant for the few cited facts a measure found missing, not for every fact."""
+        ...
+
     def get_snapshot(self, snapshot_id: str) -> Snapshot | None: ...
 
     def find_snapshot(self, solution_id: str, content_hash: str) -> Snapshot | None: ...
@@ -510,19 +529,53 @@ class ReviewRepository(Protocol):
     """The append-only record of review decisions on draft versions (S36). Flushes and never commits."""
 
     def add(
-        self, version_id: str, decision: Decision, comment: str, reviewer_user_id: str, *, at: datetime
+        self,
+        version_id: str,
+        decision: Decision,
+        comment: str,
+        reviewer_user_id: str,
+        *,
+        at: datetime,
+        baseline_snapshot_id: str | None = None,
+        baseline_tier_key: str | None = None,
     ) -> ReviewRecord:
-        """Store the version's next decision. Two writers deciding on one version at once are a
-        ``ConflictError`` for the second (retry)."""
+        """Store the version's next decision (the two ``baseline_*`` values are for a ``keep_current``). Two
+        writers deciding on one version at once are a ``ConflictError`` for the second (retry)."""
         ...
 
     def latest_by_version(self, version_ids: Collection[str]) -> dict[str, ReviewRecord]:
-        """The newest decision of each of these versions, by version ID. A version nobody has decided on is
-        absent (it is ``ready_for_review``). A batch read: one query per chunk of IDs."""
+        """The newest **state** decision of each of these versions (approve, request changes, reopen: not a
+        keep), by version ID. A version nobody has decided on is absent (it is ``ready_for_review``). A batch
+        read: one query per chunk of IDs."""
+        ...
+
+    def latest_keeps(self, version_ids: Collection[str]) -> dict[str, ReviewRecord]:
+        """The newest ``keep_current`` of each of these versions, with the baseline snapshot it recorded. A
+        version nobody kept is absent. A batch read."""
         ...
 
     def history(self, solution_id: str, asset_key: str) -> list[ReviewRecord]:
         """Every decision on every version of the solution's asset, by version then ``seq``."""
+        ...
+
+
+class DeferralRepository(Protocol):
+    """The append-only record of "wait on this stale draft" (S37). Flushes and never commits."""
+
+    def add(
+        self, version_id: str, fingerprint: str, reason: str, user_id: str, *, at: datetime
+    ) -> DeferralRecord:
+        """Store the version's next deferral. Two people deferring one version at once are a
+        ``ConflictError`` for the second."""
+        ...
+
+    def latest_by_version(self, version_ids: Collection[str]) -> dict[str, DeferralRecord]:
+        """The newest deferral of each of these versions. A version nobody deferred is absent. A batch
+        read."""
+        ...
+
+    def history(self, version_id: str) -> list[DeferralRecord]:
+        """Every deferral of the version, oldest first."""
         ...
 
 
@@ -603,6 +656,9 @@ class UnitOfWork(Protocol):
 
     @property
     def reviews(self) -> ReviewRepository: ...
+
+    @property
+    def deferrals(self) -> DeferralRepository: ...
 
     @property
     def jobs(self) -> JobRepository: ...

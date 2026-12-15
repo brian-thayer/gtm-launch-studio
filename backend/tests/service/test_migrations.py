@@ -95,7 +95,7 @@ def test_a_fresh_database_is_not_migrated_and_asking_does_not_create_it(
 
 
 def test_upgrade_creates_app_meta_with_an_install_id(settings: Settings, migrated_engine: Engine) -> None:
-    assert migrate.current(settings) == "0015_asset_reviews" == migrate.head(settings)
+    assert migrate.current(settings) == "0016_freshness_actions" == migrate.head(settings)
     assert {
         "app_meta",
         "alembic_version",
@@ -320,7 +320,7 @@ def test_a_database_at_0011_upgrades_to_0012_and_its_solutions_stay_in_no_launch
 
         migrate.upgrade(settings)
 
-        assert migrate.current(settings) == "0015_asset_reviews"
+        assert migrate.current(settings) == "0016_freshness_actions"
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM solutions")).scalar() == 1  # (0013 keeps it)
             assert connection.execute(text("SELECT id, launch_id FROM solutions")).all() == [
@@ -376,7 +376,7 @@ def test_a_database_at_0012_upgrades_to_0013_and_its_solutions_have_no_aha_ids(s
 
         migrate.upgrade(settings)
 
-        assert migrate.current(settings) == "0015_asset_reviews"
+        assert migrate.current(settings) == "0016_freshness_actions"
         with engine.connect() as connection:
             assert connection.execute(
                 text("SELECT id, aha_solution_id, aha_reference FROM solutions")
@@ -426,7 +426,7 @@ def test_a_database_at_0013_upgrades_to_0014_and_its_facts_are_not_retired(setti
 
         migrate.upgrade(settings)
 
-        assert migrate.current(settings) == "0015_asset_reviews"
+        assert migrate.current(settings) == "0016_freshness_actions"
         with engine.connect() as connection:
             assert connection.execute(text("SELECT id, import_id FROM context_sources")).all() == [
                 (source_id, None)
@@ -448,6 +448,87 @@ def test_a_database_at_0013_upgrades_to_0014_and_its_facts_are_not_retired(setti
             session.add(AhaImportSolution(import_id=record.id, solution_id=solution_id, outcome="updated"))
             with pytest.raises(IntegrityError):  # one row per solution and import
                 session.commit()
+    finally:
+        engine.dispose()
+
+
+def test_a_database_at_0015_upgrades_to_0016_and_its_reviews_stay_append_only(settings: Settings) -> None:
+    """``asset_reviews`` gains a keep's baseline snapshot and tier (a batch copy that drops the append-only
+    triggers, which the migration puts back), and ``asset_deferrals`` is new and append-only too (S37). A
+    review written before keeps existed is untouched, and a state decision's baseline is empty."""
+    migrate.upgrade(settings, "0015_asset_reviews")
+    engine = make_engine(settings)
+    try:
+        with Session(engine) as session:
+            user = User(email="a@example.test", display_name="A", auth_provider="dev")
+            session.add(user)
+            session.flush()
+            solution_id = _solution_before_launches(session, user.id)
+            snapshot = ContextSnapshot(solution_id=solution_id, content_hash="h")
+            asset = Asset(solution_id=solution_id, asset_type_key="brief")
+            session.add_all([snapshot, asset])
+            session.flush()
+            version = AssetVersion(
+                asset_id=asset.id,
+                version=1,
+                snapshot_id=snapshot.id,
+                snapshot_hash="h",
+                catalog_version_hash="c",
+                content={},
+                rendered_md="",
+                manifest=[],
+                checks={},
+                missing_inputs=[],
+            )
+            session.add(version)
+            session.flush()
+            session.execute(
+                text(
+                    "INSERT INTO asset_reviews (id, asset_version_id, seq, decision, comment,"
+                    " reviewer_user_id, at)"
+                    " VALUES ('r1', :version, 1, 'approve', '', :user, '2026-12-15 10:00:00')"
+                ),
+                {"version": version.id, "user": user.id},
+            )
+            session.commit()
+            version_id, user_id, snapshot_id = version.id, user.id, snapshot.id
+
+        migrate.upgrade(settings)
+
+        assert migrate.current(settings) == "0016_freshness_actions"
+        with engine.connect() as connection:
+            assert connection.execute(
+                text("SELECT id, decision, baseline_snapshot_id, baseline_tier_key FROM asset_reviews")
+            ).all() == [("r1", "approve", None, None)]
+            assert connection.execute(text("PRAGMA foreign_key_check")).fetchall() == []
+        assert "asset_deferrals" in _tables(engine)
+        for table, row in (("asset_reviews", "r1"), ("asset_deferrals", None)):
+            if row is None:
+                with engine.begin() as connection:
+                    connection.execute(
+                        text(
+                            "INSERT INTO asset_deferrals (id, asset_version_id, seq, fingerprint, reason,"
+                            " deferred_by_user_id, at)"
+                            " VALUES ('d1', :v, 1, 'f', '', :u, '2026-12-15 10:00:00')"
+                        ),
+                        {"v": version_id, "u": user_id},
+                    )
+                row = "d1"
+            with engine.begin() as connection, pytest.raises(DBAPIError, match="append-only"):
+                connection.execute(  # the names are this test's own constants
+                    text(f"UPDATE {table} SET id = id || 'x' WHERE id = '{row}'")  # noqa: S608
+                )
+            with engine.begin() as connection, pytest.raises(DBAPIError, match="append-only"):
+                connection.execute(text(f"DELETE FROM {table} WHERE id = '{row}'"))  # noqa: S608
+        with engine.begin() as connection:  # a keep can name the snapshot it accepted
+            connection.execute(
+                text(
+                    "INSERT INTO asset_reviews (id, asset_version_id, seq, decision, comment,"
+                    " reviewer_user_id, at, baseline_snapshot_id, baseline_tier_key)"
+                    " VALUES ('r2', :v, 2, 'keep_current', 'ok', :u, '2026-12-15 11:00:00', :s, 'tier_big')"
+                ),
+                {"v": version_id, "u": user_id, "s": snapshot_id},
+            )
     finally:
         engine.dispose()
 

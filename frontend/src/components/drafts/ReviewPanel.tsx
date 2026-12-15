@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type FormEvent } from "react";
-import type { AssetSummary, ReviewDecision } from "@/api/types";
+import type { AssetSummary, ReviewAction } from "@/api/types";
 import { ErrorAlert, FieldLabel, PermissionNote } from "@/components/solutions/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,7 @@ import { DECISION_DONE, DECISION_PAST, REVIEW_STATE, roleNames } from "@/lib/rev
 import { formatDateTime } from "@/lib/time";
 
 /** The two decisions that need a comment, so they open a dialog. Approving is one button. */
-type CommentedDecision = Exclude<ReviewDecision, "approve">;
+type CommentedDecision = Exclude<ReviewAction, "approve">;
 
 const DIALOG: Record<
   CommentedDecision,
@@ -41,7 +41,7 @@ const DIALOG: Record<
   },
 };
 
-const ACTION: Record<ReviewDecision, string> = {
+const ACTION: Record<ReviewAction, string> = {
   approve: "approve draft",
   request_changes: "request changes",
   reopen: "reopen approval",

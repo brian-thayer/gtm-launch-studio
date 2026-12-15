@@ -127,6 +127,8 @@ def test_summarize_lists_every_status_in_order_with_zero_counts() -> None:
         (CellStatus.READY_FOR_REVIEW, 0),
         (CellStatus.CHANGES_REQUESTED, 0),
         (CellStatus.APPROVED, 0),
+        (CellStatus.NEEDS_UPDATE, 0),
+        (CellStatus.APPROVED_NEEDS_UPDATE, 0),
     ]
     assert [c.label for c in result.counts_by_status] == [STATUS_LABELS[s] for s in STATUS_ORDER]
 

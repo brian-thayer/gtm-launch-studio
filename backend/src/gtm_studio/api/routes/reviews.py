@@ -13,6 +13,7 @@ from gtm_studio.api.deps import ReviewServiceDep
 from gtm_studio.api.schemas.reviews import ReviewEntryResponse, ReviewRequest, ReviewResultResponse
 from gtm_studio.auth.deps import require
 from gtm_studio.domain.identity import Actor, Permission
+from gtm_studio.domain.review import Decision
 
 router = APIRouter(tags=["reviews"])
 
@@ -41,7 +42,9 @@ def review_version(
     """Approve a draft, ask for changes, or reopen an approval. Only a holder of one of the asset's approver
     roles may (an administrator is not one unless they also hold the role). A new draft always starts ready
     for review: an approval belongs to one version. Asking for changes or reopening needs a comment."""
-    return ReviewResultResponse.from_decided(reviews.decide(actor, version_id, body.decision, body.comment))
+    return ReviewResultResponse.from_decided(
+        reviews.decide(actor, version_id, Decision(body.decision), body.comment)
+    )
 
 
 @router.get(

@@ -209,6 +209,8 @@ def test_the_board_of_eleven_imported_solutions_at_mixed_tiers(login_as: LoginAs
         "ready_for_review": 0,
         "changes_requested": 0,
         "approved": 0,
+        "needs_update": 0,
+        "approved_needs_update": 0,
     }
     assert board["summary"]["plannable"] == 23 and board["summary"]["percent_done"] == 0
     cell = board["cells"][0]
@@ -225,7 +227,12 @@ def test_the_board_of_eleven_imported_solutions_at_mixed_tiers(login_as: LoginAs
         "reviewed_by",
         "reviewed_at",
         "can_review",
+        "severity",
+        "deferred",
+        "stale_since",
+        "last_change_by",
     }
+    assert cell["severity"] is None and cell["deferred"] is False  # nothing drafted, nothing stale
     assert cell["drafted_by"] is None and cell["version"] is None
     assert cell["reviewed_by"] is None and cell["can_review"] is False  # nothing drafted, nothing to review
     # a column a solution's plan lacks has no cell: the last solution has no tier, so one cell

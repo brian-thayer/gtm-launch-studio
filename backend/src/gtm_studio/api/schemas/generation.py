@@ -6,6 +6,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from gtm_studio.api.schemas.freshness import FreshnessSummaryResponse
 from gtm_studio.api.schemas.reviews import PersonResponse, RoleRefResponse
 from gtm_studio.domain.drafting import TierRecommendation
 from gtm_studio.domain.jobs import JobStatus, JobView
@@ -126,7 +127,13 @@ class VersionSummaryResponse(_FromDomain):
     created_at: datetime
     tier_key: str | None
     created_by_user_id: str | None
-    context_changed: bool  # a hint: the facts differ from the ones this draft used. It starts nothing.
+    freshness: FreshnessSummaryResponse = Field(
+        description="Whether what the draft was written from has changed in a way that touches it, and how "
+        "much. Advice: it starts nothing."
+    )
+    context_changed: bool = Field(
+        description="Alias of `freshness.stale`, kept for one step. It starts nothing."
+    )
     checks: ChecksResponse
     missing_inputs: int
     review_state: ReviewState = Field(description="Where this version stands with its reviewers.")

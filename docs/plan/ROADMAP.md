@@ -104,7 +104,7 @@ The dashboard lists the user's launches with aggregate readiness. Every signed-i
 | S16c | Open launches: every signed-in person sees and works on every launch; near matches need a choice (ADR-0011, from checkpoint L1 feedback) | done | S27f | |
 | S36 | Review state machine and approvals by the approver role (moved from M5) | done (2026-12-15; any holder of the approver role approves, no team requirement; only `product` sets a tier in the real catalog) | S32c | |
 | S38b | Review in the app: approve, request changes, reopen, "Ready for my review" (moved from M5) | done | S36, S27f | |
-| S37 | Freshness: impact and severity, Keep current draft, Defer, Update with what changed (moved from M5) | todo | S36, S17c | **set the severity thresholds** |
+| S37 | Freshness: impact and severity, Keep current draft, Defer, Update with what changed (moved from M5) | done | S36, S17c | **set the severity thresholds** (the card's defaults are in; tune `config/freshness.yaml`) |
 | S38c | Freshness in the app: severity on the board, import impact, keep, defer, selective update | todo | S37, S38b | |
 | S46a | Team launch demo story, seed and multi-user e2e (**checkpoint L2**) | todo | S38c | **review; approve an optional small real Bedrock run** |
 

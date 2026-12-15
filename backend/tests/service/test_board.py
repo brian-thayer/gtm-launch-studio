@@ -19,6 +19,7 @@ import pytest
 from sqlalchemy import Engine, event, func, select
 from sqlalchemy.orm import Session
 
+from gtm_studio.adapters.freshness import load_freshness_rules
 from gtm_studio.adapters.launches import load_launch_naming
 from gtm_studio.adapters.llm import MockLLM
 from gtm_studio.audit.context import RequestContext, reset_request_context, set_request_context
@@ -44,6 +45,7 @@ from gtm_studio.services.board import (
 )
 from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.context import ContextService
+from gtm_studio.services.freshness import FreshnessService
 from gtm_studio.services.identity import IdentityService, SeedSummary
 from gtm_studio.services.jobs import JobService
 from gtm_studio.services.launches import LaunchService
@@ -117,12 +119,17 @@ class World:
     launches: LaunchService
     solutions: SolutionService
 
+    @property
+    def freshness(self) -> FreshnessService:
+        return _freshness(self.uow_factory, self.catalog, self.context, self.settings)
+
     def with_cap(self, max_jobs: int, review_above: int = 100) -> BoardService:
         return BoardService(
             self.uow_factory,
             self.catalog,
             self.jobs,
             self.context,
+            self.freshness,
             max_jobs=max_jobs,
             review_above=review_above,
         )
@@ -177,6 +184,12 @@ class World:
             return source.id
 
 
+def _freshness(
+    uow_factory: UnitOfWorkFactory, catalog: CatalogService, context: ContextService, settings: Settings
+) -> FreshnessService:
+    return FreshnessService(uow_factory, catalog, context, load_freshness_rules(settings.freshness_file))
+
+
 @pytest.fixture
 def world(uow_factory: UnitOfWorkFactory, settings: Settings) -> World:
     catalog = CatalogService(FileCatalogSource(settings.catalog_dir), uow_factory)
@@ -190,7 +203,15 @@ def world(uow_factory: UnitOfWorkFactory, settings: Settings) -> World:
         catalog,
         context,
         jobs,
-        BoardService(uow_factory, catalog, jobs, context, max_jobs=40, review_above=100),
+        BoardService(
+            uow_factory,
+            catalog,
+            jobs,
+            context,
+            _freshness(uow_factory, catalog, context, settings),
+            max_jobs=40,
+            review_above=100,
+        ),
         LaunchService(uow_factory, NAMING),
         SolutionService(uow_factory, catalog),
     )
@@ -332,6 +353,7 @@ def test_a_planned_asset_the_catalog_has_no_type_for_is_not_available(
         catalog,
         JobService(world.uow_factory, catalog, context),
         context,
+        _freshness(world.uow_factory, catalog, context, world.settings),
         max_jobs=40,
         review_above=100,
     )
@@ -495,6 +517,7 @@ def test_the_board_needs_a_loaded_catalog(world: World, pmm: Actor, no_catalog_s
         empty,
         JobService(world.uow_factory, empty, context),
         context,
+        _freshness(world.uow_factory, empty, context, world.settings),
         max_jobs=40,
         review_above=100,
     )
@@ -865,6 +888,8 @@ def test_a_request_writes_one_launch_event_with_counts_and_the_per_job_events(
         "skipped": 0,
         "named_solutions": True,
         "named_assets": False,
+        "min_severity": None,
+        "include_deferred": None,
     }
     assert sum(e.action == AuditAction.JOB_ENQUEUED for e in events) == 5
     assert sum(e.action == AuditAction.GENERATION_REQUESTED for e in events) == 2

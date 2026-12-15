@@ -147,6 +147,66 @@
         "title": "ActivityPage",
         "type": "object"
       },
+      "AddedFactResponse": {
+        "description": "A fact the asset type asks for that the draft didn't have.",
+        "properties": {
+          "added_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "context_key": {
+            "title": "Context Key",
+            "type": "string"
+          },
+          "import_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Import Id"
+          },
+          "keypath": {
+            "title": "Keypath",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "keypath",
+          "label",
+          "context_key",
+          "added_by",
+          "import_id",
+          "at"
+        ],
+        "title": "AddedFactResponse",
+        "type": "object"
+      },
       "AliasAdd": {
         "properties": {
           "aha_value": {
@@ -683,6 +743,11 @@
             "title": "Can Review",
             "type": "boolean"
           },
+          "deferred": {
+            "description": "True while a person's choice to wait on the update holds.",
+            "title": "Deferred",
+            "type": "boolean"
+          },
           "drafted_at": {
             "anyOf": [
               {
@@ -729,6 +794,17 @@
             "title": "Label",
             "type": "string"
           },
+          "last_change_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftedByResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who made the latest change that made the draft stale, when it is known."
+          },
           "reviewed_at": {
             "anyOf": [
               {
@@ -752,9 +828,39 @@
             ],
             "description": "Who made the newest draft's latest decision: approved it, asked for changes or reopened it. Null until someone has."
           },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "minor",
+                  "moderate",
+                  "major"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How out of date the newest draft is, when it is stale and nobody has kept it (S37). Null for a fresh draft. Advice: it never starts a draft.",
+            "title": "Severity"
+          },
           "solution_id": {
             "title": "Solution Id",
             "type": "string"
+          },
+          "stale_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the earliest change that made it stale was made.",
+            "title": "Stale Since"
           },
           "status": {
             "$ref": "#/components/schemas/CellStatus"
@@ -795,7 +901,11 @@
           "drafted_at",
           "reviewed_by",
           "reviewed_at",
-          "can_review"
+          "can_review",
+          "severity",
+          "deferred",
+          "stale_since",
+          "last_change_by"
         ],
         "title": "BoardCellResponse",
         "type": "object"
@@ -1201,7 +1311,9 @@
           "draft_failed",
           "ready_for_review",
           "changes_requested",
-          "approved"
+          "approved",
+          "needs_update",
+          "approved_needs_update"
         ],
         "title": "CellStatus",
         "type": "string"
@@ -1412,14 +1524,34 @@
         "type": "object"
       },
       "Decision": {
-        "description": "What a reviewer does. S37 adds ``keep_current``.",
+        "description": "What a reviewer does. ``keep_current`` (S37) is not a move: it leaves the state as it is and records\nthat the person accepted the draft against today's facts (``ReviewRecord.baseline_snapshot_id``).",
         "enum": [
           "approve",
           "request_changes",
-          "reopen"
+          "reopen",
+          "keep_current"
         ],
         "title": "Decision",
         "type": "string"
+      },
+      "DeferRequest": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 10000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional: why you are waiting. Stored with the deferral, never in the audit trail.",
+            "title": "Reason"
+          }
+        },
+        "title": "DeferRequest",
+        "type": "object"
       },
       "DevLoginRequest": {
         "properties": {
@@ -1638,6 +1770,329 @@
           "context_key"
         ],
         "title": "FactResponse",
+        "type": "object"
+      },
+      "FreshnessActionResponse": {
+        "description": "A keep or a deferral, naming the person behind it.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "by": {
+            "$ref": "#/components/schemas/PersonResponse"
+          },
+          "kind": {
+            "enum": [
+              "keep",
+              "defer"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "reason",
+          "by",
+          "at"
+        ],
+        "title": "FreshnessActionResponse",
+        "type": "object"
+      },
+      "FreshnessFactChangeResponse": {
+        "description": "One cited fact that changed or was removed, and who did it.",
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "change_ratio": {
+            "description": "How different the text is: 0 the same, 1 nothing in common.",
+            "title": "Change Ratio",
+            "type": "number"
+          },
+          "changed_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when no person supplied it."
+          },
+          "import_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Aha! import that wrote it, when one did.",
+            "title": "Import Id"
+          },
+          "keypath": {
+            "title": "Keypath",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "changed",
+              "removed"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "new": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The value now. Null for a removed fact.",
+            "title": "New"
+          },
+          "old": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The value the draft was measured against.",
+            "title": "Old"
+          }
+        },
+        "required": [
+          "keypath",
+          "label",
+          "kind",
+          "old",
+          "new",
+          "change_ratio",
+          "changed_by",
+          "import_id",
+          "at"
+        ],
+        "title": "FreshnessFactChangeResponse",
+        "type": "object"
+      },
+      "FreshnessResponse": {
+        "description": "The full freshness of one draft version.",
+        "properties": {
+          "added_required": {
+            "items": {
+              "$ref": "#/components/schemas/AddedFactResponse"
+            },
+            "title": "Added Required",
+            "type": "array"
+          },
+          "asset_key": {
+            "title": "Asset Key",
+            "type": "string"
+          },
+          "can_keep": {
+            "description": "True when the signed-in person holds an approver role for the asset and the newest draft is stale.",
+            "title": "Can Keep",
+            "type": "boolean"
+          },
+          "changed": {
+            "items": {
+              "$ref": "#/components/schemas/FreshnessFactChangeResponse"
+            },
+            "title": "Changed",
+            "type": "array"
+          },
+          "changed_count": {
+            "description": "Cited facts that changed or were removed.",
+            "title": "Changed Count",
+            "type": "integer"
+          },
+          "cited_total": {
+            "description": "Facts the draft cited.",
+            "title": "Cited Total",
+            "type": "integer"
+          },
+          "deferred": {
+            "description": "True while a person's choice to wait holds: it lapses when another change arrives.",
+            "title": "Deferred",
+            "type": "boolean"
+          },
+          "fingerprint": {
+            "description": "The same for the same set of changes: a deferral holds while it is.",
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "history": {
+            "description": "Every keep and deferral, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/FreshnessActionResponse"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "is_latest": {
+            "description": "Only the newest version of an asset can be kept or deferred.",
+            "title": "Is Latest",
+            "type": "boolean"
+          },
+          "removed": {
+            "items": {
+              "$ref": "#/components/schemas/FreshnessFactChangeResponse"
+            },
+            "title": "Removed",
+            "type": "array"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "minor",
+                  "moderate",
+                  "major"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for a fresh draft.",
+            "title": "Severity"
+          },
+          "solution_id": {
+            "title": "Solution Id",
+            "type": "string"
+          },
+          "stale": {
+            "description": "True when a fact the draft cited changed or was removed, a fact its asset type asks for was added, or the tier changed, and nobody has kept it as it is.",
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "stale_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the earliest change that makes it stale was made.",
+            "title": "Stale Since"
+          },
+          "tier_changed": {
+            "title": "Tier Changed",
+            "type": "boolean"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "version_id": {
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stale",
+          "severity",
+          "changed_count",
+          "cited_total",
+          "deferred",
+          "version_id",
+          "solution_id",
+          "asset_key",
+          "version",
+          "is_latest",
+          "stale_since",
+          "tier_changed",
+          "fingerprint",
+          "changed",
+          "removed",
+          "added_required",
+          "can_keep",
+          "history"
+        ],
+        "title": "FreshnessResponse",
+        "type": "object"
+      },
+      "FreshnessSummaryResponse": {
+        "description": "Whether a draft is stale, how severe, and how many of the facts it cited changed or left. Advice only:\nit never starts a draft.",
+        "properties": {
+          "changed_count": {
+            "description": "Cited facts that changed or were removed.",
+            "title": "Changed Count",
+            "type": "integer"
+          },
+          "cited_total": {
+            "description": "Facts the draft cited.",
+            "title": "Cited Total",
+            "type": "integer"
+          },
+          "deferred": {
+            "description": "True while a person's choice to wait holds: it lapses when another change arrives.",
+            "title": "Deferred",
+            "type": "boolean"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "minor",
+                  "moderate",
+                  "major"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for a fresh draft.",
+            "title": "Severity"
+          },
+          "stale": {
+            "description": "True when a fact the draft cited changed or was removed, a fact its asset type asks for was added, or the tier changed, and nobody has kept it as it is.",
+            "title": "Stale",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "stale",
+          "severity",
+          "changed_count",
+          "cited_total",
+          "deferred"
+        ],
+        "title": "FreshnessSummaryResponse",
         "type": "object"
       },
       "Gate": {
@@ -2000,6 +2455,48 @@
           "file"
         ],
         "title": "IconEntry",
+        "type": "object"
+      },
+      "ImpactAssetResponse": {
+        "properties": {
+          "asset_key": {
+            "title": "Asset Key",
+            "type": "string"
+          },
+          "changed_facts": {
+            "description": "Keypaths of the facts this import changed that touch it.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed Facts",
+            "type": "array"
+          },
+          "deferred": {
+            "title": "Deferred",
+            "type": "boolean"
+          },
+          "review_state": {
+            "$ref": "#/components/schemas/ReviewState"
+          },
+          "severity": {
+            "description": "The draft's severity now, over all its changes.",
+            "enum": [
+              "minor",
+              "moderate",
+              "major"
+            ],
+            "title": "Severity",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_key",
+          "severity",
+          "changed_facts",
+          "review_state",
+          "deferred"
+        ],
+        "title": "ImpactAssetResponse",
         "type": "object"
       },
       "ImportRecordResponse": {
@@ -2450,6 +2947,25 @@
         "title": "JobResponse",
         "type": "object"
       },
+      "KeepRequest": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 10000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required: say why the draft is still right. Stored with the keep, never in the audit trail.",
+            "title": "Reason"
+          }
+        },
+        "title": "KeepRequest",
+        "type": "object"
+      },
       "LaunchCreate": {
         "properties": {
           "description": {
@@ -2590,10 +3106,36 @@
             "title": "Dry Run",
             "type": "boolean"
           },
+          "include_deferred": {
+            "default": false,
+            "description": "With `needs_update`: also the drafts a person chose to wait on. They are left out by default.",
+            "title": "Include Deferred",
+            "type": "boolean"
+          },
+          "min_severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "minor",
+                  "moderate",
+                  "major"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `needs_update`: only drafts at this severity or worse. Omit for every severity.",
+            "title": "Min Severity"
+          },
           "scope": {
-            "const": "missing",
             "default": "missing",
-            "description": "`missing`: the assets that can be drafted and have neither a draft nor a job in flight.",
+            "description": "`missing`: the assets that can be drafted and have neither a draft nor a job in flight. `needs_update`: the stale drafts, drafted again from what changed (the old version stays; the new one starts ready for review).",
+            "enum": [
+              "missing",
+              "needs_update"
+            ],
             "title": "Scope",
             "type": "string"
           },
@@ -4141,8 +4683,14 @@
             "title": "Comment"
           },
           "decision": {
-            "$ref": "#/components/schemas/Decision",
-            "description": "`approve`, `request_changes` or `reopen`."
+            "description": "`approve`, `request_changes` or `reopen`. Keeping a stale draft as it is has its own route (`keep`).",
+            "enum": [
+              "approve",
+              "request_changes",
+              "reopen"
+            ],
+            "title": "Decision",
+            "type": "string"
           }
         },
         "required": [
@@ -4607,6 +5155,33 @@
           "launch_id"
         ],
         "title": "SolutionCreatedResponse",
+        "type": "object"
+      },
+      "SolutionImpactResponse": {
+        "description": "The assets of one solution that an import made stale.",
+        "properties": {
+          "assets": {
+            "items": {
+              "$ref": "#/components/schemas/ImpactAssetResponse"
+            },
+            "title": "Assets",
+            "type": "array"
+          },
+          "solution_id": {
+            "title": "Solution Id",
+            "type": "string"
+          },
+          "solution_name": {
+            "title": "Solution Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "solution_id",
+          "solution_name",
+          "assets"
+        ],
+        "title": "SolutionImpactResponse",
         "type": "object"
       },
       "SolutionLaunchSet": {
@@ -5404,6 +5979,7 @@
             "$ref": "#/components/schemas/ChecksResponse"
           },
           "context_changed": {
+            "description": "Alias of `freshness.stale`, kept for one step. It starts nothing.",
             "title": "Context Changed",
             "type": "boolean"
           },
@@ -5422,6 +5998,10 @@
               }
             ],
             "title": "Created By User Id"
+          },
+          "freshness": {
+            "$ref": "#/components/schemas/FreshnessSummaryResponse",
+            "description": "Whether what the draft was written from has changed in a way that touches it, and how much. Advice: it starts nothing."
           },
           "id": {
             "title": "Id",
@@ -5480,6 +6060,7 @@
           "created_at",
           "tier_key",
           "created_by_user_id",
+          "freshness",
           "context_changed",
           "checks",
           "missing_inputs",
@@ -6169,6 +6750,169 @@
         "summary": "Preview",
         "tags": [
           "aha"
+        ]
+      }
+    },
+    "/api/asset-versions/{version_id}/defer": {
+      "post": {
+        "description": "Choose to wait on a stale draft. It holds while the same changes are the only ones outstanding, and\nlapses when another change arrives. Anyone who can generate assets may. It starts no job.",
+        "operationId": "freshness_defer_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeferRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreshnessActionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such draft, or no catalog is loaded."
+          },
+          "409": {
+            "description": "Not the newest draft, or the draft is up to date and has nothing to defer."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Defer Update",
+        "tags": [
+          "freshness"
+        ]
+      }
+    },
+    "/api/asset-versions/{version_id}/freshness": {
+      "get": {
+        "description": "How out of date one draft is: each cited fact that changed or was removed (old value, new value, who\nchanged it, through which import and when), each new fact its asset asks for, a tier change, a severity\nand the history of keeps and deferrals. It writes nothing.",
+        "operationId": "freshness_get_freshness",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreshnessResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such draft, or no catalog is loaded."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Freshness",
+        "tags": [
+          "freshness"
+        ]
+      }
+    },
+    "/api/asset-versions/{version_id}/keep": {
+      "post": {
+        "description": "Keep the draft as it is. The facts and tier as they are now become what it is measured against, and\nany approval it has survives. Only a holder of one of the asset's approver roles may, and a reason is\nrequired. It starts no job.",
+        "operationId": "freshness_keep_current",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeepRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreshnessActionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "The person holds none of the asset's approver roles; the message names them."
+          },
+          "404": {
+            "description": "No such draft, or no catalog is loaded."
+          },
+          "409": {
+            "description": "Not the newest draft, a new draft is being made, or the draft is up to date and has nothing to keep."
+          },
+          "422": {
+            "description": "A reason is required."
+          }
+        },
+        "summary": "Keep Current",
+        "tags": [
+          "freshness"
         ]
       }
     },
@@ -7415,6 +8159,67 @@
         "summary": "Import Changes",
         "tags": [
           "imports"
+        ]
+      }
+    },
+    "/api/launches/{launch_id}/imports/{import_id}/impact": {
+      "get": {
+        "description": "Which assets of each of the launch's solutions this import made stale, with each one's severity now\nand the facts the import changed that touch it. It writes nothing and queues nothing.",
+        "operationId": "freshness_import_impact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "launch_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Launch Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SolutionImpactResponse"
+                  },
+                  "title": "Response Freshness Import Impact",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such launch or import, or an import that did not touch the launch."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Impact",
+        "tags": [
+          "freshness"
         ]
       }
     },

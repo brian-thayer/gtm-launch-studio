@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from gtm_studio.audit.sql_audit_log import SqlAuditLog
 from gtm_studio.db.repositories.aha import SqlAhaImportRepository, SqlAhaUploadRepository
 from gtm_studio.db.repositories.asset import SqlAssetRepository
+from gtm_studio.db.repositories.deferral import SqlDeferralRepository
 from gtm_studio.db.repositories.identity import SqlIdentityRepository
 from gtm_studio.db.repositories.job import SqlJobRepository
 from gtm_studio.db.repositories.launch import SqlLaunchRepository
@@ -24,7 +25,7 @@ class SqlUnitOfWork:
 
     Repositories and the audit log are built over ``session`` and exposed as properties (``identity``,
     ``audit``, ``llm_calls``, ``solutions``, ``launches``, ``context``, ``aha_uploads``, ``aha_imports``,
-    ``assets``, ``reviews``, ``jobs``), so an
+    ``assets``, ``reviews``, ``deferrals``, ``jobs``), so an
     audit event commits or rolls back with the change it records. Not reusable while entered, and not
     thread-safe: make one per use case through a ``UnitOfWorkFactory``.
     """
@@ -78,6 +79,10 @@ class SqlUnitOfWork:
     @property
     def reviews(self) -> SqlReviewRepository:
         return SqlReviewRepository(self.session)
+
+    @property
+    def deferrals(self) -> SqlDeferralRepository:
+        return SqlDeferralRepository(self.session)
 
     @property
     def jobs(self) -> SqlJobRepository:

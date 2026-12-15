@@ -278,9 +278,21 @@ def test_changed_context_is_a_hint_and_starts_nothing(
     )
     assert pmm.put(f"/api/solutions/{solution_id}/tier", json={"tier_key": "tier_small"}).status_code == 200
 
+    # Measured (S37): the note nobody cited changes nothing, the tier change makes the two drafts written for
+    # the old tier stale, and the asset that recommends a tier is not written for one.
+    changed = {
+        a["asset_key"]: a["latest"]["freshness"]
+        for a in pmm.get(f"/api/solutions/{solution_id}/assets").json()
+    }
+    assert {key: (f["stale"], f["severity"]) for key, f in changed.items()} == {
+        "brief": (True, "major"),
+        "classify": (False, None),
+        "deep_dive": (True, "major"),
+    }
     assert {
-        a["latest"]["context_changed"] for a in pmm.get(f"/api/solutions/{solution_id}/assets").json()
-    } == {True}
+        a["asset_key"]: a["latest"]["context_changed"]
+        for a in pmm.get(f"/api/solutions/{solution_id}/assets").json()
+    } == {"brief": True, "classify": False, "deep_dive": True}  # the alias of freshness.stale
     assert _job_count(migrated_engine) == jobs_before  # no job appeared
     assert _work(settings, times=2).calls == []  # and the worker has nothing to draft
 

@@ -1,6 +1,6 @@
 # S37: Freshness: impact and severity, Keep current draft, Defer, and Update with what changed
 
-Status: todo (revisit after checkpoint L1)
+Status: done
 Milestone: ML
 Depends on: S36, S17c
 Human in the loop: yes (set the severity rules and thresholds in `config/freshness.yaml`; the defaults below are a starting point)
@@ -94,3 +94,36 @@ uv run gtm openapi > ../frontend/openapi.json && cd ../frontend && npm run gen:a
 - A redline between versions (S38c, frontend over `rendered_md`).
 
 ## Notes
+
+- **Thresholds.** `config/freshness.yaml` holds the card's defaults unchanged (`major_if: [tier_changed, cited_fact_removed, required_context_added]`; moderate at 3 changed cited facts or a text change ratio of 0.4). The step was built on them so it could finish, and they are still **the team's to tune**: they are read on every request, so an edit applies at once. Nothing in code depends on the numbers (the unit tests read the shipped file).
+- **Deviations from the card**
+  - **`asset_reviews.baseline_tier_key`** was added beside `baseline_snapshot_id`: a keep must also accept a tier change, or a draft kept after one would be stale again at once. A keep of an asset that decides the tier ignores the tier, as the measure does.
+  - **`asset_deferrals.seq`** (unique per version) was added for ordering, because the Windows clock ties. A deferral's reason is optional; a keep's is required.
+  - **"Membership"** is dropped everywhere the card says it (ADR-0011, S16c): reading is open, deferring needs `asset:generate`, keeping needs the asset's approver role.
+  - **A keep of an up-to-date draft is a 409** (and so is a defer): there is nothing to accept. The card didn't say.
+  - **`ReviewService` takes its freshness check as an optional `StaleCheck`** (wired in `api.deps`), so older call sites and tests that build it alone still work. `DraftService` and `PackService` lost their `ContextService` parameter and take a `FreshnessService` instead.
+  - **`ReviewRequest.decision` is a `Literal` of the three real decisions**: `keep_current` has its own route and answers a 422 from the review route. The generated client's `ReviewDecision` still has it (history entries), so `api/types.ts` gained `ReviewAction`.
+  - **The "what changed" values are cut at 2,000 characters** each (`WHAT_CHANGED_VALUE_CHARS`) and the facts are named by label, never by `F:` ID, so the section can't be mistaken for a source of citations.
+  - **A tier change alone adds no `<what_changed>` section** (the tier is in the asset layer already). A redraft from a kept version is told about what changed since the keep only.
+  - **`changes_requested` plus stale keeps its status** (it is already waiting on the next draft), and a job in flight still shows `drafting`.
+  - **An import's impact matches by the import that wrote each change**, not by keypath, so an earlier import that first added a fact is not blamed when a later one changes it.
+  - **A schema-name guard** (`test_no_two_response_models_share_a_name`) was added after this step's `FactChangeResponse` collided with the imports API's and made FastAPI rename both: the new model is `FreshnessFactChangeResponse`.
+- **How the acceptance criteria were tested**
+  - The `multi_sheet.xlsx` criterion is `test_re_importing_a_changed_multi_sheet_workbook_marks_the_citing_drafts_stale_and_queues_nothing` (`tests/service/test_freshness_service.py`): the drafts that cite the edited cells are stale, the others are fresh and no job is queued.
+  - "Pat can't keep a PMM battlecard" is tested on `catalog_min`'s `brief` (a Product-role user gets a 403, the PMM keeps it), not on the real catalog's battlecard. `test_review_real_catalog.py` covers who approves on the real catalog, but not keeping.
+  - The severity cases are separate test functions in `tests/unit/test_freshness.py`, not one parametrized table.
+  - `keep_current` and `defer` check the newest version (and, for a keep, no job in flight) twice: once before measuring and once inside the write unit of work, so a redraft that arrives in between is a 409 and not a keep on an old version.
+- **A broken or missing `freshness.yaml` is a 422** on every route whose service depends on `get_freshness_service`: the board, the drafts list, review and pack routes, not only the freshness routes. The message names the file and the field.
+- **Frontend (the minimum the generated types forced).** `needs_update` and `approved_needs_update` have an icon and bar colour in `lib/board.ts`; `useDraftMissing` sends `include_deferred: false`; `ReviewAction`; test fixtures. The board draws the two statuses and filters on their chips. The viewer, severity words, keep, defer and the launch-wide update are **S38c**.
+- **Follow-ups**
+  - S38c: the whole UI (severity on the board, import impact, keep, defer, selective update) and the removal of the `context_changed` alias on drafts, the pack manifest and the API.
+  - The board has no `can_keep` per cell; the viewer reads it from `GET .../freshness`.
+  - The board's batch read loads the **full text** of the baseline and current facts of each solution to measure it. A launch of hundreds of solutions with large documents wants a hash-first read (compare `value_hash`, load text only for what changed).
+  - A launch-wide **retry of a `draft_failed` cell** is still not part of `needs_update` (S32c's note stands).
+  - **From the second review (non-blocking, narrow races and one hint):**
+    - A keep measures, builds today's snapshot, then writes. A change that lands in between joins the kept baseline while the audit event holds the earlier fingerprint. Fix: re-measure once the snapshot is built and answer 409 when the fingerprint moved. The approve check in `ReviewService` (`is_stale`, read apart from the write) has the same gap.
+    - `BoardService._fresh_for` keys freshness by (solution, asset), not by version. A redraft that lands between that read and the cells could show the new version the old version's staleness (and `generate` with `needs_update` could queue a draft that was just redrafted). Fix: carry `version_id` in `Measured` and ignore an entry whose version isn't the cell's.
+    - A broken `freshness.yaml` makes `GET /api/launches` (the dashboard) a 422, because the board service now depends on the freshness service. The dashboard could fall back to the summaries without freshness.
+    - `VersionFreshness.can_keep` ignores a job in flight, so it can say true while the keep answers 409. S38c should add the check when it uses the flag.
+    - The step ran well over its size budget (about 2,100 lines of source against 700 to 900). The card allowed splitting "Update with what changed" into S37b; everything built is in scope.
+  - The access matrix has to remove the note the classify draft cited before it can test a keep; if the matrix gains a way to edit a fact over HTTP, use it.

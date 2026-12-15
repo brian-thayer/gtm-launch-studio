@@ -1,0 +1,22 @@
+# Freshness thresholds (S37, ADR-0003, ADR-0010). The API reads this file on every request, so an edit applies
+# at once (the worker doesn't read it: it never decides what is stale). These numbers are a starting point for
+# the team to tune (TODO(confirm): who sets them, and whether three changed facts is the right line for
+# "moderate").
+#
+# A draft is stale when a fact it cited changed or was removed, when a fact its asset type lists in
+# `required_context` was added, or when the solution's tier changed. A change to any other fact leaves it fresh.
+# Severity only filters and sorts: it never starts a draft (the person asks for one).
+
+# Any one of these makes a stale draft "major". Allowed values: tier_changed, cited_fact_removed,
+# required_context_added.
+major_if:
+  - tier_changed
+  - cited_fact_removed
+  - required_context_added
+
+# Otherwise a stale draft is "moderate" when either line is crossed, and "minor" when neither is.
+moderate_if:
+  # How many cited facts changed (a removed one counts as changed).
+  cited_facts_changed_at_least: 3
+  # How different the most-changed cited fact's text is, from 0 (the same) to 1 (nothing in common).
+  any_change_ratio_at_least: 0.4

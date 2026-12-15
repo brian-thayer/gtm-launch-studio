@@ -4,9 +4,11 @@ assets a launch's members could approve (S32c, ADR-0010). Pure: no IO, no framew
 A **cell** is the status of one (solution, asset) pair, derived from three facts and nothing else: whether the
 planner can draft the asset, whether a draft exists, and what the newest drafting job is doing. Code decides,
 not a model (invariant 1). A draft's status is its review state (S36: ready for review, changes requested,
-approved). The freshness statuses (needs update, S37) are new ``CellStatus`` members plus a label each:
-``STATUS_LABELS`` and ``STATUS_ORDER`` are the only places that list them, so the counts, the board and the
-labels follow.
+approved). A draft that is **stale** (S37: what it was written from changed in a way that touches it, and
+nobody kept it) shows as ``needs_update``, or ``approved_needs_update`` when it was approved; the cell also
+says how severe, whether a person chose to wait, since when and who made the latest change. A kept draft is
+not stale. ``STATUS_LABELS`` and ``STATUS_ORDER`` are the only places that list the statuses, so the counts,
+the board and the labels follow.
 """
 
 from collections.abc import Collection, Iterable, Mapping
@@ -16,6 +18,7 @@ from enum import StrEnum
 from typing import Literal
 
 from gtm_studio.domain.catalog import Catalog
+from gtm_studio.domain.freshness import Severity
 from gtm_studio.domain.jobs import JobStatus
 from gtm_studio.domain.planner import PlanItem
 from gtm_studio.domain.review import DECISIONS_OPEN_TO_A_REVIEWER, ReviewRecord, ReviewState
@@ -31,6 +34,10 @@ class CellStatus(StrEnum):
     READY_FOR_REVIEW = "ready_for_review"  # a draft exists and nobody has decided on it (or it was reopened)
     CHANGES_REQUESTED = "changes_requested"  # a reviewer sent the newest draft back: it waits for a redraft
     APPROVED = "approved"  # a reviewer approved the newest draft
+    NEEDS_UPDATE = (
+        "needs_update"  # a draft nobody has approved, and what it was written from has changed (S37)
+    )
+    APPROVED_NEEDS_UPDATE = "approved_needs_update"  # an approved draft whose source facts have changed (S37)
 
 
 STATUS_LABELS: Mapping[CellStatus, str] = {
@@ -41,6 +48,8 @@ STATUS_LABELS: Mapping[CellStatus, str] = {
     CellStatus.READY_FOR_REVIEW: "Ready for review",
     CellStatus.CHANGES_REQUESTED: "Changes requested",
     CellStatus.APPROVED: "Approved",
+    CellStatus.NEEDS_UPDATE: "Needs update",
+    CellStatus.APPROVED_NEEDS_UPDATE: "Approved, needs update",
 }
 """Sentence case, as every label in the UI (``docs/ux-content-rules.md``). One entry per ``CellStatus``."""
 
@@ -48,7 +57,15 @@ STATUS_ORDER: tuple[CellStatus, ...] = tuple(CellStatus)
 """The order counts are listed in: the order of the enum, which is the order of the work."""
 
 DONE_STATUSES: frozenset[CellStatus] = frozenset({CellStatus.APPROVED})
-"""The statuses that count as done: approved (S37 adds "and current")."""
+"""The statuses that count as done: approved **and current**. An approved draft that went stale is
+``approved_needs_update`` and is not done until it is updated or kept."""
+
+_STALE_OF: Mapping[CellStatus, CellStatus] = {
+    CellStatus.READY_FOR_REVIEW: CellStatus.NEEDS_UPDATE,
+    CellStatus.APPROVED: CellStatus.APPROVED_NEEDS_UPDATE,
+}
+"""A stale draft's status, by the status its review would give it. ``changes_requested`` stays as it is: the
+reviewer already asked for a redraft."""
 
 _STATUS_OF_REVIEW: Mapping[ReviewState, CellStatus] = {
     ReviewState.READY_FOR_REVIEW: CellStatus.READY_FOR_REVIEW,
@@ -57,7 +74,11 @@ _STATUS_OF_REVIEW: Mapping[ReviewState, CellStatus] = {
 }
 
 _NOT_DRAFTABLE = frozenset({CellStatus.NOT_AVAILABLE})
-_REVIEWABLE_STATUSES = frozenset(_STATUS_OF_REVIEW[state] for state in DECISIONS_OPEN_TO_A_REVIEWER)
+_REVIEWABLE_STATUSES = frozenset(
+    status
+    for state in DECISIONS_OPEN_TO_A_REVIEWER
+    for status in (_STATUS_OF_REVIEW[state], _STALE_OF[_STATUS_OF_REVIEW[state]])
+)
 _IN_FLIGHT: frozenset[JobStatus] = frozenset({"queued", "running"})
 
 
@@ -71,6 +92,22 @@ class VersionInfo:
     version: int
     drafted_by_user_id: str | None  # None when the system drafted it (the command line)
     drafted_at: datetime
+    # What freshness (S37) measures the draft by, without loading its content: the snapshot it was written
+    # from, the tier it was written for and the facts it cited as ``(fact ID, value hash)`` pairs.
+    snapshot_id: str = ""
+    tier_key: str | None = None
+    manifest: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class StaleInfo:
+    """What a cell says about a stale draft (S37). ``deferred`` is true while a person's choice to wait
+    holds."""
+
+    severity: Severity
+    deferred: bool
+    stale_since: datetime | None
+    last_change_by_user_id: str | None
 
 
 @dataclass(frozen=True)
@@ -93,6 +130,10 @@ class Cell:
     drafted_at: datetime | None = None
     reviewed_by_user_id: str | None = None  # who made the newest draft's latest decision, once someone has
     reviewed_at: datetime | None = None
+    severity: Severity | None = None  # set when the draft is stale (S37), whatever its status says
+    deferred: bool = False
+    stale_since: datetime | None = None
+    last_change_by_user_id: str | None = None
 
     @property
     def label(self) -> str:
@@ -111,6 +152,7 @@ def cell_status(
     latest: VersionInfo | None,
     job: JobInfo | None,
     review: ReviewRecord | None = None,
+    stale: StaleInfo | None = None,
 ) -> Cell:
     """The cell for one plan item. In order:
 
@@ -122,6 +164,10 @@ def cell_status(
        ``job_status`` says the newest job failed.
     4. A failed job with no draft is ``draft_failed``.
     5. Anything else is ``to_draft``.
+
+    ``stale`` (S37) is the freshness of the newest draft when it is stale and not kept. It turns
+    ``ready_for_review`` into ``needs_update`` and ``approved`` into ``approved_needs_update``, and the cell
+    carries its severity, deferral, date and the person behind the latest change whatever the status.
     """
     job_status = job.status if job is not None else None
     if item.status != "plannable":
@@ -130,6 +176,8 @@ def cell_status(
         status = CellStatus.DRAFTING
     elif latest is not None:
         status = _STATUS_OF_REVIEW[review.state] if review is not None else CellStatus.READY_FOR_REVIEW
+        if stale is not None:
+            status = _STALE_OF.get(status, status)
     elif job_status == "failed":
         status = CellStatus.DRAFT_FAILED
     else:
@@ -144,6 +192,10 @@ def cell_status(
         drafted_at=latest.drafted_at if latest else None,
         reviewed_by_user_id=review.reviewer_user_id if latest and review else None,
         reviewed_at=review.at if latest and review else None,
+        severity=stale.severity if latest and stale else None,
+        deferred=stale.deferred if latest and stale else False,
+        stale_since=stale.stale_since if latest and stale else None,
+        last_change_by_user_id=stale.last_change_by_user_id if latest and stale else None,
     )
 
 

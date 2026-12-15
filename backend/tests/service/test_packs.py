@@ -17,12 +17,15 @@ from gtm_studio.db.models.audit import AuditEvent
 from gtm_studio.db.models.job import Job
 from gtm_studio.db.models.llm import LlmCall
 from gtm_studio.domain.asset import DRAFT_STATUS
+from gtm_studio.domain.clock import utcnow
 from gtm_studio.domain.errors import NotFoundError
+from gtm_studio.domain.freshness import FreshnessRules
 from gtm_studio.domain.identity import Actor
 from gtm_studio.domain.pack import FAMILY_NOT_SUPPORTED, NOT_DEFINED, NOT_DRAFTED, TYPE_DROPPED, PackContents
 from gtm_studio.domain.solution import Solution
 from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.context import ContextService
+from gtm_studio.services.freshness import FreshnessService
 from gtm_studio.services.identity import IdentityService, SeedSummary
 from gtm_studio.services.jobs import JobService
 from gtm_studio.services.packs import PackService
@@ -48,9 +51,14 @@ def _catalog(uow_factory: UnitOfWorkFactory, root: Path) -> CatalogService:
     return service
 
 
-def _packs(uow_factory: UnitOfWorkFactory, catalog: CatalogService) -> PackService:
+def _packs(uow_factory: UnitOfWorkFactory, catalog: CatalogService, rules: FreshnessRules) -> PackService:
     context = ContextService(uow_factory, catalog=catalog)
-    return PackService(uow_factory, catalog, context, JobService(uow_factory, catalog, context))
+    return PackService(
+        uow_factory,
+        catalog,
+        JobService(uow_factory, catalog, context),
+        FreshnessService(uow_factory, catalog, context, rules),
+    )
 
 
 @pytest.fixture
@@ -59,8 +67,10 @@ def catalog(uow_factory: UnitOfWorkFactory, catalog_min_dir: Path) -> CatalogSer
 
 
 @pytest.fixture
-def packs(uow_factory: UnitOfWorkFactory, catalog: CatalogService) -> PackService:
-    return _packs(uow_factory, catalog)
+def packs(
+    uow_factory: UnitOfWorkFactory, catalog: CatalogService, freshness_rules: FreshnessRules
+) -> PackService:
+    return _packs(uow_factory, catalog, freshness_rules)
 
 
 @pytest.fixture
@@ -204,9 +214,18 @@ def test_a_draft_says_when_the_context_has_changed_since(
     solution = draft(["brief"])
     assert [a.context_changed for a in packs.gather(solution.id).assets] == [False]
 
+    # Measured, not the whole snapshot (S37): a fact the draft did not cite changes nothing ...
     ContextService(uow_factory, catalog=catalog).add_note(pmm, solution.id, "A new fact.", "More")
+    assert [a.context_changed for a in packs.gather(solution.id).assets] == [False]
 
-    assert [a.context_changed for a in packs.gather(solution.id).assets] == [True]
+    # ... and a fact it cited does, with its severity beside the flag.
+    with uow_factory() as uow:
+        source = uow.context.add_source(solution.id, "aha_file", "export.csv", pmm.id, at=utcnow())
+        uow.context.add_fact_version(
+            solution.id, "note.1", source_id=source.id, label="What changes", value="Agents can pause a call."
+        )
+    (asset,) = packs.gather(solution.id).assets
+    assert (asset.context_changed, asset.freshness.stale, asset.freshness.severity) == (True, True, "minor")
 
 
 def test_gathering_writes_nothing_and_starts_nothing(
@@ -248,6 +267,7 @@ def test_an_asset_the_catalog_cannot_draft_says_why(
     tmp_path: Path,
     pmm: Actor,
     settings: Settings,
+    freshness_rules: FreshnessRules,
 ) -> None:
     """``deep_dive`` has no folder in one catalog and an output family with no schema in another."""
 
@@ -271,7 +291,7 @@ def test_an_asset_the_catalog_cannot_draft_says_why(
         solution = solutions.set_tier(pmm, solutions.create(pmm, "Recording pause").id, "tier_big")
         context.add_note(pmm, solution.id, "Agents can pause.", "What changes")
 
-        contents = _packs(uow_factory, catalog).gather(solution.id)
+        contents = _packs(uow_factory, catalog, freshness_rules).gather(solution.id)
 
         assert {m.asset_key: m.reason for m in contents.missing}["deep_dive"] == reason
 
@@ -282,6 +302,7 @@ def test_a_draft_whose_asset_type_the_catalog_has_dropped_is_listed_not_packed(
     draft: Callable[..., Solution],
     catalog_min_dir: Path,
     tmp_path: Path,
+    freshness_rules: FreshnessRules,
 ) -> None:
     solution = draft()
     assert [a.asset_key for a in packs.gather(solution.id).assets] == PLAN
@@ -289,7 +310,11 @@ def test_a_draft_whose_asset_type_the_catalog_has_dropped_is_listed_not_packed(
     def drop_folder(root: Path) -> None:
         shutil.rmtree(root / "asset_types" / "deep_dive")
 
-    later = _packs(uow_factory, _catalog(uow_factory, _edited_copy(catalog_min_dir, tmp_path, drop_folder)))
+    later = _packs(
+        uow_factory,
+        _catalog(uow_factory, _edited_copy(catalog_min_dir, tmp_path, drop_folder)),
+        freshness_rules,
+    )
     contents = later.gather(solution.id)
 
     assert [a.asset_key for a in contents.assets] == ["brief", "classify"]

@@ -21,6 +21,7 @@ from sqlalchemy import Engine
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
+from gtm_studio.adapters.freshness import load_freshness_rules
 from gtm_studio.api.app import create_app
 from gtm_studio.api.introspection import RouteInfo, list_routes
 from gtm_studio.audit.logging import QUIET_LIBRARIES, StderrHandler, configure_logging
@@ -30,6 +31,7 @@ from gtm_studio.db.engine import make_engine, make_session_factory, sqlite_file
 from gtm_studio.db.migrate import upgrade
 from gtm_studio.db.uow import SqlUnitOfWork
 from gtm_studio.domain.catalog import Catalog
+from gtm_studio.domain.freshness import FreshnessRules
 from gtm_studio.render import pdf as render_pdf_module
 from gtm_studio.services.identity import IdentityService, SeedSummary
 from gtm_studio.services.ports import UnitOfWork, UnitOfWorkFactory
@@ -112,6 +114,12 @@ def settings(tmp_path: Path) -> Settings:
         storage_dir=tmp_path / "storage",
         catalog_dir=CATALOG_MIN,
     )
+
+
+@pytest.fixture
+def freshness_rules(settings: Settings) -> FreshnessRules:
+    """The real ``config/freshness.yaml``: what the tests mean by "the config defaults" (S37)."""
+    return load_freshness_rules(settings.freshness_file)
 
 
 @pytest.fixture

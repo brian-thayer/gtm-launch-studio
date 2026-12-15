@@ -231,6 +231,8 @@ def generate_for_launch(
         solution_ids=tuple(body.solution_ids) if body.solution_ids is not None else None,
         asset_keys=tuple(body.asset_keys) if body.asset_keys is not None else None,
         dry_run=body.dry_run,
+        min_severity=body.min_severity,
+        include_deferred=body.include_deferred,
     )
     result = boards.generate(actor, launch_id, request)
     if body.dry_run:

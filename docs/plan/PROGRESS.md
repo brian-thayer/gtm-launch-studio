@@ -1295,3 +1295,28 @@ Built after four decisions by the user, all the recommended option (recorded in 
   - from `backend/`: `uv run gtm db upgrade` (head `0015_asset_reviews`, no new migration); `uv run pytest -o addopts="" -m "not bedrock" -q` 2226 passed, 4 skipped, 1 deselected (2224 before this step; 2 new in `test_reviews_api.py`); `uv run ruff check .` clean; `uv run ruff format --check .` 303 files formatted; `uv run pyright` 0 errors; `uv run lint-imports` 5 kept, 0 broken;
   - `uv run gtm openapi > ../frontend/openapi.json` then `npm run gen:api` (committed; `test_openapi_contract` passes);
   - from `frontend/`: `npm run test` 28 files, 387 passed (365 before; 15 in the new `ReviewPanel.test.tsx`, 5 in `BoardTab.test.tsx`, 2 in `HomePage.test.tsx`); `npm run lint`, `npm run typecheck` and `npm run format:check` clean; `npm run e2e` 16 passed (ports 8000 and 5173 were free, so it ran on its own `storage/e2e.db`; the new `review.spec.ts` passed on its first run).
+
+## S37 Freshness: impact and severity, Keep current draft, Defer, and Update with what changed (2026-12-15)
+
+- Built:
+  - **Measured freshness** (`domain/freshness.py`, pure): a draft is stale when a fact it cited changed or left, a fact its asset asks for (`required_context`) arrived, or the tier changed. A change to any other fact leaves it fresh (the old whole-snapshot hint called it stale). Each change names the person, the import and the time. The baseline is the draft's snapshot, or the snapshot and tier a keep recorded. A fingerprint over the changes lets a deferral lapse when another change arrives.
+  - **Severity from `config/freshness.yaml`** (`minor`, `moderate`, `major`; the card's defaults, read on every request, advice only). A loader in `adapters/freshness/` names the file and field on a fault.
+  - **Keep and defer** (`services/freshness.py`, migration `0016`): a keep belongs to the asset's approver role, needs a reason, moves the baseline and leaves an approval standing; a defer is for anyone who can generate. Both are audited, append-only and start no job. Approving a stale, unkept draft is a 409.
+  - **The board and lists**: `needs_update` and `approved_needs_update` cells with severity, deferred, since when and who; `freshness` on every draft summary and in the pack manifest (`context_changed` stays one step as an alias); all read in a fixed number of queries.
+  - **Launch-wide update**: `generate` scope `needs_update` with `min_severity` and `include_deferred`, same cap and dry run. A redraft reads a `<what_changed>` section (old and new value by label) after the cache breakpoints, so the cached prefix is unchanged.
+  - **Routes**: `GET /api/asset-versions/{id}/freshness`, `POST .../keep`, `POST .../defer`, `GET /api/launches/{id}/imports/{import_id}/impact`. OpenAPI and the client regenerated; the frontend got only what the new types forced (the board's two statuses and the `include_deferred` field). The UI is S38c.
+  - Docs: a **Freshness** section in `backend/CLAUDE.md`, `frontend/CLAUDE.md`, the README config table (`GTM_FRESHNESS_PATH`), the card's Notes.
+- Deviations (all in the card's Notes): `baseline_tier_key` and `asset_deferrals.seq` added; "membership" dropped per ADR-0011; keeping or deferring an up-to-date draft is a 409; `keep_current` has its own route and `ReviewRequest.decision` is a `Literal`; the "what changed" values are cut at 2,000 characters and named by label; an import's impact matches the import that wrote each change; `ReviewService` takes its stale check as an optional `StaleCheck`.
+- Follow-ups:
+  - **The severity thresholds are the card's defaults. Your sign-off is open: tune `config/freshness.yaml`.**
+  - S38c: the UI (severity on the board, import impact, keep, defer, selective update) and removing the `context_changed` alias.
+  - The board has no `can_keep` per cell.
+  - The board's batch read loads the full text of the baseline and current facts; a launch of hundreds of solutions with large documents wants a hash-first read.
+  - A launch-wide retry of a `draft_failed` cell is still not covered.
+  - From the second review (details in the card's Notes): a keep and the approve check read, then write, so a change in the gap can slip in; the board's freshness is keyed by (solution, asset), not by version; a broken `freshness.yaml` makes the dashboard a 422; `can_keep` ignores a job in flight.
+  - `FactChangeResponse` collided with the imports API's model and made FastAPI rename both; fixed by naming ours `FreshnessFactChangeResponse` and adding `test_no_two_response_models_share_a_name`.
+- Reviewer (`code-reviewer`): the first pass was BLOCKED only because `ruff format --check` failed on `tests/api/test_openapi_contract.py` (fixed); the second pass is **PASS WITH NITS**, nothing blocking. The nits are in the follow-ups above.
+- Verification:
+  - from `backend/`: `uv run gtm db upgrade` (head `0016_freshness_actions`, on the dev database too); `uv run pytest -q` 2333 passed, 4 skipped, 0 failed (2226 before this step; 107 new across `test_freshness` (unit, service, repositories, API), `test_prompting`, `test_openapi_contract` and updated tests); `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright` (0 errors) and `uv run lint-imports` (5 kept, 0 broken) clean;
+  - `uv run gtm openapi > ../frontend/openapi.json` then `npm run gen:api` (committed; `test_openapi_contract` passes);
+  - from `frontend/`: `npm run test` 28 files, 390 passed (387 before; 3 new in `BoardTab.test.tsx`); `npm run typecheck`, `npm run lint` and `npm run format:check` clean; `npm run e2e` 16 passed (ports 8000 and 5173 were free, so it ran on its own database and left the dev one alone).

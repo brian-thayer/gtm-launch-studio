@@ -18,6 +18,7 @@ from gtm_studio.db.models.solution import SnapshotFact as SnapshotFactRow
 from gtm_studio.db.models.solution import Solution as SolutionRow
 from gtm_studio.db.models.solution import SolutionOptionalAsset as OptionalAssetRow
 from gtm_studio.domain.errors import ConflictError
+from gtm_studio.domain.freshness import FactOrigin, FactRemoval
 from gtm_studio.domain.solution import (
     PROFILE_SOURCE_KIND,
     ContextSource,
@@ -424,6 +425,95 @@ class SqlContextRepository:
                 found.setdefault(solution_id, []).append(_fact_view(keypath, version, source))
         return found
 
+    def current_facts_many(self, solution_ids: Collection[str]) -> dict[str, list[FactView]]:
+        wanted = sorted(set(solution_ids))
+        found: dict[str, list[FactView]] = {}
+        for start in range(0, len(wanted), _IN_CHUNK):
+            chunk = wanted[start : start + _IN_CHUNK]
+            newest = (
+                select(
+                    FactVersionRow.fact_id.label("fact_id"), func.max(FactVersionRow.version).label("version")
+                )
+                .join(SourceRow, SourceRow.id == FactVersionRow.source_id)
+                .join(FactRow, FactRow.id == FactVersionRow.fact_id)
+                .where(FactRow.solution_id.in_(chunk), SourceRow.removed_at.is_(None))
+                .group_by(FactVersionRow.fact_id)
+                .subquery()
+            )
+            query = (
+                select(FactRow.solution_id, FactRow.keypath, FactVersionRow, SourceRow)
+                .select_from(FactRow)
+                .join(FactVersionRow, FactVersionRow.fact_id == FactRow.id)
+                .join(
+                    newest,
+                    and_(
+                        newest.c.fact_id == FactVersionRow.fact_id, newest.c.version == FactVersionRow.version
+                    ),
+                )
+                .join(SourceRow, SourceRow.id == FactVersionRow.source_id)
+                .where(FactRow.solution_id.in_(chunk), FactVersionRow.retired.is_(False))
+                .order_by(SourceRow.seq, FactRow.keypath)
+            )
+            for solution_id, keypath, version, source in self._session.execute(query):
+                found.setdefault(solution_id, []).append(_fact_view(keypath, version, source))
+        return found
+
+    def snapshot_facts_many(self, snapshot_ids: Collection[str]) -> dict[str, list[FactView]]:
+        wanted = sorted(set(snapshot_ids))
+        found: dict[str, list[FactView]] = {}
+        for start in range(0, len(wanted), _IN_CHUNK):
+            chunk = wanted[start : start + _IN_CHUNK]
+            query = (
+                select(SnapshotFactRow.snapshot_id, FactRow.keypath, FactVersionRow, SourceRow)
+                .select_from(SnapshotFactRow)
+                .join(FactVersionRow, FactVersionRow.id == SnapshotFactRow.fact_version_id)
+                .join(FactRow, FactRow.id == FactVersionRow.fact_id)
+                .join(SourceRow, SourceRow.id == FactVersionRow.source_id)
+                .where(SnapshotFactRow.snapshot_id.in_(chunk))
+                .order_by(SourceRow.seq, FactRow.keypath)
+            )
+            for snapshot_id, keypath, version, source in self._session.execute(query):
+                found.setdefault(snapshot_id, []).append(_fact_view(keypath, version, source))
+        return found
+
+    def removals(
+        self, solution_ids: Collection[str], keypaths: Collection[str]
+    ) -> dict[tuple[str, str], FactRemoval]:
+        wanted_keys = sorted(set(keypaths))
+        wanted = sorted(set(solution_ids))
+        if not wanted_keys:
+            return {}
+        rows: dict[tuple[str, str], list[tuple[FactVersionRow, SourceRow]]] = {}
+        for start in range(0, len(wanted), _IN_CHUNK):
+            chunk = wanted[start : start + _IN_CHUNK]
+            for key_start in range(0, len(wanted_keys), _IN_CHUNK):
+                key_chunk = wanted_keys[key_start : key_start + _IN_CHUNK]
+                query = (
+                    select(FactRow.solution_id, FactRow.keypath, FactVersionRow, SourceRow)
+                    .select_from(FactRow)
+                    .join(FactVersionRow, FactVersionRow.fact_id == FactRow.id)
+                    .join(SourceRow, SourceRow.id == FactVersionRow.source_id)
+                    .where(FactRow.solution_id.in_(chunk), FactRow.keypath.in_(key_chunk))
+                )
+                for solution_id, keypath, version, source in self._session.execute(query):
+                    rows.setdefault((solution_id, keypath), []).append((version, source))
+        found: dict[tuple[str, str], FactRemoval] = {}
+        for key, versions in rows.items():
+            live = [(v, s) for v, s in versions if s.removed_at is None]
+            if live:
+                top, source = max(live, key=lambda pair: pair[0].version)
+                if top.retired:  # an import found the fact gone from its row
+                    found[key] = FactRemoval(
+                        top.id, FactOrigin(source.created_by_user_id, source.import_id, top.created_at)
+                    )
+                continue  # a live, non-tombstone version means the fact is still current: not removed
+            # every source that supplied it was removed: the last removal is the event
+            _, last = max(versions, key=lambda pair: (pair[1].removed_at, pair[1].id))
+            found[key] = FactRemoval(
+                f"removed:{last.id}", FactOrigin(last.removed_by_user_id, None, last.removed_at)
+            )
+        return found
+
     # ---- snapshots
     def get_snapshot(self, snapshot_id: str) -> Snapshot | None:
         row = self._session.get(SnapshotRow, snapshot_id)
@@ -532,8 +622,14 @@ def _fact_view(keypath: str, version: FactVersionRow, source: SourceRow) -> Fact
         context_key=version.context_key,
         confirmed=version.confirmed,
         source=SourceRef(
-            id=source.id, kind=cast(ContextSourceKind, source.kind), label=source.label, seq=source.seq
+            id=source.id,
+            kind=cast(ContextSourceKind, source.kind),
+            label=source.label,
+            seq=source.seq,
+            created_by_user_id=source.created_by_user_id,
+            import_id=source.import_id,
         ),
+        created_at=version.created_at,
     )
 
 

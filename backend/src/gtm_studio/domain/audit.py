@@ -82,6 +82,13 @@ class AuditAction(StrEnum):
     ASSET_APPROVED = "asset.approved"
     ASSET_CHANGES_REQUESTED = "asset.changes_requested"
     ASSET_REOPENED = "asset.reopened"
+    # Freshness actions on one stale draft version (S37; entity "solution", entity_id the solution's ID).
+    # `asset.kept_current`: an approver accepted the draft against today's facts (details: review_id, asset
+    # and version IDs, the baseline snapshot, the fingerprint it accepted and the severity).
+    # `asset.update_deferred`: a member chose to wait (details: deferral_id, asset and version IDs, the
+    # fingerprint, the severity). Never the reason: it is stored in `asset_reviews` / `asset_deferrals` only.
+    ASSET_KEPT_CURRENT = "asset.kept_current"
+    ASSET_UPDATE_DEFERRED = "asset.update_deferred"
     # A person asked for drafts (entity "solution"), the explicit action that starts generation (invariant 2).
     # `job.enqueued` is one event per new job (details: job_id, asset_key, snapshot, catalog hash, tier);
     # `generation.requested` is one event per request that queued anything (details: job_ids, asset_keys,

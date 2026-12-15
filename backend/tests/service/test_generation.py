@@ -32,6 +32,7 @@ from gtm_studio.domain.drafting import (
     TierRecommendation,
 )
 from gtm_studio.domain.errors import InvalidInputError, NotFoundError
+from gtm_studio.domain.freshness import FreshnessRules
 from gtm_studio.domain.identity import Actor
 from gtm_studio.domain.llm import GenerationRequest, LLMRefusalError, LLMTruncatedError
 from gtm_studio.domain.solution import Solution
@@ -39,6 +40,7 @@ from gtm_studio.services.activity import ActivityService
 from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.context import ContextService
 from gtm_studio.services.drafts import DraftService
+from gtm_studio.services.freshness import FreshnessService
 from gtm_studio.services.generation import (
     AssetService,
     GenerationFailedError,
@@ -626,13 +628,16 @@ def test_a_renderable_version_carries_the_asset_types_slide_limit(
     catalog: CatalogService,
     build: Callable[[MockLLM], GenerationService],
     uow_factory: UnitOfWorkFactory,
+    freshness_rules: FreshnessRules,
 ) -> None:
     """The render route hands this to the PPTX renderer, which flags a deck over it in the notes."""
     solution = make_solution(REAL.tiers_by_rank()[-1].key)
     snapshot_id = context.build_snapshot(None, solution.id).snapshot.id
     limited = build(MockLLM()).generate_asset(None, solution.id, A_LIMITED, snapshot_id).version
     unlimited = build(MockLLM()).generate_asset(None, solution.id, A_UNLIMITED, snapshot_id).version
-    drafts = DraftService(uow_factory, catalog, context)
+    drafts = DraftService(
+        uow_factory, catalog, FreshnessService(uow_factory, catalog, context, freshness_rules)
+    )
 
     assert (
         drafts.get_version(limited.id).max_slides

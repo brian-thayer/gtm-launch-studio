@@ -211,6 +211,8 @@ describe("BoardTab: filters", () => {
       "Ready for review: 2",
       "Changes requested: 0",
       "Approved: 0",
+      "Needs update: 0",
+      "Approved, needs update: 0",
     ]);
     expect(chips.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
   });
@@ -266,6 +268,7 @@ describe("BoardTab: Draft missing assets", () => {
       solution_ids: [ALPHA_ONE, BETA_THREE],
       asset_keys: null,
       dry_run: true,
+      include_deferred: false,
     });
     // The dry run changed nothing.
     expect(world.boards[launchFixture.id]).toBe(launchBoard);
@@ -279,6 +282,7 @@ describe("BoardTab: Draft missing assets", () => {
       solution_ids: [ALPHA_ONE, BETA_THREE],
       asset_keys: null,
       dry_run: false,
+      include_deferred: false,
     });
     expect(await screen.findByText("Queued 2 drafts for 2 solutions.")).toBeInTheDocument();
     // The board is read again and shows the new cells as drafting; Alpha two was never touched.
@@ -641,5 +645,58 @@ describe("BoardTab: review", () => {
     expect(
       within(rowOf(table, "Alpha one")).getByRole("link", { name: /^Ready for review, by Priya/ }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("BoardTab: stale drafts", () => {
+  const staleBoard = withCells(launchBoard, [
+    boardCell(ALPHA_ONE, "brief", "needs_update", {
+      version: 1,
+      version_id: "version-stale",
+      severity: "moderate",
+      stale_since: "2026-12-14T09:00:00Z",
+    }),
+    boardCell(ALPHA_ONE, "battlecard", "approved_needs_update", {
+      version: 1,
+      version_id: "version-approved-stale",
+      severity: "major",
+      stale_since: "2026-12-14T09:00:00Z",
+    }),
+    boardCell(ALPHA_TWO, "brief", "ready_for_review"),
+    boardCell(BETA_THREE, "brief", "to_draft"),
+  ]);
+  const withStale = () => launchWorld({ boards: { [launchFixture.id]: staleBoard } });
+
+  it("shows the API's label for each stale cell and a chip with its count", async () => {
+    openBoard({ world: withStale() });
+    const table = await board();
+
+    const alphaOne = rowOf(table, "Alpha one");
+    expect(within(alphaOne).getByRole("link", { name: /^Needs update/ })).toHaveAttribute(
+      "href",
+      `/solutions/${ALPHA_ONE}?tab=drafts&asset=brief`,
+    );
+    expect(within(alphaOne).getByRole("link", { name: /^Approved, needs update/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Needs update: 1" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Approved, needs update: 1" })).toBeEnabled();
+  });
+
+  it("keeps only the solutions with a stale draft when its chip is chosen", async () => {
+    const { user } = openBoard({ world: withStale() });
+    const table = await board();
+
+    await user.click(screen.getByRole("button", { name: "Needs update: 1" }));
+
+    expect(within(table).getAllByRole("rowheader")).toHaveLength(1);
+    expect(within(table).getByRole("rowheader", { name: /Alpha one/ })).toBeInTheDocument();
+  });
+
+  it("does not count an approved draft that needs an update as done", async () => {
+    openBoard({ world: withStale() });
+    await board();
+
+    // The API's `done` counts approved drafts only: the stale approval is not in it.
+    expect(staleBoard.summary.done).toBe(0);
+    expect(screen.getByRole("button", { name: "Approved: 0" })).toBeDisabled();
   });
 });

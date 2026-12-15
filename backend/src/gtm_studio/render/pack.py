@@ -131,6 +131,7 @@ def _asset_entry(asset: PackAsset, files: list[str], not_rendered: list[dict[str
         "model": _public_model(asset.model),
         "prompt_hash": asset.prompt_hash,
         "context_changed": asset.context_changed,
+        "freshness": asdict(asset.freshness),
         "checks": asdict(asset.checks),
     }
 

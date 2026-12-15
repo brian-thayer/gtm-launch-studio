@@ -4,6 +4,8 @@ import {
   CircleDot,
   Loader2,
   MessageSquareMore,
+  RefreshCw,
+  ShieldAlert,
   ShieldCheck,
   XCircle,
   type LucideIcon,
@@ -31,6 +33,9 @@ export const CELL_STATUS: Record<
   ready_for_review: { icon: CircleDot, barClass: "bg-primary/60" },
   changes_requested: { icon: MessageSquareMore, iconClass: "text-warning", barClass: "bg-warning" },
   approved: { icon: ShieldCheck, barClass: "bg-success" },
+  // S37: the facts a draft was written from changed. Not done, so these never share the success colour.
+  needs_update: { icon: RefreshCw, iconClass: "text-warning", barClass: "bg-warning/70" },
+  approved_needs_update: { icon: ShieldAlert, iconClass: "text-warning", barClass: "bg-warning" },
 };
 
 /** The columns of one audience, in the order the API sent them. */

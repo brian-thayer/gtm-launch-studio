@@ -30,6 +30,7 @@ from gtm_studio.domain.errors import (
     NotFoundError,
     NotPermittedError,
 )
+from gtm_studio.domain.freshness import Severity, at_least
 from gtm_studio.domain.identity import Actor, Permission, UserRecord
 from gtm_studio.domain.jobs import JobView
 from gtm_studio.domain.launch import LAUNCH_ENTITY
@@ -41,6 +42,7 @@ from gtm_studio.domain.readiness import (
     JobInfo,
     Readiness,
     RoleRef,
+    StaleInfo,
     VersionInfo,
     approver_coverage,
     board_columns,
@@ -53,11 +55,12 @@ from gtm_studio.domain.solution import Solution
 from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.context import ContextService
 from gtm_studio.services.directory import UNKNOWN_USER, role_labels_by_key
+from gtm_studio.services.freshness import FreshnessService, Measured
 from gtm_studio.services.jobs import JobService
 from gtm_studio.services.launches import LaunchAccess
 from gtm_studio.services.ports import UnitOfWork, UnitOfWorkFactory
 
-GenerateScope = Literal["missing"]
+GenerateScope = Literal["missing", "needs_update"]
 NO_CONTEXT = "no context yet: add a note, a document or an Aha! row first"
 _NOT_A_GENERATOR = "you may not generate assets"
 _MAX_JOBS_HINT = "choose fewer solutions or assets"
@@ -99,6 +102,7 @@ class BoardCell:
     drafted_by_name: str | None
     reviewed_by_name: str | None = None
     can_review: bool = False
+    last_change_by_name: str | None = None  # who made the latest change that makes the draft stale (S37)
 
 
 @dataclass(frozen=True)
@@ -121,12 +125,17 @@ class Board:
 
 @dataclass(frozen=True)
 class GenerateRequest:
-    """Which missing drafts to queue. ``None`` for ``solution_ids`` or ``asset_keys`` means all of them."""
+    """Which drafts to queue. ``scope`` ``missing`` is the cells with no draft yet; ``needs_update`` (S37) is
+    the stale drafts, redrafted from what changed, at ``min_severity`` or worse and leaving out the ones a
+    person deferred unless ``include_deferred``. ``None`` for ``solution_ids`` or ``asset_keys`` means all of
+    them."""
 
     scope: GenerateScope = "missing"
     solution_ids: tuple[str, ...] | None = None
     asset_keys: tuple[str, ...] | None = None
     dry_run: bool = False
+    min_severity: Severity | None = None
+    include_deferred: bool = False
 
 
 @dataclass(frozen=True)
@@ -181,6 +190,7 @@ class BoardService:
         catalog: CatalogService,
         jobs: JobService,
         context: ContextService,
+        freshness: FreshnessService,
         *,
         max_jobs: int,
         review_above: int,
@@ -189,6 +199,7 @@ class BoardService:
         self._catalog = catalog
         self._jobs = jobs
         self._context = context
+        self._freshness = freshness
         self._max_jobs = max_jobs
         self._review_above = review_above
 
@@ -197,15 +208,16 @@ class BoardService:
         """The launch's board. ``NotFoundError`` for an unknown launch and for no loaded catalog. A solution
         whose tier is no longer in the catalog is a row with no cells until its tier is set again."""
         catalog = self._catalog.current
+        fresh = self._fresh_for(actor, [launch_id], launch_id)
         with self._uow_factory() as uow:
             _launch, members = LaunchAccess.require_launch(uow, actor, launch_id)
-            entries = _entries(uow, catalog, [launch_id])
+            entries = _entries(uow, catalog, [launch_id], fresh)
             last = uow.aha_imports.last_for([entry.solution.id for entry in entries])
             named = {
                 person
                 for entry in entries
                 for c in entry.cells
-                for person in (c.drafted_by_user_id, c.reviewed_by_user_id)
+                for person in (c.drafted_by_user_id, c.reviewed_by_user_id, c.last_change_by_user_id)
                 if person
             }
             users = {u.id: u for u in uow.identity.get_users([m.user_id for m in members] + sorted(named))}
@@ -227,6 +239,7 @@ class BoardService:
                 _display_name(users, cell.drafted_by_user_id),
                 _display_name(users, cell.reviewed_by_user_id),
                 can_review(cell, reviewable),
+                _display_name(users, cell.last_change_by_user_id),
             )
             for entry in entries
             for cell in sorted(entry.cells, key=lambda c: position[c.asset_key])
@@ -260,7 +273,9 @@ class BoardService:
                 catalog = self._catalog.current
             except NotFoundError:
                 return {launch_id: Readiness.empty() for launch_id in allowed}
-            entries = _entries(uow, catalog, sorted(allowed))
+        fresh = self._fresh_for(actor, sorted(allowed))
+        with self._uow_factory() as uow:
+            entries = _entries(uow, catalog, sorted(allowed), fresh)
         cells: dict[str, list[Cell]] = {launch_id: [] for launch_id in allowed}
         for entry in entries:
             if entry.solution.launch_id in cells:
@@ -268,11 +283,24 @@ class BoardService:
         reviewable = reviewable_asset_keys(actor, catalog)
         return {launch_id: summarize(found, reviewable) for launch_id, found in cells.items()}
 
+    def _fresh_for(
+        self, actor: Actor, launch_ids: Collection[str], must_exist: str | None = None
+    ) -> dict[tuple[str, str], Measured]:
+        """The freshness of the newest draft of each asset of these launches' solutions. With ``must_exist``
+        the launch is checked first, so an unknown launch is a 404 before anything is measured."""
+        with self._uow_factory() as uow:
+            if must_exist is not None:
+                LaunchAccess.require_launch(uow, actor, must_exist)
+            ids = [s.id for s in uow.solutions.list_for_launches(list(launch_ids))]
+        return self._freshness.for_solutions(ids)
+
     # ---- the explicit action
     def generate(self, actor: Actor, launch_id: str, request: GenerateRequest) -> LaunchGenerated:
-        """Queue the missing drafts of the launch: each planned asset that can be drafted and has neither a
-        draft nor a job in flight, for the solutions and assets the request names (all when it names none).
-        A failed asset is not retried here: ask for it by name on its solution.
+        """Queue drafts for the launch. Scope ``missing``: each planned asset that can be drafted and has
+        neither a draft nor a job in flight, for the solutions and assets the request names (all when it
+        names none). A failed asset is not retried here: ask for it by name on its solution. Scope
+        ``needs_update`` (S37): the stale drafts at ``min_severity`` or worse, redrafted from what changed,
+        leaving out the deferred ones unless ``include_deferred``.
 
         A solution with nothing to draft it from (no context) is listed in ``skipped``, as is one whose
         request the job service refuses (it names the reason); the others are still queued. ``dry_run``
@@ -286,10 +314,13 @@ class BoardService:
         if Permission.ASSET_GENERATE not in actor.permissions:
             raise NotPermittedError(_NOT_A_GENERATOR)
         catalog = self._catalog.current
+        fresh = self._fresh_for(actor, [launch_id], launch_id)
         with self._uow_factory() as uow:
             LaunchAccess.require_launch(uow, actor, launch_id)
-            entries = _entries(uow, catalog, [launch_id])
+            entries = _entries(uow, catalog, [launch_id], fresh)
         wanted = _select(entries, request)
+        redraft = request.scope == "needs_update"
+        floor: Severity = request.min_severity or "minor"
         launch_missing = sum(
             1 for entry in entries for cell in entry.cells if cell.status is CellStatus.TO_DRAFT
         )
@@ -301,7 +332,8 @@ class BoardService:
             keys = [
                 item.asset_key
                 for item, cell in zip(entry.items, entry.cells, strict=True)
-                if cell.status is CellStatus.TO_DRAFT and wanted.admits(entry.solution.id, item.asset_key)
+                if _wanted_cell(cell, redraft, floor, request.include_deferred)
+                and wanted.admits(entry.solution.id, item.asset_key)
             ]
             if not keys:
                 continue
@@ -329,7 +361,7 @@ class BoardService:
         queued: list[PlannedJob] = []
         for solution_id, keys in planned.items():
             try:
-                views = self._jobs.enqueue_generation(actor, solution_id, keys)
+                views = self._jobs.enqueue_generation(actor, solution_id, keys, regenerate=redraft)
             except (ConflictError, InvalidInputError, NotFoundError) as exc:
                 # One solution's refusal (its tier changed, two requests met) must not discard the drafts
                 # already queued for the others: say so and go on.
@@ -351,6 +383,8 @@ class BoardService:
                         "skipped": len(skipped),
                         "named_solutions": request.solution_ids is not None,
                         "named_assets": request.asset_keys is not None,
+                        "min_severity": request.min_severity if redraft else None,
+                        "include_deferred": request.include_deferred if redraft else None,
                     },
                 )
         return LaunchGenerated(
@@ -363,6 +397,18 @@ class BoardService:
             review_first,
             tuple(skipped),
         )
+
+
+def _wanted_cell(cell: Cell, redraft: bool, floor: Severity, include_deferred: bool) -> bool:
+    """Whether a request queues this cell: with no draft yet (``missing``), or stale at ``floor`` or worse
+    and not deferred unless the request includes them (``needs_update``)."""
+    if not redraft:
+        return cell.status is CellStatus.TO_DRAFT
+    return (
+        cell.status in (CellStatus.NEEDS_UPDATE, CellStatus.APPROVED_NEEDS_UPDATE)
+        and at_least(cell.severity, floor)
+        and (include_deferred or not cell.deferred)
+    )
 
 
 @dataclass(frozen=True)
@@ -421,10 +467,15 @@ def _row(entry: _Entry, last: LastImport | None) -> BoardRow:
     )
 
 
-def _entries(uow: UnitOfWork, catalog: Catalog, launch_ids: Iterable[str]) -> list[_Entry]:
+def _entries(
+    uow: UnitOfWork,
+    catalog: Catalog,
+    launch_ids: Iterable[str],
+    fresh: dict[tuple[str, str], Measured],
+) -> list[_Entry]:
     """Every solution of these launches with its plan and the status of each planned asset, sorted by name.
-    A fixed number of queries, whatever the number of solutions: this is what the board's query bound rests
-    on."""
+    ``fresh`` is the freshness of the newest drafts (``FreshnessService.for_solutions``). A fixed number of
+    queries, whatever the number of solutions: this is what the board's query bound rests on."""
     solutions = sorted(
         uow.solutions.list_for_launches(list(launch_ids)), key=lambda s: (s.name.casefold(), s.id)
     )
@@ -451,6 +502,7 @@ def _entries(uow: UnitOfWork, catalog: Catalog, launch_ids: Iterable[str]) -> li
                 versions.get((solution.id, item.asset_key)),
                 _job_info(jobs.get((solution.id, item.asset_key))),
                 _review_of(versions.get((solution.id, item.asset_key)), reviews),
+                _stale_info(fresh.get((solution.id, item.asset_key))),
             )
             for item in items
         )
@@ -458,6 +510,18 @@ def _entries(uow: UnitOfWork, catalog: Catalog, launch_ids: Iterable[str]) -> li
             _Entry(solution, tiers.get(solution.tier_key) if solution.tier_key else None, items, cells)
         )
     return entries
+
+
+def _stale_info(measured: Measured | None) -> StaleInfo | None:
+    """What a cell needs from a stale draft's freshness; None for a fresh or kept draft."""
+    if measured is None or not measured.stale or measured.severity is None:
+        return None
+    return StaleInfo(
+        measured.severity,
+        measured.deferred,
+        measured.freshness.stale_since,
+        measured.last_change_by_user_id,
+    )
 
 
 def _review_of(info: VersionInfo | None, reviews: dict[str, ReviewRecord]) -> ReviewRecord | None:

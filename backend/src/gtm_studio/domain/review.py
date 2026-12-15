@@ -30,11 +30,13 @@ class ReviewState(StrEnum):
 
 
 class Decision(StrEnum):
-    """What a reviewer does. S37 adds ``keep_current``."""
+    """What a reviewer does. ``keep_current`` (S37) is not a move: it leaves the state as it is and records
+    that the person accepted the draft against today's facts (``ReviewRecord.baseline_snapshot_id``)."""
 
     APPROVE = "approve"
     REQUEST_CHANGES = "request_changes"
     REOPEN = "reopen"
+    KEEP_CURRENT = "keep_current"
 
 
 INITIAL_STATE = ReviewState.READY_FOR_REVIEW
@@ -54,7 +56,13 @@ TRANSITIONS: Mapping[tuple[ReviewState, Decision], ReviewState] = {
 }
 """The only legal moves. Anything else is a ``ConflictError`` (409)."""
 
-COMMENT_REQUIRED: frozenset[Decision] = frozenset({Decision.REQUEST_CHANGES, Decision.REOPEN})
+STATE_DECISIONS: frozenset[Decision] = frozenset(decision for _, decision in TRANSITIONS)
+"""The decisions that move a version between states. ``keep_current`` is not one of them: a version's state
+is the result of its latest state decision, and a keep does not change it."""
+
+COMMENT_REQUIRED: frozenset[Decision] = frozenset(
+    {Decision.REQUEST_CHANGES, Decision.REOPEN, Decision.KEEP_CURRENT}
+)
 
 _NEEDS: Mapping[Decision, str] = {
     Decision.APPROVE: "Only a draft that is ready for review can be approved.",
@@ -64,6 +72,7 @@ _NEEDS: Mapping[Decision, str] = {
 _COMMENT_PROMPT: Mapping[Decision, str] = {
     Decision.REQUEST_CHANGES: "Say what needs to change.",
     Decision.REOPEN: "Say why you are reopening this approval.",
+    Decision.KEEP_CURRENT: "Say why the draft is still right.",
 }
 
 DECISIONS_OPEN_TO_A_REVIEWER: frozenset[ReviewState] = frozenset(
@@ -74,7 +83,10 @@ changes requested waits for a new version."""
 
 
 def apply(state: ReviewState, decision: Decision) -> ReviewState:
-    """The state after ``decision``. ``ConflictError`` (409) when the table has no such move."""
+    """The state after ``decision``. ``ConflictError`` (409) when the table has no such move. A
+    ``keep_current`` is allowed from any state and leaves it as it is."""
+    if decision is Decision.KEEP_CURRENT:
+        return state
     try:
         return TRANSITIONS[(state, decision)]
     except KeyError:
@@ -82,8 +94,11 @@ def apply(state: ReviewState, decision: Decision) -> ReviewState:
 
 
 def state_after(decision: Decision) -> ReviewState:
-    """The state a version is in right after ``decision``, whatever it was in before: each decision has one
-    result in ``TRANSITIONS``. What a batch read uses: the latest decision alone gives the state."""
+    """The state a version is in right after ``decision``, whatever it was in before: each state decision has
+    one result in ``TRANSITIONS``. What a batch read uses: the latest state decision alone gives the state.
+    ``ValueError`` for ``keep_current``, which has none (it leaves the state as it was)."""
+    if decision not in STATE_DECISIONS:
+        raise ValueError(f"{decision.value} does not set a state")
     return next(to for (_, made), to in TRANSITIONS.items() if made is decision)
 
 
@@ -120,9 +135,14 @@ class ReviewRecord:
     comment: str
     reviewer_user_id: str
     at: datetime
+    baseline_snapshot_id: str | None = (
+        None  # set on a ``keep_current``: the facts the person accepted it against
+    )
+    baseline_tier_key: str | None = None  # ... and the tier they accepted it for
 
     @property
     def state(self) -> ReviewState:
+        """The state this decision left the version in (a state decision only: see ``state_after``)."""
         return state_after(self.decision)
 
 

@@ -23,7 +23,7 @@ import type {
   NameWarning,
   PackSummary,
   Plan,
-  ReviewDecision,
+  ReviewAction,
   ReviewEntry,
   ReviewState,
   Solution,
@@ -195,7 +195,7 @@ export interface SolutionWorld {
 }
 
 /** Where a decision leaves a draft: the API's transition table, as test data. */
-const AFTER_DECISION: Record<ReviewDecision, ReviewState> = {
+const AFTER_DECISION: Record<ReviewAction, ReviewState> = {
   approve: "approved",
   request_changes: "changes_requested",
   reopen: "ready_for_review",
@@ -297,7 +297,7 @@ export function solutionHandlers(world: SolutionWorld, calls: Call[] = []): Http
     // A decision moves the draft the way the API's table does, so the next read shows it: the asset, its
     // history and (for `can_review`) who may act next. Who may decide is the test's `can_review`, not decided here.
     http.post("*/api/asset-versions/:versionId/review", async ({ request, params }) => {
-      const body = (await record(request)) as { decision: ReviewDecision; comment?: string | null };
+      const body = (await record(request)) as { decision: ReviewAction; comment?: string | null };
       const summary = world.assets.find((asset) => asset.latest.id === params.versionId);
       if (!summary) return HttpResponse.json({ detail: "no such draft" }, { status: 404 });
       const person = world.reviewer ?? priyaMe;

@@ -23,3 +23,12 @@ def test_committed_openapi_matches_the_backend() -> None:
     committed = COMMITTED_SCHEMA.read_text(encoding="utf-8")
     generated = render_openapi(create_app(Settings.defaults()))
     assert committed == generated, DRIFT_MESSAGE
+
+
+def test_no_two_response_models_share_a_name() -> None:
+    """OpenAPI schema names are global. When two models share one, FastAPI renames **both** with their module
+    path (``gtm_studio__api__schemas__x__Name``) and the generated TypeScript names no longer match the ones
+    ``frontend/src/api/types.ts`` imports. Give the new model a name of its own."""
+    schemas = create_app(Settings.defaults()).openapi()["components"]["schemas"]
+
+    assert [name for name in schemas if "__" in name] == []

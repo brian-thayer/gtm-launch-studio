@@ -51,6 +51,7 @@ from gtm_studio.domain.llm import (
 from gtm_studio.domain.prompting import FactForPrompt, assemble
 from gtm_studio.domain.solution import FactView
 from gtm_studio.services.catalog import CatalogService
+from gtm_studio.services.freshness import what_changed_for_next_draft
 from gtm_studio.services.llm import LlmService
 from gtm_studio.services.ports import SlideCounter, UnitOfWorkFactory
 from gtm_studio.services.reviews import feedback_for_next_draft
@@ -141,6 +142,8 @@ class GenerationService:
             facts = uow.context.snapshot_facts(snapshot_id)
             # A reviewer who sent the previous version back is read here, as the draft starts (S36).
             feedback = feedback_for_next_draft(uow, catalog, solution_id, asset_key)
+            # What changed since the version this one replaces, for the facts it cited (S37).
+            what_changed = what_changed_for_next_draft(uow, catalog, solution_id, asset_key, facts)
         tier_key = solution.tier_key
         if tier_key is None and spec.decides != "tier":
             raise InvalidInputError(
@@ -155,6 +158,7 @@ class GenerationService:
             self._policy_text,
             max_context_chars=self._settings.max_context_chars,
             feedback=feedback,
+            what_changed=what_changed,
         )
         request = GenerationRequest(
             purpose=asset_key,

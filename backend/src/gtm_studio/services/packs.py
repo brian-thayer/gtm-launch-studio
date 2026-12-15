@@ -2,7 +2,8 @@
 draft, and each draft's provenance. Read-only, so no audit row, and it starts nothing (invariant 2).
 
 The files themselves are made by ``render.pack`` from what this returns: a service never imports a renderer.
-Each file carries its version's review (S36): "Draft, not approved", "Changes requested" or "Approved by ...".
+Each file says whether its draft is stale (S37) and carries its version's review (S36): "Draft, not approved",
+"Changes requested" or "Approved by ...".
 """
 
 from collections.abc import Callable
@@ -11,6 +12,7 @@ from datetime import datetime
 from gtm_studio.domain.asset import AssetVersionView, summarize_checks
 from gtm_studio.domain.clock import utcnow
 from gtm_studio.domain.errors import NotFoundError
+from gtm_studio.domain.freshness import FreshnessSummary
 from gtm_studio.domain.pack import (
     FAMILY_NOT_SUPPORTED,
     NOT_DEFINED,
@@ -22,7 +24,7 @@ from gtm_studio.domain.pack import (
 )
 from gtm_studio.domain.planner import PlanItem
 from gtm_studio.services.catalog import CatalogService
-from gtm_studio.services.context import ContextService
+from gtm_studio.services.freshness import FreshnessService
 from gtm_studio.services.jobs import JobService
 from gtm_studio.services.ports import UnitOfWorkFactory
 from gtm_studio.services.reviews import review_stamps
@@ -35,14 +37,14 @@ class PackService:
         self,
         uow_factory: UnitOfWorkFactory,
         catalog: CatalogService,
-        context: ContextService,
         jobs: JobService,
+        freshness: FreshnessService,
         clock: Callable[[], datetime] = utcnow,
     ) -> None:
         self._uow_factory = uow_factory
         self._catalog = catalog
-        self._context = context
         self._jobs = jobs
+        self._freshness = freshness
         self._clock = clock
 
     def gather(self, solution_id: str) -> PackContents:
@@ -55,7 +57,6 @@ class PackService:
             if solution is None:
                 raise NotFoundError("no such solution")
         plan = self._jobs.plan_for(solution_id)
-        current_hash = self._context.current_snapshot_hash(solution_id)
         with self._uow_factory() as uow:
             versions = uow.assets.list_versions(solution_id)
             latest: dict[str, AssetVersionView] = {}
@@ -63,6 +64,7 @@ class PackService:
                 latest[version.asset_type_key] = version
             calls = uow.llm_calls.describe({v.llm_call_id for v in latest.values() if v.llm_call_id})
             stamps = review_stamps(uow, [v.id for v in latest.values()])
+        measured = self._freshness.for_versions(list(latest.values()))
 
         catalog = self._catalog.current
         tier_labels = {tier.key: tier.label for tier in catalog.tiers.tiers}
@@ -92,7 +94,9 @@ class PackService:
                     tier_label=tier_labels.get(version.tier_key) if version.tier_key else None,
                     version=version,
                     checks=summarize_checks(version.checks),
-                    context_changed=version.snapshot_hash != current_hash,
+                    freshness=(
+                        m.summary if (m := measured.get(version.id)) else FreshnessSummary.unmeasured()
+                    ),
                     model=call.model if call else None,
                     prompt_hash=call.prompt_hash if call else None,
                     review=stamps[version.id],

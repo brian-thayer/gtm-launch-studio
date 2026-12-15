@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, unwrap } from "@/api/client";
-import type { ReviewDecision } from "@/api/types";
+import type { ReviewAction } from "@/api/types";
 import { LAUNCHES_KEY } from "./useLaunches";
 import { SOLUTIONS_KEY, solutionKey } from "./useSolutions";
 
@@ -35,7 +35,7 @@ export function useDecide() {
       comment,
     }: {
       versionId: string;
-      decision: ReviewDecision;
+      decision: ReviewAction;
       comment?: string;
     }) =>
       unwrap(

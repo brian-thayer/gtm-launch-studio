@@ -6,6 +6,7 @@ from fastapi import Depends, HTTPException, Request, status
 
 from gtm_studio.adapters.aha import aha_limits, build_aha_reader, load_aha_columns
 from gtm_studio.adapters.docs import build_document_extractor, document_limits
+from gtm_studio.adapters.freshness import load_freshness_rules
 from gtm_studio.adapters.launches import load_launch_naming
 from gtm_studio.adapters.llm import build_llm_client
 from gtm_studio.adapters.storage import build_blob_store
@@ -19,6 +20,7 @@ from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.context import ContextService
 from gtm_studio.services.directory import DirectoryService
 from gtm_studio.services.drafts import DraftService
+from gtm_studio.services.freshness import FreshnessService
 from gtm_studio.services.imports import ImportService
 from gtm_studio.services.jobs import JobService
 from gtm_studio.services.launches import LaunchService
@@ -151,10 +153,30 @@ def get_job_service(
 JobServiceDep = Annotated[JobService, Depends(get_job_service)]
 
 
+def get_freshness_service(
+    uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)],
+    catalog: CatalogServiceDep,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> FreshnessService:
+    """How out of date each draft is, keeping and deferring (S37). Built per request: ``freshness.yaml`` is
+    read each time (a few lines), so an edit applies at once, and a broken file is a 422 naming it. It never
+    calls a model or queues a job."""
+    return FreshnessService(
+        uow_factory,
+        catalog,
+        ContextService(uow_factory, catalog=catalog),
+        load_freshness_rules(settings.freshness_file),
+    )
+
+
+FreshnessServiceDep = Annotated[FreshnessService, Depends(get_freshness_service)]
+
+
 def get_board_service(
     uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)],
     catalog: CatalogServiceDep,
     settings: Annotated[Settings, Depends(get_settings)],
+    freshness: FreshnessServiceDep,
 ) -> BoardService:
     """A launch's board and its launch-wide generate (S32c). It only reads, and queues jobs through
     ``JobService``: the API never calls a model (the worker does)."""
@@ -164,6 +186,7 @@ def get_board_service(
         catalog,
         JobService(uow_factory, catalog, context),
         context,
+        freshness,
         max_jobs=settings.launch_generate_max_jobs,
         review_above=settings.launch_generate_review_above,
     )
@@ -175,8 +198,9 @@ BoardServiceDep = Annotated[BoardService, Depends(get_board_service)]
 def get_draft_service(
     uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)],
     catalog: CatalogServiceDep,
+    freshness: FreshnessServiceDep,
 ) -> DraftService:
-    return DraftService(uow_factory, catalog, ContextService(uow_factory, catalog=catalog))
+    return DraftService(uow_factory, catalog, freshness)
 
 
 DraftServiceDep = Annotated[DraftService, Depends(get_draft_service)]
@@ -185,9 +209,11 @@ DraftServiceDep = Annotated[DraftService, Depends(get_draft_service)]
 def get_review_service(
     uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)],
     catalog: CatalogServiceDep,
+    freshness: FreshnessServiceDep,
 ) -> ReviewService:
-    """Approve, ask for changes or reopen (S36). It never calls a model or queues a job."""
-    return ReviewService(uow_factory, catalog)
+    """Approve, ask for changes or reopen (S36). A stale draft that nobody has kept can't be approved (S37).
+    It never calls a model or queues a job."""
+    return ReviewService(uow_factory, catalog, freshness=freshness)
 
 
 ReviewServiceDep = Annotated[ReviewService, Depends(get_review_service)]
@@ -196,10 +222,11 @@ ReviewServiceDep = Annotated[ReviewService, Depends(get_review_service)]
 def get_pack_service(
     uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)],
     catalog: CatalogServiceDep,
+    freshness: FreshnessServiceDep,
 ) -> PackService:
     """Gathers a solution's drafts and plan for the asset pack. It reads only: nothing here calls a model."""
     context = ContextService(uow_factory, catalog=catalog)
-    return PackService(uow_factory, catalog, context, JobService(uow_factory, catalog, context))
+    return PackService(uow_factory, catalog, JobService(uow_factory, catalog, context), freshness)
 
 
 PackServiceDep = Annotated[PackService, Depends(get_pack_service)]

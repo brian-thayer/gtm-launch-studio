@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from gtm_studio.api.schemas.generation import AssetKey
 from gtm_studio.api.schemas.launches import LaunchResponse
 from gtm_studio.api.schemas.reviews import RoleRefResponse
+from gtm_studio.domain.freshness import Severity
 from gtm_studio.domain.jobs import JobStatus
 from gtm_studio.domain.launch import Launch
 from gtm_studio.domain.readiness import CellStatus, Column, Readiness
@@ -143,6 +144,15 @@ class BoardCellResponse(BaseModel):
         description="True when the signed-in person holds an approver role for this asset and has a decision "
         "open on it: the draft is ready for review (approve or ask for changes) or approved (reopen)."
     )
+    severity: Severity | None = Field(
+        description="How out of date the newest draft is, when it is stale and nobody has kept it (S37). "
+        "Null for a fresh draft. Advice: it never starts a draft."
+    )
+    deferred: bool = Field(description="True while a person's choice to wait on the update holds.")
+    stale_since: datetime | None = Field(description="When the earliest change that made it stale was made.")
+    last_change_by: DraftedByResponse | None = Field(
+        description="Who made the latest change that made the draft stale, when it is known."
+    )
 
     @classmethod
     def from_cell(cls, item: BoardCell) -> "BoardCellResponse":
@@ -170,6 +180,14 @@ class BoardCellResponse(BaseModel):
             reviewed_by=reviewed_by,
             reviewed_at=cell.reviewed_at,
             can_review=item.can_review,
+            severity=cell.severity,
+            deferred=cell.deferred,
+            stale_since=cell.stale_since,
+            last_change_by=(
+                DraftedByResponse(id=cell.last_change_by_user_id, display_name=item.last_change_by_name or "")
+                if cell.last_change_by_user_id is not None
+                else None
+            ),
         )
 
 
@@ -211,9 +229,20 @@ class BoardResponse(BaseModel):
 
 
 class LaunchGenerateRequest(BaseModel):
-    scope: Literal["missing"] = Field(
+    scope: Literal["missing", "needs_update"] = Field(
         default="missing",
-        description="`missing`: the assets that can be drafted and have neither a draft nor a job in flight.",
+        description="`missing`: the assets that can be drafted and have neither a draft nor a job in flight. "
+        "`needs_update`: the stale drafts, drafted again from what changed (the old version stays; the new "
+        "one starts ready for review).",
+    )
+    min_severity: Severity | None = Field(
+        default=None,
+        description="With `needs_update`: only drafts at this severity or worse. Omit for every severity.",
+    )
+    include_deferred: bool = Field(
+        default=False,
+        description="With `needs_update`: also the drafts a person chose to wait on. They are left out by "
+        "default.",
     )
     solution_ids: list[SolutionIdStr] | None = Field(
         default=None, min_length=1, max_length=500, description="Only these solutions. Omit for every one."

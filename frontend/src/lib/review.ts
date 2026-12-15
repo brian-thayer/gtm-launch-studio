@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import type { ReviewDecision, ReviewState, RoleRef } from "@/api/types";
+import type { ReviewAction, ReviewDecision, ReviewState, RoleRef } from "@/api/types";
 import { CELL_STATUS } from "@/lib/board";
 
 /**
@@ -21,10 +21,11 @@ export const DECISION_PAST: Record<ReviewDecision, string> = {
   approve: "Approved",
   request_changes: "Requested changes",
   reopen: "Reopened the approval",
+  keep_current: "Kept the draft as it is",
 };
 
 /** What the page says once a decision went through. */
-export const DECISION_DONE: Record<ReviewDecision, string> = {
+export const DECISION_DONE: Record<ReviewAction, string> = {
   approve: "Draft approved",
   request_changes: "Changes requested",
   reopen: "Approval reopened",

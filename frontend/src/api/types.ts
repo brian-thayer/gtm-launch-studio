@@ -59,6 +59,8 @@ export type PlanItem = Schemas["PlanItemResponse"];
 export type Readiness = Schemas["ReadinessResponse"];
 export type ReloadResponse = Schemas["ReloadResponse"];
 export type ReviewDecision = Schemas["Decision"];
+/** What the review route accepts: keeping a draft as it is (S37) has its own route, so it is not one. */
+export type ReviewAction = Exclude<ReviewDecision, "keep_current">;
 export type ReviewEntry = Schemas["ReviewEntryResponse"];
 export type ReviewResult = Schemas["ReviewResultResponse"];
 export type ReviewState = Schemas["ReviewState"];

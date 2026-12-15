@@ -1,8 +1,9 @@
 """Reading a solution's stored drafts for the viewer (S32, ADR-0007). Read-only.
 
 Each version carries its review (S36): ready for review, approved or changes requested, with who decided and
-when. ``context_changed`` is a hint that the solution's facts differ from the ones a version was drafted
-from. It never enqueues anything (invariant 2).
+when. ``freshness`` (S37) says whether what a version was written from has changed in a way that touches it,
+how severe, and whether a person chose to wait; ``context_changed`` is kept as an alias of ``freshness.stale``
+for one step. Both are advice and never enqueue anything (invariant 2).
 
 An asset also says who may review it (``approver_roles``, with labels) and whether the person asking has a
 decision open on it (``can_review``, S38b), so the viewer never compares roles itself.
@@ -17,6 +18,7 @@ from pydantic import ValidationError
 from gtm_studio.domain.asset import AssetVersionView, ChecksSummary, summarize_checks
 from gtm_studio.domain.drafting import TierRecommendation
 from gtm_studio.domain.errors import NotFoundError
+from gtm_studio.domain.freshness import FreshnessSummary
 from gtm_studio.domain.identity import Actor, can_approve
 from gtm_studio.domain.readiness import RoleRef
 from gtm_studio.domain.review import (
@@ -26,8 +28,8 @@ from gtm_studio.domain.review import (
     ReviewState,
 )
 from gtm_studio.services.catalog import CatalogService
-from gtm_studio.services.context import ContextService
 from gtm_studio.services.directory import role_labels_by_key
+from gtm_studio.services.freshness import FreshnessService, Measured
 from gtm_studio.services.ports import UnitOfWorkFactory
 from gtm_studio.services.reviews import review_stamps
 
@@ -39,10 +41,15 @@ class VersionSummary:
     created_at: datetime
     tier_key: str | None
     created_by_user_id: str | None
-    context_changed: bool
+    freshness: FreshnessSummary
     checks: ChecksSummary
     missing_inputs: int
     review: ReviewStamp = field(default_factory=ReviewStamp)
+
+    @property
+    def context_changed(self) -> bool:
+        """Alias of ``freshness.stale``, kept for one step (S38c removes it)."""
+        return self.freshness.stale
 
     @property
     def review_state(self) -> ReviewState:
@@ -107,11 +114,14 @@ class RenderableVersion:
 
 class DraftService:
     def __init__(
-        self, uow_factory: UnitOfWorkFactory, catalog: CatalogService, context: ContextService
+        self,
+        uow_factory: UnitOfWorkFactory,
+        catalog: CatalogService,
+        freshness: FreshnessService,
     ) -> None:
         self._uow_factory = uow_factory
         self._catalog = catalog
-        self._context = context
+        self._freshness = freshness
 
     def list_assets(self, solution_id: str, actor: Actor | None = None) -> list[AssetSummary]:
         """Each asset that has a draft, by asset type key. ``NotFoundError`` for an unknown solution.
@@ -133,9 +143,7 @@ class DraftService:
         return AssetDetail(
             summary=self._summary(group, read, actor),
             latest=group[-1],
-            older=[
-                _version_summary(version, read.current_hash, read.stamps) for version in reversed(group[:-1])
-            ],
+            older=[_version_summary(version, read) for version in reversed(group[:-1])],
         )
 
     def get_version(self, version_id: str) -> RenderableVersion:
@@ -166,16 +174,16 @@ class DraftService:
             versions = uow.assets.list_versions(solution_id)
             stamps = review_stamps(uow, [version.id for version in versions])
             labels = role_labels_by_key(uow)
-        # With the shared competitor profile in it, when the solution's plan needs it: editing the profile
-        # is changed context.
-        return _Read(versions, self._context.current_snapshot_hash(solution_id), stamps, labels)
+        # Measured against the context as it is now, with the shared competitor profile in it when the
+        # solution's plan needs it: editing the profile changes a draft that cited it.
+        return _Read(versions, self._freshness.for_versions(versions), stamps, labels)
 
     def _summary(self, group: list[AssetVersionView], read: "_Read", actor: Actor | None) -> AssetSummary:
         latest = group[-1]
         catalog = self._catalog.current
         asset = catalog.asset_types.get(latest.asset_type_key)
         roles = catalog.approver_roles_for(latest.asset_type_key) if asset else []
-        summary = _version_summary(latest, read.current_hash, read.stamps)
+        summary = _version_summary(latest, read)
         return AssetSummary(
             asset_key=latest.asset_type_key,
             name=asset.spec.name if asset else latest.asset_type_key,
@@ -195,28 +203,27 @@ class DraftService:
 
 @dataclass(frozen=True)
 class _Read:
-    """What one read of a solution's drafts found: every version, the current context hash (for
-    ``context_changed``), each version's review and the roles' labels."""
+    """What one read of a solution's drafts found: every version, each version's freshness and review, and the
+    roles' labels."""
 
     versions: list[AssetVersionView]
-    current_hash: str
+    measured: dict[str, Measured]
     stamps: dict[str, ReviewStamp]
     labels: dict[str, str]
 
 
-def _version_summary(
-    version: AssetVersionView, current_hash: str, stamps: dict[str, ReviewStamp]
-) -> VersionSummary:
+def _version_summary(version: AssetVersionView, read: _Read) -> VersionSummary:
+    measured = read.measured.get(version.id)
     return VersionSummary(
         id=version.id,
         version=version.version,
         created_at=version.created_at,
         tier_key=version.tier_key,
         created_by_user_id=version.created_by_user_id,
-        context_changed=version.snapshot_hash != current_hash,
+        freshness=measured.summary if measured else FreshnessSummary.unmeasured(),
         checks=summarize_checks(version.checks),
         missing_inputs=len(version.missing_inputs),
-        review=stamps.get(version.id, ReviewStamp()),
+        review=read.stamps.get(version.id, ReviewStamp()),
     )
 
 

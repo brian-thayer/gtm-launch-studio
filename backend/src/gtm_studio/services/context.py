@@ -11,10 +11,11 @@ snapshot stores them (``_sync_profile``) in a ``profile`` source, because a snap
 versions. Both views give the same ``snapshot_hash``.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import datetime
 
 from gtm_studio.domain.audit import AuditAction
+from gtm_studio.domain.catalog import Catalog
 from gtm_studio.domain.clock import utcnow
 from gtm_studio.domain.competitors import ProfileFact
 from gtm_studio.domain.documents import DocumentAdded, DocumentLimits, display_file_name, file_suffix
@@ -209,6 +210,37 @@ class ContextService:
             solution = _require_solution(uow, solution_id)
             wanted, _ = self._profile_facts(uow, solution)
             return _overlay(uow.context.current_facts(solution_id), wanted)
+
+    def current_facts_many(self, solution_ids: Collection[str]) -> dict[str, list[FactView]]:
+        """``current_facts`` for many solutions at once, with the same profile overlay, in a fixed number of
+        queries whatever the number of solutions. An unknown solution is left out; so is everything when no
+        catalog is loaded and the profile has no say (the stored facts are still returned)."""
+        with self._uow_factory() as uow:
+            solutions = uow.solutions.get_many(list(solution_ids))
+            ids = list(solutions)
+            stored = uow.context.current_facts_many(ids)
+            opted = uow.solutions.opted_in_assets_many(ids)
+        catalog = self._loaded_catalog()
+        tiers = {tier.key for tier in catalog.tiers.tiers} if catalog is not None else set[str]()
+        found: dict[str, list[FactView]] = {}
+        for solution_id, solution in solutions.items():
+            facts = stored.get(solution_id, [])
+            wanted: list[ProfileFact] = []
+            if catalog is not None and (solution.tier_key is None or solution.tier_key in tiers):
+                own = [fact for fact in facts if fact.source.kind != PROFILE_SOURCE_KIND]
+                choices = PlanChoices(true_context_keys(own), frozenset(opted.get(solution_id, frozenset())))
+                if profile_applies(catalog, solution.tier_key, choices):
+                    wanted = catalog.competitors.facts()
+            found[solution_id] = _overlay(facts, wanted)
+        return found
+
+    def _loaded_catalog(self) -> Catalog | None:
+        if self._catalog is None:
+            return None
+        try:
+            return self._catalog.current
+        except NotFoundError:
+            return None
 
     def plan_choices(self, solution_id: str) -> PlanChoices:
         """What the solution adds to its tier's plan (S32b): the context keys a confirmed fact says yes to,

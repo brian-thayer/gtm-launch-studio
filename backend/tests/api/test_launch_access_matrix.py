@@ -88,6 +88,32 @@ CALLS = [
         {"version_id": "{classify_version_id}"},
     ),
     Call("DELETE", "/api/solutions/{solution_id}/sources/{source_id}", 204, "write"),
+    # Freshness (S37): the delete above removes the note the classify draft cited, so it is stale from here
+    # on. Anyone reads it, anyone who can generate may defer, and only the asset's approver role keeps it as
+    # it is.
+    Call(
+        "GET",
+        "/api/asset-versions/{version_id}/freshness",
+        200,
+        "read",
+        ids={"version_id": "{classify_version_id}"},
+    ),
+    Call(
+        "POST",
+        "/api/asset-versions/{version_id}/defer",
+        200,
+        "write",
+        {"json": {"reason": "Waiting for the next export."}},
+        {"version_id": "{classify_version_id}"},
+    ),
+    Call(
+        "POST",
+        "/api/asset-versions/{version_id}/keep",
+        200,
+        "approver",
+        {"json": {"reason": "The wording is still right."}},
+        {"version_id": "{classify_version_id}"},
+    ),
     # The launch itself: reads, then the work anyone with the global permission may do, then what needs an
     # owner or an admin (it adds a person, then takes them off again).
     Call("GET", "/api/launches/{launch_id}", 200, "read"),
@@ -95,6 +121,7 @@ CALLS = [
     Call("GET", "/api/launches/{launch_id}/activity", 200, "read"),
     Call("GET", "/api/launches/{launch_id}/imports", 200, "read"),
     Call("GET", "/api/launches/{launch_id}/imports/{import_id}/changes", 200, "read"),
+    Call("GET", "/api/launches/{launch_id}/imports/{import_id}/impact", 200, "read"),
     Call("POST", "/api/launches/{launch_id}/solutions", 201, "write", {"json": {"name": "Another one"}}),
     Call("POST", "/api/launches/{launch_id}/generate", 200, "write", {"json": {"dry_run": True}}),
     Call("PATCH", "/api/launches/{launch_id}", 200, "manage", {"json": {"name": "R1.2027 renamed"}}),

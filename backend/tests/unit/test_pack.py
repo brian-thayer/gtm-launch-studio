@@ -18,6 +18,7 @@ from gtm_studio.domain.asset import (
     summarize_checks,
 )
 from gtm_studio.domain.drafting import Claim, GenericDraft, Section
+from gtm_studio.domain.freshness import FreshnessSummary
 from gtm_studio.domain.pack import NOT_DRAFTED, PackAsset, PackContents, PackMissing
 from gtm_studio.domain.review import ReviewStamp, ReviewState
 from gtm_studio.render.model import Theme
@@ -75,7 +76,7 @@ def _asset(
         tier_label="Tier 1",
         version=version,
         checks=summarize_checks(version.checks),
-        context_changed=False,
+        freshness=FreshnessSummary.unmeasured(),
         model="model-x",
         prompt_hash="p" * 64,
     )
@@ -222,6 +223,13 @@ def test_the_manifest_gives_each_assets_provenance_and_what_is_missing() -> None
             "model": "model-x",
             "prompt_hash": "p" * 64,
             "context_changed": False,
+            "freshness": {
+                "stale": False,
+                "severity": None,
+                "changed_count": 0,
+                "cited_total": 0,
+                "deferred": False,
+            },
             "checks": {
                 "grounding_ok": True,
                 "unknown_ids": 0,

@@ -18,11 +18,13 @@ comment is stored in the row only, never in the audit details.
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Protocol
 
+from gtm_studio.domain.asset import AssetVersionView
 from gtm_studio.domain.audit import AuditAction
 from gtm_studio.domain.catalog import Catalog
 from gtm_studio.domain.clock import utcnow
-from gtm_studio.domain.errors import ConflictError, NotFoundError, NotPermittedError
+from gtm_studio.domain.errors import ConflictError, InvalidInputError, NotFoundError, NotPermittedError
 from gtm_studio.domain.identity import Actor, can_approve
 from gtm_studio.domain.review import (
     INITIAL_STATE,
@@ -45,6 +47,15 @@ _ACTIONS = {
     Decision.REOPEN: AuditAction.ASSET_REOPENED,
 }
 _IN_FLIGHT = frozenset({"queued", "running"})
+STALE_NOT_KEPT = "Update or keep the draft before you approve it."
+KEEP_HAS_ITS_OWN_ACTION = "Keeping a draft as it is has its own action: use keep, not review."
+
+
+class StaleCheck(Protocol):
+    """What ``ReviewService`` asks before it approves (``FreshnessService`` answers): whether the version is
+    stale and has not been kept. A protocol, so this module needn't import the freshness service."""
+
+    def is_stale(self, version_id: str) -> bool: ...
 
 
 @dataclass(frozen=True)
@@ -80,10 +91,15 @@ class ReviewService:
         uow_factory: UnitOfWorkFactory,
         catalog: CatalogService,
         clock: Callable[[], datetime] = utcnow,
+        freshness: StaleCheck | None = None,
     ) -> None:
+        """``freshness`` (S37) is what stops a stale draft from being approved: every wired-up service passes
+        it. Without one the draft is not measured, which is how the S36 tests, written before freshness,
+        run."""
         self._uow_factory = uow_factory
         self._catalog = catalog
         self._clock = clock
+        self._freshness = freshness
 
     def decide(
         self, actor: Actor, version_id: str, decision: Decision, comment: str | None = None
@@ -94,7 +110,11 @@ class ReviewService:
         for someone who holds none of the asset's approver roles, an administrator included.
         ``InvalidInputError`` (422) for a missing comment. ``ConflictError`` (409) for a version that is not
         the latest, an asset whose job is queued or running, a move the table lacks, an asset type the
-        catalog no longer has, or a clash with another reviewer deciding at the same moment."""
+        catalog no longer has, a draft that is stale and has not been kept (approving only), or a clash with
+        another reviewer deciding at the same moment. ``keep_current`` is not decided here: it has its own
+        action (``FreshnessService.keep_current``), so it is a 422."""
+        if decision is Decision.KEEP_CURRENT:
+            raise InvalidInputError(KEEP_HAS_ITS_OWN_ACTION)
         catalog = self._catalog.current
         with self._uow_factory() as uow:
             version = uow.assets.get_version(version_id)
@@ -110,15 +130,12 @@ class ReviewService:
                     f"Only {role_names(roles, role_labels_by_key(uow))} can review {name}."
                 )
             note = clean_comment(decision, comment)
-            newest = uow.assets.latest_versions([solution_id]).get((solution_id, key))
-            if newest is None or newest.version_id != version.id:
-                raise ConflictError("this is not the latest draft of the asset: review the newest one")
-            job = uow.jobs.latest_by_asset([solution_id]).get((solution_id, key))
-            if job is not None and job.status in _IN_FLIGHT:
-                raise ConflictError("a new draft of this asset is being made: wait for it to finish")
+            require_latest_and_idle(uow, version)
             before = uow.reviews.latest_by_version([version.id]).get(version.id)
             state = before.state if before else INITIAL_STATE
             after = apply(state, decision)
+            if decision is Decision.APPROVE and self._freshness and self._freshness.is_stale(version.id):
+                raise ConflictError(STALE_NOT_KEPT)
             record = uow.reviews.add(version.id, decision, note, actor.id, at=self._clock())
             uow.audit.record(
                 actor,
@@ -159,6 +176,18 @@ class ReviewService:
             )
             entries.append(ReviewEntry(record, reviewer))
         return entries
+
+
+def require_latest_and_idle(uow: UnitOfWork, version: AssetVersionView) -> None:
+    """A person decides on what is there: the version must be the asset's newest (409), and no job for the
+    asset may be queued or running, because the redraft would replace it (409)."""
+    key, solution_id = version.asset_type_key, version.solution_id
+    newest = uow.assets.latest_versions([solution_id]).get((solution_id, key))
+    if newest is None or newest.version_id != version.id:
+        raise ConflictError("this is not the latest draft of the asset: review the newest one")
+    job = uow.jobs.latest_by_asset([solution_id]).get((solution_id, key))
+    if job is not None and job.status in _IN_FLIGHT:
+        raise ConflictError("a new draft of this asset is being made: wait for it to finish")
 
 
 def review_stamps(uow: UnitOfWork, version_ids: Collection[str]) -> dict[str, ReviewStamp]:

@@ -100,6 +100,9 @@ class SqlAssetRepository:
                     AssetVersionRow.version,
                     AssetVersionRow.created_by_user_id,
                     AssetVersionRow.created_at,
+                    AssetVersionRow.snapshot_id,
+                    AssetVersionRow.tier_key,
+                    AssetVersionRow.manifest,
                 )
                 .join(AssetVersionRow, AssetVersionRow.asset_id == AssetRow.id)
                 .join(
@@ -111,7 +114,17 @@ class SqlAssetRepository:
                 )
                 .where(AssetRow.solution_id.in_(chunk))
             )
-            for solution_id, asset_key, version_id, version, created_by, created_at in rows:
+            for (
+                solution_id,
+                asset_key,
+                version_id,
+                version,
+                created_by,
+                created_at,
+                snapshot_id,
+                tier_key,
+                manifest,
+            ) in rows:
                 latest[(solution_id, asset_key)] = VersionInfo(
                     solution_id=solution_id,
                     asset_key=asset_key,
@@ -119,6 +132,9 @@ class SqlAssetRepository:
                     version=version,
                     drafted_by_user_id=created_by,
                     drafted_at=created_at,
+                    snapshot_id=snapshot_id,
+                    tier_key=tier_key,
+                    manifest=tuple((entry[0], entry[1]) for entry in manifest),
                 )
         return latest
 

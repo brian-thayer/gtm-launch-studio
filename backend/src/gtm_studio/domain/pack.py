@@ -19,6 +19,7 @@ from gtm_studio.domain.asset import (
     status_label_of,
     status_of,
 )
+from gtm_studio.domain.freshness import FreshnessSummary
 from gtm_studio.domain.review import ReviewStamp
 
 PackFormats = Literal["primary", "all"]
@@ -44,10 +45,15 @@ class PackAsset:
     tier_label: str | None  # the label of the tier the draft was written for
     version: AssetVersionView
     checks: ChecksSummary
-    context_changed: bool  # the solution's facts differ from the ones this draft used (a hint only)
+    freshness: FreshnessSummary  # S37: stale, how severe, and how many cited facts changed (advice only)
     model: str | None  # from ``llm_calls``; None when the draft has no recorded call
     prompt_hash: str | None
     review: ReviewStamp | None = None  # the latest version's review; None is a draft nobody has reviewed
+
+    @property
+    def context_changed(self) -> bool:
+        """Alias of ``freshness.stale``, kept for one step (S38c removes it)."""
+        return self.freshness.stale
 
     @property
     def status(self) -> str:

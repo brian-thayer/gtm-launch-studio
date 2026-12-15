@@ -74,6 +74,7 @@ export function useDraftMissing(launchId: string) {
             solution_ids: solutionIds ?? null,
             asset_keys: assetKeys ?? null,
             dry_run: dryRun,
+            include_deferred: false,
           },
         }),
       ),

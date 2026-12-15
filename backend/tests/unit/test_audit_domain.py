@@ -40,6 +40,8 @@ def test_the_action_names_are_dotted_and_stable() -> None:
         "asset.approved",
         "asset.changes_requested",
         "asset.reopened",
+        "asset.kept_current",
+        "asset.update_deferred",
         "job.enqueued",
         "generation.requested",
         "generation.requested_for_launch",

@@ -25,7 +25,7 @@ from gtm_studio.domain.audit import AuditAction
 from gtm_studio.domain.clock import utcnow
 from gtm_studio.domain.errors import ConflictError, InvalidInputError, NotFoundError, NotPermittedError
 from gtm_studio.domain.identity import Actor
-from gtm_studio.domain.review import Decision, ReviewState
+from gtm_studio.domain.review import STATE_DECISIONS, Decision, ReviewState
 from gtm_studio.domain.solution import Solution
 from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.context import ContextService
@@ -268,7 +268,7 @@ def test_the_whole_transition_table_through_the_service(world: World, pmm: Actor
         world.decide(pmm, version_id, Decision.REQUEST_CHANGES, "Shorter, please.").state
         is ReviewState.CHANGES_REQUESTED
     )
-    for decision in Decision:  # a version that was sent back waits for its redraft
+    for decision in STATE_DECISIONS:  # a version that was sent back waits for its redraft
         with pytest.raises(ConflictError):
             world.decide(pmm, version_id, decision, "Anything.")
 

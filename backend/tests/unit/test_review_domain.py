@@ -14,6 +14,7 @@ from gtm_studio.domain.review import (
     COMMENT_MAX_CHARS,
     COMMENT_REQUIRED,
     INITIAL_STATE,
+    STATE_DECISIONS,
     STATE_LABELS,
     TRANSITIONS,
     Decision,
@@ -45,7 +46,7 @@ EXPECTED: dict[tuple[ReviewState, Decision], ReviewState] = {
 }
 
 
-@pytest.mark.parametrize(("state", "decision"), list(product(ReviewState, Decision)))
+@pytest.mark.parametrize(("state", "decision"), list(product(ReviewState, STATE_DECISIONS)))
 def test_every_pair_is_either_a_legal_move_or_a_conflict(state: ReviewState, decision: Decision) -> None:
     if (state, decision) in EXPECTED:
         assert apply(state, decision) is EXPECTED[(state, decision)]
@@ -59,7 +60,7 @@ def test_the_table_is_exactly_the_three_moves_of_the_card() -> None:
 
 
 def test_a_version_that_had_changes_requested_cannot_be_decided_again() -> None:
-    for decision in Decision:
+    for decision in STATE_DECISIONS:
         with pytest.raises(ConflictError):
             apply(R.CHANGES_REQUESTED, decision)
 
@@ -89,8 +90,8 @@ def test_a_new_version_starts_ready_for_review() -> None:
     assert state_of([]) is R.READY_FOR_REVIEW
 
 
-def test_every_decision_has_exactly_one_result_state() -> None:
-    for decision in Decision:
+def test_every_state_decision_has_exactly_one_result_state() -> None:
+    for decision in STATE_DECISIONS:
         results = {to for (_, made), to in TRANSITIONS.items() if made is decision}
         assert results == {state_after(decision)}
 
@@ -121,8 +122,23 @@ def test_a_record_knows_its_state() -> None:
 
 
 # --------------------------------------------------------------------------- comments
-def test_request_changes_and_reopen_need_a_comment() -> None:
-    assert {D.REQUEST_CHANGES, D.REOPEN} == COMMENT_REQUIRED
+def test_keep_current_is_allowed_from_every_state_and_changes_none() -> None:
+    """S37: a keep moves the draft's baseline, not its review state, so an approval survives it."""
+    for state in ReviewState:
+        assert apply(state, D.KEEP_CURRENT) is state
+    assert (R.APPROVED, D.KEEP_CURRENT) not in TRANSITIONS
+    assert D.KEEP_CURRENT not in STATE_DECISIONS
+    assert state_of([D.APPROVE, D.KEEP_CURRENT]) is R.APPROVED
+    assert state_of([D.REQUEST_CHANGES, D.KEEP_CURRENT]) is R.CHANGES_REQUESTED
+
+
+def test_a_keep_has_no_result_state_of_its_own() -> None:
+    with pytest.raises(ValueError, match="does not set a state"):
+        state_after(D.KEEP_CURRENT)
+
+
+def test_request_changes_reopen_and_keep_need_a_comment() -> None:
+    assert {D.REQUEST_CHANGES, D.REOPEN, D.KEEP_CURRENT} == COMMENT_REQUIRED
     for decision in COMMENT_REQUIRED:
         for blank in (None, "", "   ", "\n\t"):
             with pytest.raises(InvalidInputError):

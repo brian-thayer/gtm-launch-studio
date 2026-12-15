@@ -1,6 +1,7 @@
 """Request and response models for reviewing a draft (S36, ADR-0010)."""
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -28,7 +29,10 @@ class RoleRefResponse(BaseModel):
 
 
 class ReviewRequest(BaseModel):
-    decision: Decision = Field(description="`approve`, `request_changes` or `reopen`.")
+    decision: Literal["approve", "request_changes", "reopen"] = Field(
+        description="`approve`, `request_changes` or `reopen`. Keeping a stale draft as it is has its own "
+        "route (`keep`)."
+    )
     comment: str | None = Field(
         default=None,
         max_length=10_000,
