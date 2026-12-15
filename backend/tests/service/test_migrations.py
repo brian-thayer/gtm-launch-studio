@@ -95,7 +95,7 @@ def test_a_fresh_database_is_not_migrated_and_asking_does_not_create_it(
 
 
 def test_upgrade_creates_app_meta_with_an_install_id(settings: Settings, migrated_engine: Engine) -> None:
-    assert migrate.current(settings) == "0014_aha_imports" == migrate.head(settings)
+    assert migrate.current(settings) == "0015_asset_reviews" == migrate.head(settings)
     assert {
         "app_meta",
         "alembic_version",
@@ -320,7 +320,7 @@ def test_a_database_at_0011_upgrades_to_0012_and_its_solutions_stay_in_no_launch
 
         migrate.upgrade(settings)
 
-        assert migrate.current(settings) == "0014_aha_imports"
+        assert migrate.current(settings) == "0015_asset_reviews"
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM solutions")).scalar() == 1  # (0013 keeps it)
             assert connection.execute(text("SELECT id, launch_id FROM solutions")).all() == [
@@ -376,7 +376,7 @@ def test_a_database_at_0012_upgrades_to_0013_and_its_solutions_have_no_aha_ids(s
 
         migrate.upgrade(settings)
 
-        assert migrate.current(settings) == "0014_aha_imports"
+        assert migrate.current(settings) == "0015_asset_reviews"
         with engine.connect() as connection:
             assert connection.execute(
                 text("SELECT id, aha_solution_id, aha_reference FROM solutions")
@@ -426,7 +426,7 @@ def test_a_database_at_0013_upgrades_to_0014_and_its_facts_are_not_retired(setti
 
         migrate.upgrade(settings)
 
-        assert migrate.current(settings) == "0014_aha_imports"
+        assert migrate.current(settings) == "0015_asset_reviews"
         with engine.connect() as connection:
             assert connection.execute(text("SELECT id, import_id FROM context_sources")).all() == [
                 (source_id, None)

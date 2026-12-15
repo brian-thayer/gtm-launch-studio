@@ -41,7 +41,12 @@ def test_the_overview_lists_what_the_catalog_declares(login_as: Any, catalog_min
     assert body["version_hash"] == catalog_min.version_hash
     assert body["loaded_at"].endswith("Z") or "+" in body["loaded_at"]  # timezone-aware
     assert body["issues"] == {"errors": 0, "warnings": 0, "todo_count": 0, "items": []}
-    assert body["roles"] == [{"key": "role_a", "label": "Role A"}, {"key": "role_b", "label": "Role B"}]
+    assert body["roles"] == [
+        {"key": "role_a", "label": "Role A"},
+        {"key": "role_b", "label": "Role B"},
+        {"key": "pmm", "label": "Product marketing"},  # S36: the roles that decide a tier on catalog_min
+        {"key": "product", "label": "Product manager"},
+    ]
     assert [(g["key"], g["short"], g["approver_roles"]) for g in body["gates"]] == [
         ("gate_one", "One", ["role_a"]),
         ("gate_two", "Two", ["role_a", "role_b"]),

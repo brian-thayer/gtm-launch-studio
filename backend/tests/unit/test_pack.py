@@ -9,9 +9,17 @@ from zipfile import ZipFile
 
 import pytest
 
-from gtm_studio.domain.asset import DRAFT_STATUS, DRAFT_STATUS_LABEL, AssetVersionView, summarize_checks
+from gtm_studio.domain.asset import (
+    APPROVED_STATUS,
+    CHANGES_REQUESTED_STATUS,
+    DRAFT_STATUS,
+    DRAFT_STATUS_LABEL,
+    AssetVersionView,
+    summarize_checks,
+)
 from gtm_studio.domain.drafting import Claim, GenericDraft, Section
 from gtm_studio.domain.pack import NOT_DRAFTED, PackAsset, PackContents, PackMissing
+from gtm_studio.domain.review import ReviewStamp, ReviewState
 from gtm_studio.render.model import Theme
 from gtm_studio.render.pack import MANIFEST, ZIP_TYPE, build_pack, pack_folder
 
@@ -71,6 +79,14 @@ def _asset(
         model="model-x",
         prompt_hash="p" * 64,
     )
+
+
+APPROVED_AT = datetime(2026, 12, 10, 14, 5, tzinfo=UTC)
+
+
+def _reviewed(asset: PackAsset, state: ReviewState, name: str = "Priya Marketing") -> PackAsset:
+    stamp = ReviewStamp(state, "user-1", name, APPROVED_AT)
+    return replace(asset, review=stamp)
 
 
 def _contents(
@@ -304,3 +320,76 @@ def test_an_odd_asset_key_cannot_make_a_path() -> None:
     names = _open(build_pack(_contents(_asset("../Odd Key!")), THEME, "primary").content).namelist()
 
     assert names[1] == "recording-pause/external/odd-key.html"
+
+
+# ------------------------------------------------------------------ review status (S36)
+def test_an_approved_asset_says_who_approved_it_and_when_in_every_file() -> None:
+    approved = _reviewed(_asset(), ReviewState.APPROVED)
+    pack = build_pack(_contents(approved), THEME, "all")
+    archive = _open(pack.content)
+    texts = {name: archive.read(name).decode() for name in archive.namelist()}
+    words = "Approved by Priya Marketing, 10 Dec 2026"
+
+    assert texts["recording-pause/external/release-notes.md"].startswith(f"> {words}\n\n# Title")
+    assert words in texts["recording-pause/external/release-notes.html"]
+    as_json = json.loads(texts["recording-pause/external/release-notes.json"])
+    assert (as_json["status"], as_json["status_label"]) == (APPROVED_STATUS, words)
+    entry = json.loads(texts[f"recording-pause/{MANIFEST}"])["assets"][0]
+    assert (entry["status"], entry["status_label"]) == (APPROVED_STATUS, words)
+    assert DRAFT_STATUS_LABEL not in texts["recording-pause/external/release-notes.md"]
+
+
+def test_a_version_asked_to_change_is_never_called_approved_or_a_plain_draft() -> None:
+    asked = _reviewed(_asset(), ReviewState.CHANGES_REQUESTED)
+    pack = build_pack(_contents(asked), THEME, "primary")
+    archive = _open(pack.content)
+
+    manifest = json.loads(archive.read(f"recording-pause/{MANIFEST}"))
+    assert manifest["assets"][0]["status"] == CHANGES_REQUESTED_STATUS
+    assert manifest["assets"][0]["status_label"] == "Changes requested"
+    assert archive.read("recording-pause/external/release-notes.html").decode().count("Approved") == 0
+    assert manifest["status"] == DRAFT_STATUS  # the pack is not approved
+
+
+def test_a_name_with_markup_in_an_approval_is_escaped_in_the_page() -> None:
+    hostile = _reviewed(_asset(), ReviewState.APPROVED, name=HOSTILE)
+    pack = build_pack(_contents(hostile), THEME, "primary")
+    page = _open(pack.content).read("recording-pause/external/release-notes.html").decode()
+
+    assert HOSTILE not in page
+    assert "&lt;script&gt;" in page
+
+
+def test_the_pack_is_approved_only_when_it_holds_a_file_every_file_is_approved_and_nothing_is_missing() -> (
+    None
+):
+    one = _reviewed(_asset("a_one"), ReviewState.APPROVED)
+    two = _reviewed(_asset("a_two"), ReviewState.APPROVED)
+    draft = _asset("a_three")
+    gap = PackMissing("battlecard", "Battlecard", "internal", "g1", NOT_DRAFTED)
+
+    assert _contents(one, two).status == APPROVED_STATUS
+    assert _contents(one, two).status_label == "Approved"
+    assert _contents(one, draft).status == DRAFT_STATUS
+    assert _contents(one, two, missing=(gap,)).status == DRAFT_STATUS  # a planned asset has no file
+    assert _contents().status == DRAFT_STATUS  # an empty pack approves nothing
+    assert _contents(one, _reviewed(draft, ReviewState.CHANGES_REQUESTED)).status == DRAFT_STATUS
+
+
+def test_the_manifest_counts_the_drafts_by_status() -> None:
+    contents = _contents(
+        _reviewed(_asset("a_one"), ReviewState.APPROVED),
+        _asset("a_two"),
+        _reviewed(_asset("a_three"), ReviewState.CHANGES_REQUESTED),
+        _asset("a_four"),
+    )
+
+    assert contents.counts_by_status() == {
+        APPROVED_STATUS: 1,
+        DRAFT_STATUS: 2,
+        CHANGES_REQUESTED_STATUS: 1,
+    }
+    manifest = json.loads(
+        _open(build_pack(contents, THEME, "primary").content).read(f"recording-pause/{MANIFEST}")
+    )
+    assert manifest["counts"]["by_status"] == contents.counts_by_status()

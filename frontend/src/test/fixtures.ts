@@ -460,6 +460,9 @@ export const draftSummary = (
   formats: ["html", "md"],
   primary_format: "html",
   renderable_formats: ["html", "md"],
+  review_state: "ready_for_review",
+  reviewed_by: null,
+  reviewed_at: null,
   latest: {
     id: `version-${asset_key}`,
     version: 1,
@@ -476,6 +479,9 @@ export const draftSummary = (
       brand_soft: 0,
       tier_ok: null,
     },
+    review_state: "ready_for_review",
+    reviewed_by: null,
+    reviewed_at: null,
   },
   ...overrides,
 });
@@ -847,6 +853,7 @@ export const launchImported: LaunchImportResult = {
   ],
   solutions_moved: [],
   tiers_set: [],
+  tiers_not_applied: [],
   skipped: [],
 };
 
@@ -911,6 +918,8 @@ const CELL_LABELS: Record<CellStatus, string> = {
   drafting: "Drafting",
   draft_failed: "Draft failed",
   ready_for_review: "Ready for review",
+  changes_requested: "Changes requested",
+  approved: "Approved",
 };
 
 /**
@@ -928,6 +937,7 @@ export function readinessOf(cells: BoardCell[]): Readiness {
     plannable: cells.filter((cell) => cell.status !== "not_available").length,
     done: 0,
     percent_done: 0,
+    ready_for_my_review: 0,
   };
 }
 
@@ -957,6 +967,9 @@ export function boardCell(
           : null,
     drafted_by: drafted ? { id: priyaMe.id, display_name: priyaMe.display_name } : null,
     drafted_at: drafted ? "2026-12-12T10:00:00Z" : null,
+    reviewed_by: null,
+    reviewed_at: null,
+    can_review: false,
     ...overrides,
   };
 }

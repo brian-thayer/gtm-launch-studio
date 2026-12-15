@@ -64,8 +64,8 @@ What the user's real exports show (checked 2026-12-10):
 - `asset_reviews` is append-only.
 - A new version is `ready_for_review`. It goes to `approved` or to `changes_requested` (a comment is required), and an approval can be reopened.
 - An approval attaches to one version.
-- Only a holder of `approver_roles_for(asset)` who is a launch member can decide (invariant 4). Admin doesn't imply approval.
-- Tier setting moves to the tier decider's approver roles.
+- Only a holder of `approver_roles_for(asset)` can decide (invariant 4). Admin doesn't imply approval. ADR-0011 and S36 dropped the "who is a launch member" condition: the team feeds approver coverage only.
+- Tier setting moves to the tier decider's approver roles (built in S36: in the real catalog only `product` sets a tier, and the Aha! import's `apply_tier` follows the same rule).
 
 **Measured freshness (S37).** A version's baseline is its generation snapshot, or the snapshot recorded by its latest "Keep current draft". Pure `domain/freshness.py` compares the baseline with the current facts, using only data already stored (`manifest`, `snapshot_facts`, `fact_versions` and their sources):
 - `changed` and `removed`: cited facts whose value changed or that were retired. Each carries the old and new value, a deterministic text-change ratio, and who changed it, through which import, and when.

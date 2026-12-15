@@ -136,6 +136,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/asset-versions/{version_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review Version
+         * @description Approve a draft, ask for changes, or reopen an approval. Only a holder of one of the asset's approver
+         *     roles may (an administrator is not one unless they also hold the role). A new draft always starts ready
+         *     for review: an approval belongs to one version. Asking for changes or reopening needs a comment.
+         */
+        post: operations["reviews_review_version"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/dev/login": {
         parameters: {
             query?: never;
@@ -430,7 +452,8 @@ export interface paths {
          * Render Draft
          * @description The draft as a file in one of its asset type's formats (``html``, ``md``, ``json``, ``docx``,
          *     ``pptx``, ``pdf``), in the catalog's brand, as a download named ``<asset>-v<version>.<format>``. Every
-         *     format but Markdown says it is a draft that nobody has approved. A PDF needs Microsoft Edge on the server
+         *     format but Markdown says what the version is: a draft nobody has approved, changes requested, or
+         *     approved by whom and when. A PDF needs Microsoft Edge on the server
          *     (503 without it), and only a few print at once: a busy server waits a few seconds, then answers 503 with
          *     `Retry-After`.
          */
@@ -808,7 +831,8 @@ export interface paths {
         /**
          * List Assets
          * @description Each asset with a draft: its latest version's checks, whether the context changed since, and for the
-         *     tier recommendation the recommendation itself. Every draft is not approved.
+         *     tier recommendation the recommendation itself. Each carries its review state: a draft nobody has approved
+         *     is "Draft, not approved".
          */
         get: operations["generation_list_assets"];
         put?: never;
@@ -832,6 +856,26 @@ export interface paths {
          *     inputs) and a summary of each older version.
          */
         get: operations["generation_get_asset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/solutions/{solution_id}/assets/{asset_key}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Reviews
+         * @description Every decision on every version of the asset, oldest first, each naming the person who made it.
+         */
+        get: operations["reviews_list_reviews"];
         put?: never;
         post?: never;
         delete?: never;
@@ -998,8 +1042,8 @@ export interface paths {
          * @description One zip with the latest draft of every asset, in its primary format (`formats=primary`) or in every
          *     format it can be made in (`formats=all`), laid out as `<solution>/<audience>/<asset>.<format>` with a
          *     `manifest.json`. A planned asset with no draft is listed in the manifest, not drafted. Every file says
-         *     "Draft, not approved". A PDF needs Microsoft Edge on the server: without it the PDF is left out and the
-         *     manifest says why.
+         *     its own status: "Draft, not approved", "Changes requested" or "Approved by <name>, <date>". A PDF needs
+         *     Microsoft Edge on the server: without it the PDF is left out and the manifest says why.
          */
         get: operations["packs_download_pack"];
         put?: never;
@@ -1020,7 +1064,7 @@ export interface paths {
         /**
          * Pack Summary
          * @description What the pack holds now: the number of drafts by status, and the planned assets that have no draft
-         *     (with the reason). Every draft is not approved.
+         *     (with the reason). Each draft has its own status: "Draft, not approved" until someone approves it.
          */
         get: operations["packs_pack_summary"];
         put?: never;
@@ -1222,6 +1266,12 @@ export interface components {
             primary_format: string | null;
             /** Renderable Formats */
             renderable_formats: string[];
+            /** @description The latest version's state: approval belongs to one version. */
+            review_state: components["schemas"]["ReviewState"];
+            /** Reviewed At */
+            reviewed_at: string | null;
+            /** @description Who decided last on the latest version. */
+            reviewed_by: components["schemas"]["PersonResponse"] | null;
             tier_recommendation: components["schemas"]["TierRecommendation"] | null;
             /** Version Count */
             version_count: number;
@@ -1344,6 +1394,11 @@ export interface components {
         BoardCellResponse: {
             /** Asset Key */
             asset_key: string;
+            /**
+             * Can Review
+             * @description True when the signed-in person holds an approver role for this asset and has a decision open on it: the draft is ready for review (approve or ask for changes) or approved (reopen).
+             */
+            can_review: boolean;
             /** Drafted At */
             drafted_at: string | null;
             /** @description Null when the system drafted it. */
@@ -1358,6 +1413,10 @@ export interface components {
              * @description The status as a person reads it, in sentence case.
              */
             label: string;
+            /** Reviewed At */
+            reviewed_at: string | null;
+            /** @description Who made the newest draft's latest decision: approved it, asked for changes or reopened it. Null until someone has. */
+            reviewed_by: components["schemas"]["DraftedByResponse"] | null;
             /** Solution Id */
             solution_id: string;
             status: components["schemas"]["CellStatus"];
@@ -1519,7 +1578,7 @@ export interface components {
          * @description Where one asset of one solution stands. The stored and sent value is the plain string.
          * @enum {string}
          */
-        CellStatus: "not_available" | "to_draft" | "drafting" | "draft_failed" | "ready_for_review";
+        CellStatus: "not_available" | "to_draft" | "drafting" | "draft_failed" | "ready_for_review" | "changes_requested" | "approved";
         /** ChecksResponse */
         ChecksResponse: {
             /** Brand Hard */
@@ -1619,6 +1678,12 @@ export interface components {
              */
             level: string;
         };
+        /**
+         * Decision
+         * @description What a reviewer does. S37 adds ``keep_current``.
+         * @enum {string}
+         */
+        Decision: "approve" | "request_changes" | "reopen";
         /** DevLoginRequest */
         DevLoginRequest: {
             /** User Id */
@@ -2178,6 +2243,8 @@ export interface components {
             solutions_moved: components["schemas"]["SolutionMovedResponse"][];
             /** Solutions Updated */
             solutions_updated: components["schemas"]["SolutionUpdatedResponse"][];
+            /** Tiers Not Applied */
+            tiers_not_applied: components["schemas"]["TierNotAppliedResponse"][];
             /** Tiers Set */
             tiers_set: components["schemas"]["TierSetResponse"][];
         };
@@ -2474,6 +2541,16 @@ export interface components {
          * @enum {string}
          */
         Permission: "solution:read" | "context:write" | "import:run" | "asset:generate" | "asset:review" | "audit:read" | "catalog:read" | "catalog:admin" | "user:admin";
+        /**
+         * PersonResponse
+         * @description A person as a screen names them. Built from a domain value of the same shape.
+         */
+        PersonResponse: {
+            /** Display Name */
+            display_name: string;
+            /** Id */
+            id: string;
+        };
         /** PlanItemResponse */
         PlanItemResponse: {
             /** Asset Key */
@@ -2567,7 +2644,7 @@ export interface components {
             counts_by_status: components["schemas"]["StatusCountResponse"][];
             /**
              * Done
-             * @description Cells that are approved and current. 0 until the approval workflow.
+             * @description Cells that are approved.
              */
             done: number;
             /**
@@ -2580,6 +2657,11 @@ export interface components {
              * @description Cells that can be drafted and reviewed: every one but not available.
              */
             plannable: number;
+            /**
+             * Ready For My Review
+             * @description Cells that are ready for review and that the signed-in person holds an approver role for.
+             */
+            ready_for_my_review: number;
         };
         /** ReloadResponse */
         ReloadResponse: {
@@ -2591,6 +2673,69 @@ export interface components {
             ok: boolean;
             /** Old Hash */
             old_hash: string | null;
+        };
+        /**
+         * ReviewEntryResponse
+         * @description One decision on one version of an asset.
+         */
+        ReviewEntryResponse: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Comment */
+            comment: string;
+            decision: components["schemas"]["Decision"];
+            reviewer: components["schemas"]["ReviewerResponse"];
+            /**
+             * Version
+             * @description The draft's version number within its asset.
+             */
+            version: number;
+        };
+        /** ReviewRequest */
+        ReviewRequest: {
+            /**
+             * Comment
+             * @description Required for `request_changes` and `reopen`. Stored with the decision, never in the audit trail.
+             */
+            comment?: string | null;
+            /** @description `approve`, `request_changes` or `reopen`. */
+            decision: components["schemas"]["Decision"];
+        };
+        /**
+         * ReviewResultResponse
+         * @description What a decision did: the version's new state, and who decided and when.
+         */
+        ReviewResultResponse: {
+            /**
+             * Decided At
+             * Format: date-time
+             */
+            decided_at: string;
+            decided_by: components["schemas"]["PersonResponse"];
+            /**
+             * Label
+             * @description The state as a person reads it, in sentence case.
+             */
+            label: string;
+            state: components["schemas"]["ReviewState"];
+        };
+        /**
+         * ReviewState
+         * @description Where one draft version stands with its reviewers. The stored and sent value is the plain string.
+         * @enum {string}
+         */
+        ReviewState: "ready_for_review" | "approved" | "changes_requested";
+        /** ReviewerResponse */
+        ReviewerResponse: {
+            /** Display Name */
+            display_name: string;
+            /** Id */
+            id: string;
+            /** Role Labels */
+            role_labels: string[];
         };
         /** RoleDef */
         RoleDef: {
@@ -2894,6 +3039,24 @@ export interface components {
             /** Label */
             label: string;
         };
+        /**
+         * TierNotAppliedResponse
+         * @description A tier the file names that was not set, because the person importing may not set tiers. The row itself
+         *     was imported.
+         */
+        TierNotAppliedResponse: {
+            /** Index */
+            index: number;
+            /**
+             * Reason
+             * @description Names the roles that can set a tier.
+             */
+            reason: string;
+            /** Solution Id */
+            solution_id: string;
+            /** Tier Key */
+            tier_key: string;
+        };
         /** TierOut */
         TierOut: {
             /** Channels */
@@ -3053,6 +3216,12 @@ export interface components {
             id: string;
             /** Missing Inputs */
             missing_inputs: number;
+            /** @description Where this version stands with its reviewers. */
+            review_state: components["schemas"]["ReviewState"];
+            /** Reviewed At */
+            reviewed_at: string | null;
+            /** @description Who decided last. Null until someone has. */
+            reviewed_by: components["schemas"]["PersonResponse"] | null;
             /** Tier Key */
             tier_key: string | null;
             /** Version */
@@ -3430,6 +3599,60 @@ export interface operations {
                 content?: never;
             };
             /** @description Not a .csv or .xlsx export, content that doesn't match its type, a file over a limit (sheets, rows, columns), a sheet or row that isn't in the file, or a sheet without the Solution ID and Solution reference # columns (the body then also has `missing_required` and `expected_headers`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reviews_review_version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewResultResponse"];
+                };
+            };
+            /** @description The person holds none of the asset's approver roles; the message names them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such draft, or no catalog is loaded. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not the latest draft of its asset, a new draft is being made, the decision is not allowed from the draft's state, or another reviewer decided at the same moment. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A comment is required for this decision. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4756,6 +4979,45 @@ export interface operations {
                 };
             };
             /** @description No such solution, or no draft of that asset yet. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reviews_list_reviews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                solution_id: string;
+                asset_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewEntryResponse"][];
+                };
+            };
+            /** @description No such solution. */
             404: {
                 headers: {
                     [name: string]: unknown;

@@ -22,7 +22,7 @@ test("import, add context, set a tier, generate and read the drafts", async ({ p
     },
   );
 
-  await logInAs(page, "Avery Admin");
+  await logInAs(page, "Priya Marketing"); // a holder of the tier decider's approver role: only that role sets a tier (S36)
   await page
     .getByRole("navigation", { name: "Main" })
     .getByRole("link", { name: "Solutions" })

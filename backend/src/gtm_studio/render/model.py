@@ -4,7 +4,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from gtm_studio.domain.asset import AssetVersionView
+from gtm_studio.domain.asset import AssetVersionView, status_label_of, status_of
+from gtm_studio.domain.review import ReviewStamp
 
 
 @dataclass(frozen=True)
@@ -50,6 +51,18 @@ class RenderInput:
     catalog_version_hash: str
     theme: Theme = field(default_factory=lambda: Theme({}, {}))
     max_slides: int | None = None  # the asset type's ``length.max_slides``: a PPTX over it is flagged
+    review: ReviewStamp | None = None  # None: a draft nobody has reviewed (S36)
+
+    @property
+    def status(self) -> str:
+        """``draft_not_approved``, ``approved`` or ``changes_requested``: what a file's data says."""
+        return status_of(self.review)
+
+    @property
+    def status_label(self) -> str:
+        """What a file says on its face. Only an approved version names the person and the date, so a banner
+        can never say "Approved" of a draft nobody approved."""
+        return status_label_of(self.review)
 
     @classmethod
     def from_version(
@@ -61,6 +74,7 @@ class RenderInput:
         tier_labels: dict[str, str],
         theme: Theme,
         max_slides: int | None = None,
+        review: ReviewStamp | None = None,
     ) -> "RenderInput":
         """What a renderer needs for one stored draft. The catalog's side (name, family, labels, theme) is
         passed in: a renderer reads no catalog."""
@@ -81,6 +95,7 @@ class RenderInput:
             catalog_version_hash=version.catalog_version_hash,
             theme=theme,
             max_slides=max_slides,
+            review=review,
         )
 
 

@@ -41,21 +41,23 @@ from gtm_studio.domain.readiness import (
     JobInfo,
     Readiness,
     RoleRef,
+    VersionInfo,
     approver_coverage,
     board_columns,
+    can_review,
     cell_status,
     summarize,
 )
+from gtm_studio.domain.review import ReviewRecord, reviewable_asset_keys
 from gtm_studio.domain.solution import Solution
 from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.context import ContextService
-from gtm_studio.services.directory import role_labels_by_key
+from gtm_studio.services.directory import UNKNOWN_USER, role_labels_by_key
 from gtm_studio.services.jobs import JobService
 from gtm_studio.services.launches import LaunchAccess
 from gtm_studio.services.ports import UnitOfWork, UnitOfWorkFactory
 
 GenerateScope = Literal["missing"]
-UNKNOWN_USER = "Unknown user"
 NO_CONTEXT = "no context yet: add a note, a document or an Aha! row first"
 _NOT_A_GENERATOR = "you may not generate assets"
 _MAX_JOBS_HINT = "choose fewer solutions or assets"
@@ -88,11 +90,15 @@ class BoardRow:
 
 @dataclass(frozen=True)
 class BoardCell:
-    """The status of one asset of one solution, with the name of whoever drafted it."""
+    """The status of one asset of one solution, with the names of whoever drafted it and whoever decided on
+    it last. ``can_review`` is true when the person asking holds an approver role for the asset and has a
+    decision open on it (approve or ask for changes; reopen)."""
 
     solution_id: str
     cell: Cell
     drafted_by_name: str | None
+    reviewed_by_name: str | None = None
+    can_review: bool = False
 
 
 @dataclass(frozen=True)
@@ -195,10 +201,14 @@ class BoardService:
             _launch, members = LaunchAccess.require_launch(uow, actor, launch_id)
             entries = _entries(uow, catalog, [launch_id])
             last = uow.aha_imports.last_for([entry.solution.id for entry in entries])
-            drafters = {
-                c.drafted_by_user_id for entry in entries for c in entry.cells if c.drafted_by_user_id
+            named = {
+                person
+                for entry in entries
+                for c in entry.cells
+                for person in (c.drafted_by_user_id, c.reviewed_by_user_id)
+                if person
             }
-            users = {u.id: u for u in uow.identity.get_users([m.user_id for m in members] + sorted(drafters))}
+            users = {u.id: u for u in uow.identity.get_users([m.user_id for m in members] + sorted(named))}
             labels = role_labels_by_key(uow)
 
         member_roles = {
@@ -209,11 +219,14 @@ class BoardService:
         }
         columns = board_columns(catalog, [entry.items for entry in entries])
         position = {column.asset_key: index for index, column in enumerate(columns)}
+        reviewable = reviewable_asset_keys(actor, catalog)
         cells = [
             BoardCell(
                 entry.solution.id,
                 cell,
                 _display_name(users, cell.drafted_by_user_id),
+                _display_name(users, cell.reviewed_by_user_id),
+                can_review(cell, reviewable),
             )
             for entry in entries
             for cell in sorted(entry.cells, key=lambda c: position[c.asset_key])
@@ -230,7 +243,7 @@ class BoardService:
             columns=tuple(columns),
             rows=tuple(_row(entry, last.get(entry.solution.id)) for entry in entries),
             cells=tuple(cells),
-            summary=summarize(cell.cell for cell in cells),
+            summary=summarize((cell.cell for cell in cells), reviewable),
             coverage=tuple(coverage),
         )
 
@@ -252,7 +265,8 @@ class BoardService:
         for entry in entries:
             if entry.solution.launch_id in cells:
                 cells[entry.solution.launch_id].extend(entry.cells)
-        return {launch_id: summarize(found) for launch_id, found in cells.items()}
+        reviewable = reviewable_asset_keys(actor, catalog)
+        return {launch_id: summarize(found, reviewable) for launch_id, found in cells.items()}
 
     # ---- the explicit action
     def generate(self, actor: Actor, launch_id: str, request: GenerateRequest) -> LaunchGenerated:
@@ -418,6 +432,7 @@ def _entries(uow: UnitOfWork, catalog: Catalog, launch_ids: Iterable[str]) -> li
     facts = uow.context.tagged_facts(ids)
     opted_in = uow.solutions.opted_in_assets_many(ids)
     versions = uow.assets.latest_versions(ids)
+    reviews = uow.reviews.latest_by_version([info.version_id for info in versions.values()])
     jobs = uow.jobs.latest_by_asset(ids)
     tiers = {tier.key: tier.label for tier in catalog.tiers.tiers}
 
@@ -435,6 +450,7 @@ def _entries(uow: UnitOfWork, catalog: Catalog, launch_ids: Iterable[str]) -> li
                 item,
                 versions.get((solution.id, item.asset_key)),
                 _job_info(jobs.get((solution.id, item.asset_key))),
+                _review_of(versions.get((solution.id, item.asset_key)), reviews),
             )
             for item in items
         )
@@ -442,6 +458,10 @@ def _entries(uow: UnitOfWork, catalog: Catalog, launch_ids: Iterable[str]) -> li
             _Entry(solution, tiers.get(solution.tier_key) if solution.tier_key else None, items, cells)
         )
     return entries
+
+
+def _review_of(info: VersionInfo | None, reviews: dict[str, ReviewRecord]) -> ReviewRecord | None:
+    return reviews.get(info.version_id) if info is not None else None
 
 
 def _job_info(job: JobView | None) -> JobInfo | None:

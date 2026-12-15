@@ -16,14 +16,12 @@ from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
 from docx.text.paragraph import Paragraph
 
-from gtm_studio.domain.asset import DRAFT_STATUS_LABEL
-from gtm_studio.render.blocks import Blocks, Line, document_blocks, spans
+from gtm_studio.render.blocks import Blocks, Line, clean, document_blocks, spans
 from gtm_studio.render.model import Rendered, RenderInput, Theme
 from gtm_studio.render.raster import svg_to_png
 from gtm_studio.render.style import color, font
 
 DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-STATUS = DRAFT_STATUS_LABEL
 
 
 def office_font(theme: Theme, role: str) -> str:
@@ -133,7 +131,7 @@ def _header_footer(doc: DocumentObject, item: RenderInput) -> None:
         section.header.paragraphs[0].add_run().add_picture(BytesIO(logo), height=Inches(0.6))
     footer = section.footer.paragraphs[0]
     footer.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    footer.add_run(f"{item.asset_name}, version {item.version}. {STATUS}. Page ")
+    footer.add_run(f"{item.asset_name}, version {item.version}. {clean(item.status_label)}. Page ")
     _field(footer, "PAGE")
     footer.add_run(" of ")
     _field(footer, "NUMPAGES")
@@ -142,11 +140,11 @@ def _header_footer(doc: DocumentObject, item: RenderInput) -> None:
         run.font.color.rgb = rgb(item.theme, "text_muted")
 
 
-def _body(doc: DocumentObject, blocks: Blocks, theme: Theme) -> _Sources:
+def _body(doc: DocumentObject, blocks: Blocks, theme: Theme, status_label: str) -> _Sources:
     sources = _Sources()
     doc.add_paragraph(blocks.title, style="Title")
     status = doc.add_paragraph()
-    status_run = status.add_run(STATUS)
+    status_run = status.add_run(status_label)
     status_run.bold = True
     status_run.font.name = office_font(theme, "mono")
     for part in blocks.parts:
@@ -192,7 +190,7 @@ def render_docx(item: RenderInput) -> Rendered:
     doc = Document()
     _styles(doc, item.theme)
     _header_footer(doc, item)
-    sources = _body(doc, blocks, item.theme)
+    sources = _body(doc, blocks, item.theme, clean(item.status_label))  # holds a person's name (S36)
     _sources_table(doc, sources)
     doc.core_properties.title = blocks.title
     doc.core_properties.author = ""

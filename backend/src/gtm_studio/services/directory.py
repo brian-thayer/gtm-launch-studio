@@ -13,6 +13,8 @@ from gtm_studio.services.ports import UnitOfWork, UnitOfWorkFactory
 
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 50
+UNKNOWN_USER = "Unknown user"
+"""What a screen shows for a person's name when the user row is gone."""
 
 
 @dataclass(frozen=True)
@@ -31,6 +33,11 @@ def role_labels_by_key(uow: UnitOfWork) -> dict[str, str]:
 def labels_for(role_keys: Collection[str], labels: Mapping[str, str]) -> tuple[str, ...]:
     """The labels of these roles, sorted. A role with no row is shown by its key."""
     return tuple(sorted(labels.get(key, key) for key in role_keys))
+
+
+def role_names(role_keys: Collection[str], labels: Mapping[str, str]) -> str:
+    """The roles' labels in one phrase for an error: "Product Marketing (PMM)" or "A or B or C"."""
+    return " or ".join(labels_for(role_keys, labels))
 
 
 class DirectoryService:

@@ -404,6 +404,16 @@ class TierSetResponse(BaseModel):
     tier_key: str
 
 
+class TierNotAppliedResponse(BaseModel):
+    """A tier the file names that was not set, because the person importing may not set tiers. The row itself
+    was imported."""
+
+    index: int
+    solution_id: str
+    tier_key: str
+    reason: str = Field(description="Names the roles that can set a tier.")
+
+
 class SkippedRowResponse(BaseModel):
     index: int
     reason: str
@@ -417,6 +427,7 @@ class LaunchImportResponse(BaseModel):
     solutions_updated: list[SolutionUpdatedResponse]
     solutions_moved: list[SolutionMovedResponse]
     tiers_set: list[TierSetResponse]
+    tiers_not_applied: list[TierNotAppliedResponse]
     skipped: list[SkippedRowResponse]
     import_id: str | None = Field(
         default=None, description="The import record. Null when the import changed nothing."
@@ -455,6 +466,12 @@ class LaunchImportResponse(BaseModel):
             tiers_set=[
                 TierSetResponse(index=x.index, solution_id=x.solution_id, tier_key=x.tier_key)
                 for x in done.tiers_set
+            ],
+            tiers_not_applied=[
+                TierNotAppliedResponse(
+                    index=x.index, solution_id=x.solution_id, tier_key=x.tier_key, reason=x.reason
+                )
+                for x in done.tiers_not_applied
             ],
             skipped=[SkippedRowResponse(index=x.index, reason=x.reason) for x in done.skipped],
         )

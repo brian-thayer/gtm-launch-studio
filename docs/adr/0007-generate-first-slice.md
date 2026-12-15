@@ -2,6 +2,7 @@
 
 - Status: accepted (2026-11-30)
 - Amends: the M3 to M5 ordering in `docs/plan/ROADMAP.md`. Leaves ADR-0003, ADR-0004 and ADR-0005 in force: the slice builds a subset of each.
+- Partly superseded by ADR-0010 and S36 (2026-12-15): "No approvals" below no longer holds. A draft can be approved by a holder of its approver role, and setting a tier now needs the tier decider's approver roles.
 
 ## Context
 M2's last human-gated step (S14, gold examples) waits on colleagues, and the roadmap holds M3 behind `/review-milestone M2`. Meanwhile the whole value proposition (a user supplies product context and gets brand-conformant drafts for the assets their tier requires) is unproven end to end: nothing exists for solutions, facts, jobs, assets or `llm_calls`, and no code calls Claude. The original order puts about 20 steps (ingest wizards, extraction, gaps, approvals, judges, freshness) in front of the first visible draft.
@@ -22,7 +23,7 @@ Build the smallest path from context to drafts first (milestone **MV**), then re
 
 **Generation trigger (invariant 2).** An explicit, audited user action: a person with `context:write` sets the tier, and a person with `asset:generate` presses Generate or Regenerate. There is no `GateDecision` and no lifecycle stage in V1; every defined core asset is treated as a G1 draft. Aha! status and gate columns are facts the writer may read; they decide nothing, and re-importing changed values never triggers anything. **Generate is net-new work only (2026-12-09, after checkpoint 3).** Pressing Generate with no asset named drafts the planned assets that have no draft yet, so raising the tier drafts only what the new tier adds: the first real run re-drafted all 22 assets across three tiers when 14 were new. An existing draft, stale or written for another tier, is drafted again only when a person names it (Regenerate) or sets `regenerate`.
 
-**No approvals (invariant 4).** V1 has no approve endpoint, so no asset can be approved by the wrong role. Every draft is labelled "Draft, not approved" (S43 renamed it from "not reviewed": by checkpoint 3 a person has reviewed the drafts, so "not reviewed" stopped being true), and the UI must not imply approval. Setting the tier needs only `context:write` in V1, although the catalog names the Product Manager as the tier's confirmer; S36 tightens it to `approver_roles_for(tier_decider)`.
+**No approvals (invariant 4). Superseded by ADR-0010 and S36 (2026-12-15): there is an approve endpoint now, and the tier rule below is in force.** V1 has no approve endpoint, so no asset can be approved by the wrong role. Every draft is labelled "Draft, not approved" (S43 renamed it from "not reviewed": by checkpoint 3 a person has reviewed the drafts, so "not reviewed" stopped being true), and the UI must not imply approval. Setting the tier needs only `context:write` in V1, although the catalog names the Product Manager as the tier's confirmer; S36 tightens it to `approver_roles_for(tier_decider)`.
 
 **Drafting.**
 - Prompt layers follow the CLAUDE.md order (policy, brand, tier framework, snapshot, asset), with HTML comments stripped from every catalog text and an empty slot for gold examples.

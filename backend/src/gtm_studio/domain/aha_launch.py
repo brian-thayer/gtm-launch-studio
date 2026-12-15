@@ -175,6 +175,17 @@ class TierApplied:
 
 
 @dataclass(frozen=True)
+class TierNotApplied:
+    """A tier the file names that was not set because the person importing may not set tiers (S36): the row
+    itself was imported. ``reason`` names the roles that can."""
+
+    index: int
+    solution_id: str
+    tier_key: str
+    reason: str
+
+
+@dataclass(frozen=True)
 class RowSkipped:
     index: int
     reason: str
@@ -189,3 +200,4 @@ class LaunchImported:
     tiers_set: tuple[TierApplied, ...]
     skipped: tuple[RowSkipped, ...]
     import_id: str | None = None  # the import record; None when the import changed nothing
+    tiers_not_applied: tuple[TierNotApplied, ...] = ()

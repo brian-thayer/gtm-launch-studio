@@ -1,5 +1,5 @@
-"""The asset pack's summary (S43): what the download will hold and what it won't. Every draft in a pack is
-"Draft, not approved": V1 has no approval (S36), so no status here says otherwise."""
+"""The asset pack's summary (S43): what the download will hold and what it won't. Each draft counts under its
+version's review status (S36): "Draft, not approved", "Changes requested" or "Approved"."""
 
 from typing import Literal
 
@@ -12,7 +12,7 @@ Audience = Literal["internal", "external"]
 
 
 class PackStatusCount(BaseModel):
-    status: str  # a status key (`draft_not_approved`)
+    status: str  # a status key: `draft_not_approved`, `changes_requested` or `approved`
     label: str  # the words to show ("Draft, not approved")
     count: int
 

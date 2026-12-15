@@ -1,8 +1,8 @@
 """Reading a solution's stored drafts for the viewer (S32, ADR-0007). Read-only.
 
-Every version is a draft that nobody has reviewed: V1 has no approval (S36), so nothing here says otherwise.
-``context_changed`` is a hint that the solution's facts differ from the ones a version was drafted from. It
-never enqueues anything (invariant 2).
+Each version carries its review (S36): ready for review, approved or changes requested, with who decided and
+when. ``context_changed`` is a hint that the solution's facts differ from the ones a version was drafted
+from. It never enqueues anything (invariant 2).
 """
 
 from dataclasses import dataclass, field
@@ -14,9 +14,11 @@ from pydantic import ValidationError
 from gtm_studio.domain.asset import AssetVersionView, ChecksSummary, summarize_checks
 from gtm_studio.domain.drafting import TierRecommendation
 from gtm_studio.domain.errors import NotFoundError
+from gtm_studio.domain.review import PersonRef, ReviewStamp, ReviewState
 from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.context import ContextService
 from gtm_studio.services.ports import UnitOfWorkFactory
+from gtm_studio.services.reviews import review_stamps
 
 
 @dataclass(frozen=True)
@@ -29,6 +31,19 @@ class VersionSummary:
     context_changed: bool
     checks: ChecksSummary
     missing_inputs: int
+    review: ReviewStamp = field(default_factory=ReviewStamp)
+
+    @property
+    def review_state(self) -> ReviewState:
+        return self.review.state
+
+    @property
+    def reviewed_by(self) -> PersonRef | None:
+        return self.review.reviewed_by
+
+    @property
+    def reviewed_at(self) -> datetime | None:
+        return self.review.reviewed_at
 
 
 @dataclass(frozen=True)
@@ -42,6 +57,19 @@ class AssetSummary:
     family: str | None = None  # None when the catalog no longer defines the type
     formats: list[str] = field(default_factory=list[str])  # the spec's, in its order
     primary_format: str | None = None
+
+    @property
+    def review_state(self) -> ReviewState:
+        """The latest version's review: what the asset is, as far as its reviewers are concerned."""
+        return self.latest.review_state
+
+    @property
+    def reviewed_by(self) -> PersonRef | None:
+        return self.latest.reviewed_by
+
+    @property
+    def reviewed_at(self) -> datetime | None:
+        return self.latest.reviewed_at
 
 
 @dataclass(frozen=True)
@@ -59,6 +87,7 @@ class RenderableVersion:
     formats: list[str]
     tier_labels: dict[str, str]
     max_slides: int | None = None  # the asset type's ``length.max_slides``, for the PPTX renderer's warning
+    review: ReviewStamp = field(default_factory=ReviewStamp)  # the version's review, for the file's banner
 
 
 class DraftService:
@@ -71,23 +100,23 @@ class DraftService:
 
     def list_assets(self, solution_id: str) -> list[AssetSummary]:
         """Each asset that has a draft, by asset type key. ``NotFoundError`` for an unknown solution."""
-        versions, current = self._read(solution_id)
+        versions, current, stamps = self._read(solution_id)
         grouped: dict[str, list[AssetVersionView]] = {}
         for version in versions:
             grouped.setdefault(version.asset_type_key, []).append(version)
-        return [self._summary(group, current) for group in grouped.values()]
+        return [self._summary(group, current, stamps) for group in grouped.values()]
 
     def get_asset(self, solution_id: str, asset_key: str) -> AssetDetail:
         """The latest draft in full and the older versions' summaries. ``NotFoundError`` when the solution
         has no draft of that asset."""
-        versions, current = self._read(solution_id)
+        versions, current, stamps = self._read(solution_id)
         group = [version for version in versions if version.asset_type_key == asset_key]
         if not group:
             raise NotFoundError("no draft of this asset yet")
         return AssetDetail(
-            summary=self._summary(group, current),
+            summary=self._summary(group, current, stamps),
             latest=group[-1],
-            older=[_version_summary(version, current) for version in reversed(group[:-1])],
+            older=[_version_summary(version, current, stamps) for version in reversed(group[:-1])],
         )
 
     def get_version(self, version_id: str) -> RenderableVersion:
@@ -97,6 +126,7 @@ class DraftService:
             version = uow.assets.get_version(version_id)
             if version is None:
                 raise NotFoundError("no such draft")
+            stamp = review_stamps(uow, [version.id])[version.id]
         catalog = self._catalog.current
         asset = catalog.asset_types.get(version.asset_type_key)
         return RenderableVersion(
@@ -106,26 +136,30 @@ class DraftService:
             formats=list(asset.spec.formats) if asset else [],
             tier_labels={tier.key: tier.label for tier in catalog.tiers.tiers},
             max_slides=(asset.spec.length or {}).get("max_slides") if asset else None,
+            review=stamp,
         )
 
-    def _read(self, solution_id: str) -> tuple[list[AssetVersionView], str]:
+    def _read(self, solution_id: str) -> tuple[list[AssetVersionView], str, dict[str, ReviewStamp]]:
         with self._uow_factory() as uow:
             solution = uow.solutions.get(solution_id)
             if solution is None:
                 raise NotFoundError("no such solution")
             versions = uow.assets.list_versions(solution_id)
+            stamps = review_stamps(uow, [version.id for version in versions])
         # With the shared competitor profile in it, when the solution's plan needs it: editing the profile
         # is changed context.
-        return versions, self._context.current_snapshot_hash(solution_id)
+        return versions, self._context.current_snapshot_hash(solution_id), stamps
 
-    def _summary(self, group: list[AssetVersionView], current_hash: str) -> AssetSummary:
+    def _summary(
+        self, group: list[AssetVersionView], current_hash: str, stamps: dict[str, ReviewStamp]
+    ) -> AssetSummary:
         latest = group[-1]
         asset = self._catalog.current.asset_types.get(latest.asset_type_key)
         return AssetSummary(
             asset_key=latest.asset_type_key,
             name=asset.spec.name if asset else latest.asset_type_key,
             audience=asset.spec.audience if asset else None,
-            latest=_version_summary(latest, current_hash),
+            latest=_version_summary(latest, current_hash, stamps),
             version_count=len(group),
             tier_recommendation=_recommendation(latest) if asset and asset.spec.decides == "tier" else None,
             family=asset.spec.family if asset else None,
@@ -134,7 +168,9 @@ class DraftService:
         )
 
 
-def _version_summary(version: AssetVersionView, current_hash: str) -> VersionSummary:
+def _version_summary(
+    version: AssetVersionView, current_hash: str, stamps: dict[str, ReviewStamp]
+) -> VersionSummary:
     return VersionSummary(
         id=version.id,
         version=version.version,
@@ -144,6 +180,7 @@ def _version_summary(version: AssetVersionView, current_hash: str) -> VersionSum
         context_changed=version.snapshot_hash != current_hash,
         checks=summarize_checks(version.checks),
         missing_inputs=len(version.missing_inputs),
+        review=stamps.get(version.id, ReviewStamp()),
     )
 
 

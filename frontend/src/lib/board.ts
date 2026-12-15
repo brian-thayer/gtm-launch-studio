@@ -1,4 +1,13 @@
-import { Ban, CheckCircle2, CircleDashed, Loader2, XCircle, type LucideIcon } from "lucide-react";
+import {
+  Ban,
+  CircleDashed,
+  CircleDot,
+  Loader2,
+  MessageSquareMore,
+  ShieldCheck,
+  XCircle,
+  type LucideIcon,
+} from "lucide-react";
 import type { BoardCell, BoardColumn, CellStatus } from "@/api/types";
 import { relativeTime } from "@/lib/time";
 
@@ -19,7 +28,9 @@ export const CELL_STATUS: Record<
     barClass: "bg-primary",
   },
   draft_failed: { icon: XCircle, iconClass: "text-destructive", barClass: "bg-destructive" },
-  ready_for_review: { icon: CheckCircle2, barClass: "bg-success" },
+  ready_for_review: { icon: CircleDot, barClass: "bg-primary/60" },
+  changes_requested: { icon: MessageSquareMore, iconClass: "text-warning", barClass: "bg-warning" },
+  approved: { icon: ShieldCheck, barClass: "bg-success" },
 };
 
 /** The columns of one audience, in the order the API sent them. */

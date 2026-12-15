@@ -1,16 +1,48 @@
 """Stored drafts: an asset is one asset type for one solution, and each draft of it is a new, append-only
-version (S34, ADR-0007). Pure. A version is always a draft: V1 has no approval (S36), so nothing here has a
-status to approve."""
+version (S34, ADR-0007). Pure. A version starts as a draft that nobody has approved; the review state machine
+(S36, ``domain/review.py``) moves it to approved or to changes requested, and a file, the manifest and a
+screen say so in the words below. Nothing is ever "published"."""
 
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-# What every draft is until the approval workflow (S36) exists. Files, the manifest and the screens use these,
-# so the words change in one place. Nothing here may call a draft "approved" or "published".
+from gtm_studio.domain.review import ReviewStamp, ReviewState, format_date
+
+# What a version is called in a file, the manifest and a screen, so the words change in one place. A draft
+# nobody has approved keeps the S34 key and words: ``ready_for_review`` is the state, and
+# ``draft_not_approved`` is how a file says it.
 DRAFT_STATUS = "draft_not_approved"
 DRAFT_STATUS_LABEL = "Draft, not approved"
-STATUS_LABELS = {DRAFT_STATUS: DRAFT_STATUS_LABEL}  # S36 adds the others
+APPROVED_STATUS = "approved"
+CHANGES_REQUESTED_STATUS = "changes_requested"
+STATUS_LABELS = {
+    DRAFT_STATUS: DRAFT_STATUS_LABEL,
+    APPROVED_STATUS: "Approved",
+    CHANGES_REQUESTED_STATUS: "Changes requested",
+}
+_STATUS_OF_STATE = {
+    ReviewState.READY_FOR_REVIEW: DRAFT_STATUS,
+    ReviewState.APPROVED: APPROVED_STATUS,
+    ReviewState.CHANGES_REQUESTED: CHANGES_REQUESTED_STATUS,
+}
+
+
+def status_of(stamp: ReviewStamp | None) -> str:
+    """The status key a file or manifest carries for a version with this review: ``draft_not_approved``,
+    ``approved`` or ``changes_requested``. No stamp is a draft nobody has reviewed."""
+    return _STATUS_OF_STATE[stamp.state if stamp else ReviewState.READY_FOR_REVIEW]
+
+
+def status_label_of(stamp: ReviewStamp | None) -> str:
+    """The words for it. Only an approval names a person: "Approved by Priya Marketing, 12 Feb 2026". An
+    approval that lacks the person or the date (it never does when it is stored) says only "Approved"."""
+    status = status_of(stamp)
+    if stamp is None or status != APPROVED_STATUS:
+        return STATUS_LABELS[status]
+    if stamp.reviewed_by_name and stamp.reviewed_at:
+        return f"{STATUS_LABELS[status]} by {stamp.reviewed_by_name}, {format_date(stamp.reviewed_at)}"
+    return STATUS_LABELS[status]
 
 
 @dataclass(frozen=True)

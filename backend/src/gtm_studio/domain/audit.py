@@ -76,6 +76,12 @@ class AuditAction(StrEnum):
     # The writer stored a new draft version (entity "solution"). details: asset and version IDs, the version
     # number, snapshot, llm call, token counts and check counts. Never the draft's text.
     ASSET_DRAFT_GENERATED = "asset.draft_generated"
+    # A reviewer decided on one draft version (S36; entity "solution", entity_id the solution's ID, so one
+    # query lists its whole history). details: review_id, asset_id, asset_version_id, asset_type_key, version,
+    # from_state, to_state. Never the comment: that is stored in `asset_reviews` only.
+    ASSET_APPROVED = "asset.approved"
+    ASSET_CHANGES_REQUESTED = "asset.changes_requested"
+    ASSET_REOPENED = "asset.reopened"
     # A person asked for drafts (entity "solution"), the explicit action that starts generation (invariant 2).
     # `job.enqueued` is one event per new job (details: job_id, asset_key, snapshot, catalog hash, tier);
     # `generation.requested` is one event per request that queued anything (details: job_ids, asset_keys,

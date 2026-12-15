@@ -1,15 +1,25 @@
 """A solution's asset pack: what goes into the download and what is missing from it (S43). Pure values.
 
 ``PackService`` gathers them from the stored drafts, the plan and the catalog; ``render.pack`` turns them
-into a zip. A pack holds the **latest draft of each asset** and every one is a draft that nobody has approved
-(V1 has no approval, S36): nothing here is called approved or published.
+into a zip. A pack holds the **latest version of each asset**, each with its own review status (S36): a file
+says "Approved by ..." only when that version was approved, and the pack as a whole is approved only when
+every file in it is and nothing is missing. Nothing is ever called published.
 """
 
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
-from gtm_studio.domain.asset import DRAFT_STATUS, AssetVersionView, ChecksSummary
+from gtm_studio.domain.asset import (
+    APPROVED_STATUS,
+    DRAFT_STATUS,
+    STATUS_LABELS,
+    AssetVersionView,
+    ChecksSummary,
+    status_label_of,
+    status_of,
+)
+from gtm_studio.domain.review import ReviewStamp
 
 PackFormats = Literal["primary", "all"]
 
@@ -37,7 +47,17 @@ class PackAsset:
     context_changed: bool  # the solution's facts differ from the ones this draft used (a hint only)
     model: str | None  # from ``llm_calls``; None when the draft has no recorded call
     prompt_hash: str | None
-    status: str = DRAFT_STATUS
+    review: ReviewStamp | None = None  # the latest version's review; None is a draft nobody has reviewed
+
+    @property
+    def status(self) -> str:
+        """``draft_not_approved``, ``approved`` or ``changes_requested``."""
+        return status_of(self.review)
+
+    @property
+    def status_label(self) -> str:
+        """The words a file and the manifest use: "Approved by <name>, <date>" for an approval."""
+        return status_label_of(self.review)
 
 
 @dataclass(frozen=True)
@@ -71,8 +91,24 @@ class PackContents:
             return frozenset(asset.primary_format for asset in self.assets)
         return frozenset(fmt for asset in self.assets for fmt in asset.formats)
 
+    @property
+    def status(self) -> str:
+        """The pack's own status: ``approved`` only when it holds at least one file, every file is an approved
+        version and nothing planned is missing. Anything less is ``draft_not_approved``, so a pack never
+        claims more than it holds."""
+        whole = bool(self.assets) and not self.missing
+        return (
+            APPROVED_STATUS
+            if whole and all(a.status == APPROVED_STATUS for a in self.assets)
+            else DRAFT_STATUS
+        )
+
+    @property
+    def status_label(self) -> str:
+        return STATUS_LABELS[self.status]
+
     def counts_by_status(self) -> dict[str, int]:
-        """How many drafts have each status. Every draft has the one status until S36."""
+        """How many drafts have each status (only the statuses present, in the order first met)."""
         counts: dict[str, int] = {}
         for asset in self.assets:
             counts[asset.status] = counts.get(asset.status, 0) + 1

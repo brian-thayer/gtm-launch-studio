@@ -40,6 +40,7 @@ from gtm_studio.domain.drafting import (
     TierRecommendation,
 )
 from gtm_studio.domain.errors import InvalidInputError, UnavailableError
+from gtm_studio.domain.review import ReviewStamp, ReviewState
 from gtm_studio.render import pdf, powerpoint, word
 from gtm_studio.render.blocks import spans
 from gtm_studio.render.measure import FontFace, measure_text
@@ -313,6 +314,31 @@ def test_hostile_text_stays_text_in_both_office_formats(theme: Theme) -> None:
     assert any(p.text.startswith(expected) for p in doc.paragraphs)
     deck = _open_pptx(render_pptx(_item(draft, "generic_doc", theme)).content)
     assert expected in " ".join(s.text_frame.text for s in deck.slides[1].placeholders)
+
+
+def test_an_approvers_name_with_control_characters_cannot_make_an_office_file_unreadable(
+    theme: Theme,
+) -> None:
+    """S36: "Approved by <name>" puts a person's display name (from the IdP) in the DOCX footer and body and
+    the PPTX footer. XML 1.0 forbids control characters, and Word refuses such a file: they are stripped."""
+    stamp = ReviewStamp(
+        ReviewState.APPROVED, "u1", "Priya\x07 Mar\x00keting", datetime(2026, 12, 10, tzinfo=UTC)
+    )
+    draft = GenericDraft(
+        title="T", sections=[Section(heading="H", claims=[_c("A claim.")])], missing_inputs=[]
+    )
+    item = replace(_item(draft, "generic_doc", theme), review=stamp)
+
+    doc = Document(BytesIO(render_docx(item).content))
+    deck = _open_pptx(render_pptx(item).content)
+
+    words = "Approved by Priya Marketing, 10 Dec 2026"
+    assert any(words in p.text for p in doc.paragraphs)
+    assert any(words in p.text for p in doc.sections[0].footer.paragraphs)
+    footers = [
+        s.text_frame.text for slide in deck.slides for s in slide.placeholders if words in s.text_frame.text
+    ]
+    assert footers
 
 
 def test_spans_split_only_the_three_inline_marks() -> None:

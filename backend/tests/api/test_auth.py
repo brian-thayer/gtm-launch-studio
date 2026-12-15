@@ -103,7 +103,8 @@ def test_login_me_and_logout(client: TestClient, seeded: SeedSummary) -> None:
         "email": "priya.pmm@example.test",
         "display_name": "Priya Marketing",
         "roles": ["pmm"],
-        "role_info": [{"key": "pmm", "label": "pmm", "kind": "approver"}],  # the dev seed's label is the key
+        # catalog_min declares pmm (S36), so the catalog's label replaces the dev seed's (which is the key)
+        "role_info": [{"key": "pmm", "label": "Product marketing", "kind": "approver"}],
         "permissions": [
             "asset:generate",
             "asset:review",

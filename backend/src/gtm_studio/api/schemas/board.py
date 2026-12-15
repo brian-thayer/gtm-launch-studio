@@ -34,8 +34,12 @@ class ReadinessResponse(BaseModel):
 
     counts_by_status: list[StatusCountResponse]
     plannable: int = Field(description="Cells that can be drafted and reviewed: every one but not available.")
-    done: int = Field(description="Cells that are approved and current. 0 until the approval workflow.")
+    done: int = Field(description="Cells that are approved.")
     percent_done: int = Field(description="`done` as a whole percent of `plannable` (0 when none).")
+    ready_for_my_review: int = Field(
+        description="Cells that are ready for review and that the signed-in person holds an approver role "
+        "for."
+    )
 
     @classmethod
     def from_readiness(cls, readiness: Readiness) -> "ReadinessResponse":
@@ -47,6 +51,7 @@ class ReadinessResponse(BaseModel):
             plannable=readiness.plannable,
             done=readiness.done,
             percent_done=readiness.percent_done,
+            ready_for_my_review=readiness.ready_for_my_review,
         )
 
 
@@ -128,6 +133,15 @@ class BoardCellResponse(BaseModel):
     )
     drafted_by: DraftedByResponse | None = Field(description="Null when the system drafted it.")
     drafted_at: datetime | None
+    reviewed_by: DraftedByResponse | None = Field(
+        description="Who made the newest draft's latest decision: approved it, asked for changes or reopened "
+        "it. Null until someone has."
+    )
+    reviewed_at: datetime | None
+    can_review: bool = Field(
+        description="True when the signed-in person holds an approver role for this asset and has a decision "
+        "open on it: the draft is ready for review (approve or ask for changes) or approved (reopen)."
+    )
 
     @classmethod
     def from_cell(cls, item: BoardCell) -> "BoardCellResponse":
@@ -135,6 +149,11 @@ class BoardCellResponse(BaseModel):
         drafted_by = (
             DraftedByResponse(id=cell.drafted_by_user_id, display_name=item.drafted_by_name or "")
             if cell.drafted_by_user_id is not None
+            else None
+        )
+        reviewed_by = (
+            DraftedByResponse(id=cell.reviewed_by_user_id, display_name=item.reviewed_by_name or "")
+            if cell.reviewed_by_user_id is not None
             else None
         )
         return cls(
@@ -147,6 +166,9 @@ class BoardCellResponse(BaseModel):
             job_status=cell.job_status,
             drafted_by=drafted_by,
             drafted_at=cell.drafted_at,
+            reviewed_by=reviewed_by,
+            reviewed_at=cell.reviewed_at,
+            can_review=item.can_review,
         )
 
 

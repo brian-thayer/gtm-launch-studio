@@ -81,6 +81,7 @@ from gtm_studio.domain.aha_launch import (
     SolutionMoved,
     SolutionUpdated,
     TierApplied,
+    TierNotApplied,
 )
 from gtm_studio.domain.audit import AuditAction
 from gtm_studio.domain.catalog import Tier
@@ -91,6 +92,7 @@ from gtm_studio.domain.errors import ConflictError, InvalidInputError, NotFoundE
 from gtm_studio.domain.identity import Actor, Permission
 from gtm_studio.domain.launch import Launch, LaunchAlias
 from gtm_studio.domain.launch_naming import NamingRules, conforms, match, normalize
+from gtm_studio.domain.review import can_set_tier
 from gtm_studio.domain.solution import (
     LABEL_MAX_CHARS,
     NAME_MAX_CHARS,
@@ -102,6 +104,7 @@ from gtm_studio.domain.solution import (
     value_hash,
 )
 from gtm_studio.services.catalog import CatalogService
+from gtm_studio.services.directory import role_labels_by_key
 from gtm_studio.services.launches import (
     LaunchAccess,
     add_alias_in,
@@ -110,7 +113,7 @@ from gtm_studio.services.launches import (
     move_solution_in,
 )
 from gtm_studio.services.ports import AhaTableReader, BlobStore, UnitOfWork, UnitOfWorkFactory
-from gtm_studio.services.solutions import set_tier_in
+from gtm_studio.services.solutions import set_tier_in, tier_refusal
 
 log = structlog.get_logger()
 
@@ -633,6 +636,7 @@ class AhaImportService:
             raise InvalidInputError("a launch name is listed twice")
         now = self._clock()
 
+        catalog = self._catalog.current  # loaded: _reading_setup read it
         with self._uow_factory() as uow:
             env = _Env.load(uow, actor)
             targets, created_launches = self._resolve_groups(uow, actor, request, env, now)
@@ -654,6 +658,9 @@ class AhaImportService:
                 solutions={s.id: s for s in found},
                 now=now,
                 record=_ImportRecord(upload.id, request.sheet, actor.id, now),
+                tier_refusal=None
+                if can_set_tier(actor, catalog)
+                else tier_refusal(catalog, role_labels_by_key(uow)),
             )
             outcome = _Outcome(launches_created=list(created_launches))
             for choice in choices:
@@ -825,8 +832,11 @@ class AhaImportService:
             )
         hint = _tier_hint(plan.table, i, plan.columns, ctx.config, ctx.tiers)
         if choice.apply_tier and hint is not None and solution.tier_key != hint:
-            set_tier_in(uow, ctx.actor, solution, hint, ctx.now)
-            outcome.tiers.append(TierApplied(i, solution.id, hint))
+            if ctx.tier_refusal is None:
+                set_tier_in(uow, ctx.actor, solution, hint, ctx.now)
+                outcome.tiers.append(TierApplied(i, solution.id, hint))
+            else:  # the row is still imported: only the tier waits for someone who may set it
+                outcome.tiers_not_applied.append(TierNotApplied(i, solution.id, hint, ctx.tier_refusal))
         ctx.solutions[solution.id] = solution
         return None
 
@@ -970,6 +980,7 @@ class _ImportContext:
     solutions: dict[str, Solution]
     now: datetime
     record: _ImportRecord
+    tier_refusal: str | None  # why this person may not set tiers (S36), or None when they may
 
 
 @dataclass
@@ -979,6 +990,7 @@ class _Outcome:
     updated: list[SolutionUpdated] = field(default_factory=list[SolutionUpdated])
     moved: list[SolutionMoved] = field(default_factory=list[SolutionMoved])
     tiers: list[TierApplied] = field(default_factory=list[TierApplied])
+    tiers_not_applied: list[TierNotApplied] = field(default_factory=list[TierNotApplied])
     skipped: list[RowSkipped] = field(default_factory=list[RowSkipped])
 
     def wrote_anything(self) -> bool:
@@ -1011,6 +1023,7 @@ class _Outcome:
             tuple(self.tiers),
             tuple(self.skipped),
             import_id,
+            tuple(self.tiers_not_applied),
         )
 
 

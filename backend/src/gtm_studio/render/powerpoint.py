@@ -35,12 +35,12 @@ from pptx.text.text import TextFrame
 from pptx.util import Emu, Inches, Pt
 
 from gtm_studio.domain.errors import InvalidInputError
-from gtm_studio.render.blocks import Blocks, Line, Part, document_blocks, plain, spans
+from gtm_studio.render.blocks import Blocks, Line, Part, clean, document_blocks, plain, spans
 from gtm_studio.render.measure import GLYPH, FontFace, measure_text
 from gtm_studio.render.model import Rendered, RenderInput, Theme
 from gtm_studio.render.raster import svg_to_png
 from gtm_studio.render.style import color
-from gtm_studio.render.word import STATUS, office_font
+from gtm_studio.render.word import office_font
 
 PPTX_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 _A = "http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -431,7 +431,7 @@ def _add(deck: PresentationObject, spec: _Slide, item: RenderInput, number: int,
         _write(bodies[1].text_frame, [Line(spec.label)], theme, None, body=False)
     for cell, svg in zip(_cells(region, [_aspect(svg) for svg in svgs]), svgs, strict=True):
         _picture(slide, svg_to_png(svg), cell)
-    _footer(slide, layout, f"{item.asset_name}. {STATUS}", number)
+    _footer(slide, layout, f"{item.asset_name}. {clean(item.status_label)}", number)  # a name (S36)
     _drop_empty(slide)
     cited = spec.part.cited() if spec.part else []
     notes = [*spec.notes]

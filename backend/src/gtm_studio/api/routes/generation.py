@@ -86,7 +86,8 @@ def list_assets(
     solution_id: SolutionId, actor: Reader, drafts: DraftServiceDep
 ) -> list[AssetSummaryResponse]:
     """Each asset with a draft: its latest version's checks, whether the context changed since, and for the
-    tier recommendation the recommendation itself. Every draft is not approved."""
+    tier recommendation the recommendation itself. Each carries its review state: a draft nobody has approved
+    is "Draft, not approved"."""
     return summaries(drafts.list_assets(solution_id))
 
 

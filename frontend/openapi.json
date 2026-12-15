@@ -318,6 +318,33 @@
             "title": "Renderable Formats",
             "type": "array"
           },
+          "review_state": {
+            "$ref": "#/components/schemas/ReviewState",
+            "description": "The latest version's state: approval belongs to one version."
+          },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
+          },
+          "reviewed_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who decided last on the latest version."
+          },
           "tier_recommendation": {
             "anyOf": [
               {
@@ -342,7 +369,10 @@
           "tier_recommendation",
           "formats",
           "primary_format",
-          "renderable_formats"
+          "renderable_formats",
+          "review_state",
+          "reviewed_by",
+          "reviewed_at"
         ],
         "title": "AssetSummaryResponse",
         "type": "object"
@@ -633,6 +663,11 @@
             "title": "Asset Key",
             "type": "string"
           },
+          "can_review": {
+            "description": "True when the signed-in person holds an approver role for this asset and has a decision open on it: the draft is ready for review (approve or ask for changes) or approved (reopen).",
+            "title": "Can Review",
+            "type": "boolean"
+          },
           "drafted_at": {
             "anyOf": [
               {
@@ -679,6 +714,29 @@
             "title": "Label",
             "type": "string"
           },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
+          },
+          "reviewed_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftedByResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who made the newest draft's latest decision: approved it, asked for changes or reopened it. Null until someone has."
+          },
           "solution_id": {
             "title": "Solution Id",
             "type": "string"
@@ -719,7 +777,10 @@
           "version_id",
           "job_status",
           "drafted_by",
-          "drafted_at"
+          "drafted_at",
+          "reviewed_by",
+          "reviewed_at",
+          "can_review"
         ],
         "title": "BoardCellResponse",
         "type": "object"
@@ -1123,7 +1184,9 @@
           "to_draft",
           "drafting",
           "draft_failed",
-          "ready_for_review"
+          "ready_for_review",
+          "changes_requested",
+          "approved"
         ],
         "title": "CellStatus",
         "type": "string"
@@ -1332,6 +1395,16 @@
         ],
         "title": "CriterionAssessment",
         "type": "object"
+      },
+      "Decision": {
+        "description": "What a reviewer does. S37 adds ``keep_current``.",
+        "enum": [
+          "approve",
+          "request_changes",
+          "reopen"
+        ],
+        "title": "Decision",
+        "type": "string"
       },
       "DevLoginRequest": {
         "properties": {
@@ -2759,6 +2832,13 @@
             "title": "Solutions Updated",
             "type": "array"
           },
+          "tiers_not_applied": {
+            "items": {
+              "$ref": "#/components/schemas/TierNotAppliedResponse"
+            },
+            "title": "Tiers Not Applied",
+            "type": "array"
+          },
           "tiers_set": {
             "items": {
               "$ref": "#/components/schemas/TierSetResponse"
@@ -2773,6 +2853,7 @@
           "solutions_updated",
           "solutions_moved",
           "tiers_set",
+          "tiers_not_applied",
           "skipped"
         ],
         "title": "LaunchImportResponse",
@@ -3638,6 +3719,25 @@
         "title": "Permission",
         "type": "string"
       },
+      "PersonResponse": {
+        "description": "A person as a screen names them. Built from a domain value of the same shape.",
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "display_name"
+        ],
+        "title": "PersonResponse",
+        "type": "object"
+      },
       "PlanItemResponse": {
         "properties": {
           "asset_key": {
@@ -3901,7 +4001,7 @@
             "type": "array"
           },
           "done": {
-            "description": "Cells that are approved and current. 0 until the approval workflow.",
+            "description": "Cells that are approved.",
             "title": "Done",
             "type": "integer"
           },
@@ -3914,13 +4014,19 @@
             "description": "Cells that can be drafted and reviewed: every one but not available.",
             "title": "Plannable",
             "type": "integer"
+          },
+          "ready_for_my_review": {
+            "description": "Cells that are ready for review and that the signed-in person holds an approver role for.",
+            "title": "Ready For My Review",
+            "type": "integer"
           }
         },
         "required": [
           "counts_by_status",
           "plannable",
           "done",
-          "percent_done"
+          "percent_done",
+          "ready_for_my_review"
         ],
         "title": "ReadinessResponse",
         "type": "object"
@@ -3968,6 +4074,131 @@
           "issues"
         ],
         "title": "ReloadResponse",
+        "type": "object"
+      },
+      "ReviewEntryResponse": {
+        "description": "One decision on one version of an asset.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "comment": {
+            "title": "Comment",
+            "type": "string"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/Decision"
+          },
+          "reviewer": {
+            "$ref": "#/components/schemas/ReviewerResponse"
+          },
+          "version": {
+            "description": "The draft's version number within its asset.",
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "decision",
+          "comment",
+          "reviewer",
+          "at"
+        ],
+        "title": "ReviewEntryResponse",
+        "type": "object"
+      },
+      "ReviewRequest": {
+        "properties": {
+          "comment": {
+            "anyOf": [
+              {
+                "maxLength": 10000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required for `request_changes` and `reopen`. Stored with the decision, never in the audit trail.",
+            "title": "Comment"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/Decision",
+            "description": "`approve`, `request_changes` or `reopen`."
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "ReviewRequest",
+        "type": "object"
+      },
+      "ReviewResultResponse": {
+        "description": "What a decision did: the version's new state, and who decided and when.",
+        "properties": {
+          "decided_at": {
+            "format": "date-time",
+            "title": "Decided At",
+            "type": "string"
+          },
+          "decided_by": {
+            "$ref": "#/components/schemas/PersonResponse"
+          },
+          "label": {
+            "description": "The state as a person reads it, in sentence case.",
+            "title": "Label",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ReviewState"
+          }
+        },
+        "required": [
+          "state",
+          "label",
+          "decided_by",
+          "decided_at"
+        ],
+        "title": "ReviewResultResponse",
+        "type": "object"
+      },
+      "ReviewState": {
+        "description": "Where one draft version stands with its reviewers. The stored and sent value is the plain string.",
+        "enum": [
+          "ready_for_review",
+          "approved",
+          "changes_requested"
+        ],
+        "title": "ReviewState",
+        "type": "string"
+      },
+      "ReviewerResponse": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "role_labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Role Labels",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "display_name",
+          "role_labels"
+        ],
+        "title": "ReviewerResponse",
         "type": "object"
       },
       "RoleDef": {
@@ -4738,6 +4969,36 @@
         "title": "TierCriterion",
         "type": "object"
       },
+      "TierNotAppliedResponse": {
+        "description": "A tier the file names that was not set, because the person importing may not set tiers. The row itself\nwas imported.",
+        "properties": {
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "reason": {
+            "description": "Names the roles that can set a tier.",
+            "title": "Reason",
+            "type": "string"
+          },
+          "solution_id": {
+            "title": "Solution Id",
+            "type": "string"
+          },
+          "tier_key": {
+            "title": "Tier Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "solution_id",
+          "tier_key",
+          "reason"
+        ],
+        "title": "TierNotAppliedResponse",
+        "type": "object"
+      },
       "TierOut": {
         "properties": {
           "channels": {
@@ -5154,6 +5415,33 @@
             "title": "Missing Inputs",
             "type": "integer"
           },
+          "review_state": {
+            "$ref": "#/components/schemas/ReviewState",
+            "description": "Where this version stands with its reviewers."
+          },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
+          },
+          "reviewed_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who decided last. Null until someone has."
+          },
           "tier_key": {
             "anyOf": [
               {
@@ -5178,7 +5466,10 @@
           "created_by_user_id",
           "context_changed",
           "checks",
-          "missing_inputs"
+          "missing_inputs",
+          "review_state",
+          "reviewed_by",
+          "reviewed_at"
         ],
         "title": "VersionSummaryResponse",
         "type": "object"
@@ -5865,6 +6156,62 @@
         ]
       }
     },
+    "/api/asset-versions/{version_id}/review": {
+      "post": {
+        "description": "Approve a draft, ask for changes, or reopen an approval. Only a holder of one of the asset's approver\nroles may (an administrator is not one unless they also hold the role). A new draft always starts ready\nfor review: an approval belongs to one version. Asking for changes or reopening needs a comment.",
+        "operationId": "reviews_review_version",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewResultResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "The person holds none of the asset's approver roles; the message names them."
+          },
+          "404": {
+            "description": "No such draft, or no catalog is loaded."
+          },
+          "409": {
+            "description": "Not the latest draft of its asset, a new draft is being made, the decision is not allowed from the draft's state, or another reviewer decided at the same moment."
+          },
+          "422": {
+            "description": "A comment is required for this decision."
+          }
+        },
+        "summary": "Review Version",
+        "tags": [
+          "reviews"
+        ]
+      }
+    },
     "/api/auth/dev/login": {
       "post": {
         "description": "Sign in as a seeded user. 404 for an unknown or inactive user, and whenever the provider isn't dev.\nBoth outcomes are audited (`auth.login`, `auth.login_denied`).",
@@ -6271,7 +6618,7 @@
     },
     "/api/drafts/{version_id}/render": {
       "get": {
-        "description": "The draft as a file in one of its asset type's formats (``html``, ``md``, ``json``, ``docx``,\n``pptx``, ``pdf``), in the catalog's brand, as a download named ``<asset>-v<version>.<format>``. Every\nformat but Markdown says it is a draft that nobody has approved. A PDF needs Microsoft Edge on the server\n(503 without it), and only a few print at once: a busy server waits a few seconds, then answers 503 with\n`Retry-After`.",
+        "description": "The draft as a file in one of its asset type's formats (``html``, ``md``, ``json``, ``docx``,\n``pptx``, ``pdf``), in the catalog's brand, as a download named ``<asset>-v<version>.<format>``. Every\nformat but Markdown says what the version is: a draft nobody has approved, changes requested, or\napproved by whom and when. A PDF needs Microsoft Edge on the server\n(503 without it), and only a few print at once: a busy server waits a few seconds, then answers 503 with\n`Retry-After`.",
         "operationId": "drafts_render_draft",
         "parameters": [
           {
@@ -7338,7 +7685,7 @@
     },
     "/api/solutions/{solution_id}/assets": {
       "get": {
-        "description": "Each asset with a draft: its latest version's checks, whether the context changed since, and for the\ntier recommendation the recommendation itself. Every draft is not approved.",
+        "description": "Each asset with a draft: its latest version's checks, whether the context changed since, and for the\ntier recommendation the recommendation itself. Each carries its review state: a draft nobody has approved\nis \"Draft, not approved\".",
         "operationId": "generation_list_assets",
         "parameters": [
           {
@@ -7442,6 +7789,68 @@
         "summary": "Get Asset",
         "tags": [
           "generation"
+        ]
+      }
+    },
+    "/api/solutions/{solution_id}/assets/{asset_key}/reviews": {
+      "get": {
+        "description": "Every decision on every version of the asset, oldest first, each naming the person who made it.",
+        "operationId": "reviews_list_reviews",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "solution_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "title": "Solution Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "asset_key",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "Asset Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReviewEntryResponse"
+                  },
+                  "title": "Response Reviews List Reviews",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such solution."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Reviews",
+        "tags": [
+          "reviews"
         ]
       }
     },
@@ -7846,7 +8255,7 @@
     },
     "/api/solutions/{solution_id}/pack": {
       "get": {
-        "description": "One zip with the latest draft of every asset, in its primary format (`formats=primary`) or in every\nformat it can be made in (`formats=all`), laid out as `<solution>/<audience>/<asset>.<format>` with a\n`manifest.json`. A planned asset with no draft is listed in the manifest, not drafted. Every file says\n\"Draft, not approved\". A PDF needs Microsoft Edge on the server: without it the PDF is left out and the\nmanifest says why.",
+        "description": "One zip with the latest draft of every asset, in its primary format (`formats=primary`) or in every\nformat it can be made in (`formats=all`), laid out as `<solution>/<audience>/<asset>.<format>` with a\n`manifest.json`. A planned asset with no draft is listed in the manifest, not drafted. Every file says\nits own status: \"Draft, not approved\", \"Changes requested\" or \"Approved by <name>, <date>\". A PDF needs\nMicrosoft Edge on the server: without it the PDF is left out and the manifest says why.",
         "operationId": "packs_download_pack",
         "parameters": [
           {
@@ -7908,7 +8317,7 @@
     },
     "/api/solutions/{solution_id}/pack/summary": {
       "get": {
-        "description": "What the pack holds now: the number of drafts by status, and the planned assets that have no draft\n(with the reason). Every draft is not approved.",
+        "description": "What the pack holds now: the number of drafts by status, and the planned assets that have no draft\n(with the reason). Each draft has its own status: \"Draft, not approved\" until someone approves it.",
         "operationId": "packs_pack_summary",
         "parameters": [
           {

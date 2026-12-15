@@ -1236,3 +1236,34 @@ Built from the checkpoint L1 feedback (Priya couldn't see the launch Peyton crea
 - Verification:
   - from `backend/`: `uv run pytest -q -o addopts="" -m "not bedrock"` 2092 passed, 4 skipped, 1 deselected (2086 before this step); `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright` clean; `uv run lint-imports` 5 kept, 0 broken;
   - from `frontend/`: `npm run test` 27 files, 365 passed; `npm run lint`, `npm run typecheck`, `npm run format:check` clean; `npm run e2e` 15 passed (fresh database, spare ports; run before the last, attribute-only change to the Next button).
+
+## S36 Review state machine and approvals by the approver role (2026-12-15)
+
+Built after four decisions by the user, all the recommended option (recorded in the card's Notes and in ADR-0007, ADR-0010 and ADR-0011): `main` was fast-forwarded to the S16c commit first; any holder of the asset's approver role may approve, with no launch-team requirement; only the tier decider's approver roles set a tier; the transition rules as written.
+
+- Built:
+  - **Review state machine** (`domain/review.py`, pure): `ready_for_review`, `approved` and `changes_requested`; the decisions `approve`, `request_changes` and `reopen`; a table of three legal moves, and anything else is a 409. A comment is required for `request_changes` and `reopen`. A new version always starts `ready_for_review`, and an approval never carries over to it.
+  - **`ReviewService.decide`** and `asset_reviews` (migration `0015`, append-only like `audit_events`, a `seq` per version): the checks run in the order 404, catalog 409, **403 for a person who lacks the approver role (the message names the roles by label)**, 422, not-latest 409, job-in-flight 409, illegal move 409. It writes the row and one `asset.approved`, `asset.changes_requested` or `asset.reopened` event in one unit of work, and starts no job. An administrator with no approver role never approves (invariant 4).
+  - **Setting a tier needs the tier decider's approver roles** (`set_tier` and the import's `apply_tier`). In the real catalog only `product` can. The import still imports the row and lists a refused tier in `tiers_not_applied`.
+  - **State shown everywhere:** the board has `approved` and `changes_requested` cells with `can_review`, `reviewed_by` and `reviewed_at`, and `done` counts approved cells; `Readiness.ready_for_my_review`; assets and versions carry `review_state`; `GET .../assets/{key}/reviews` gives the history. Packs and every renderer say "Approved by {name}, {d Mon yyyy}", "Changes requested" or "Draft, not approved" for each file, and the pack itself is `approved` only when every file is and nothing is missing.
+  - **Reviewer feedback in the next draft:** after `request_changes` the next draft's asset layer gets a `<reviewer_feedback>` section (role label, never the name; the comment fenced and defanged). The cached prefix stays byte-identical.
+  - OpenAPI and the typed client regenerated; `backend/CLAUDE.md` has a new Review section; `frontend/CLAUDE.md`, the README, `docs/production-readiness.md` and the three ADRs updated.
+- Deviations (all in the card's Notes):
+  - `asset_reviews.seq`, unique with the version (the Windows clock ties; it is also the race guard), and no separate index.
+  - The card's "non-member approver gets 404" is dropped by the user's decision.
+  - `ReviewResultResponse.label` and `LaunchImportResponse.tiers_not_applied` were added.
+  - `catalog_min` declares the roles `pmm` and `product` and its `classify` asset is approved by both, so the ~60 tests that set a tier sign in as Priya or Pat; the real-catalog tests set the tier as Pat.
+  - The frontend got only what the new API types forced (icons and colours for the two new statuses, `ready_for_review` given its own colour so it no longer looks like an approval, fixtures); the screens are S38b.
+- Follow-ups:
+  - **S38b** builds the approve, request changes and reopen UI. Until then the draft viewer's banner and the pack panel still say "Draft, not approved" for an approved draft. S38b must also run the dataviz validator on the seven board colours (S36 changed two and did not re-check).
+  - The import wizard shows no reason when a tier is refused (`tiers_not_applied`).
+  - The job-in-flight check can race a worker that queues a job a moment later; only the unique key guards concurrent decisions (single-writer assumption).
+  - **Before Postgres:** `decide` reads the latest decision and `add` then asks for `max(seq)` again. On SQLite the write lock turns a clash into a 409. On Postgres (read committed) a second reviewer could land between the two reads and store an illegal history. The fix is small: pass the expected `seq` (the latest's plus one, or 1) into `add`, so the unique key is a real optimistic lock.
+  - The Solution page and the launch's Solutions tab still show "Set tier" to everyone with `context:write`; an administrator now gets a 403 there. S38b should hide or explain it.
+  - `conflict_on_contention` words every `IntegrityError` as "someone else decided"; a foreign-key failure would read the same (it can't happen in practice).
+  - Co-approvers and per-asset assignment stay in the backlog.
+- Review: `code-reviewer` first gave BLOCKED: `e2e/solution-flow.spec.ts` set a tier as the administrator, who now gets a 403. It signs in as Priya now (`launches.spec.ts` already did). Fixed from its non-blocking list: SQLite busy or locked on a decision is a 409 like a unique-key clash (a shared `db/repositories/contention.py`, with a test); the approver's name in the DOCX and PPTX status line is stripped of control characters (a test fails without it); `frontend/CLAUDE.md` and three stale "every draft is not approved" docstrings corrected. The second pass gave PASS WITH NITS: nothing blocking, every acceptance criterion has a test. Left as follow-ups (below): the Postgres race on `seq`, a foreign-key failure reading as "someone else decided", and the "Set tier" button still shown to administrators.
+- Verification:
+  - from `backend/`: `uv run gtm db upgrade` (head `0015_asset_reviews`); `uv run pytest -q` 2224 passed, 4 skipped, 0 failed (2092 before this step; 132 new tests in `test_review_domain`, `test_reviews`, `test_review_real_catalog`, `test_reviews_api`, the access matrix, the pack, import, prompting, readiness and render tests); `uv run ruff check .` clean; `uv run ruff format --check .` 303 files formatted; `uv run pyright` 0 errors; `uv run lint-imports` 5 kept, 0 broken;
+  - `uv run gtm openapi > ../frontend/openapi.json` then `npm run gen:api` (committed; `test_openapi_contract` passes);
+  - from `frontend/`: `npm run test` 27 files, 365 passed; `npm run typecheck`, `npm run lint` and `npm run format:check` clean; `npm run e2e` 15 passed (ports 8000 and 5173 were free, so it ran on its own `storage/e2e.db` and left the dev database alone).

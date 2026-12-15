@@ -206,6 +206,8 @@ describe("BoardTab: filters", () => {
       "Drafting: 1",
       "Draft failed: 1",
       "Ready for review: 2",
+      "Changes requested: 0",
+      "Approved: 0",
     ]);
     expect(chips.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
   });

@@ -10,6 +10,7 @@ from gtm_studio.db.models.identity import Role, User, UserRole
 from gtm_studio.db.models.job import Job
 from gtm_studio.db.models.launch import Launch, LaunchAlias, LaunchMember
 from gtm_studio.db.models.llm import LlmCall
+from gtm_studio.db.models.review import AssetReview
 from gtm_studio.db.models.solution import (
     ContextSnapshot,
     ContextSource,
@@ -26,6 +27,7 @@ __all__ = [
     "AhaUpload",
     "AppMeta",
     "Asset",
+    "AssetReview",
     "AssetVersion",
     "AuditEvent",
     "ContextSnapshot",

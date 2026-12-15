@@ -1,14 +1,16 @@
-"""Request and response models for the plan, the jobs and the drafts (S32). Every draft is "Draft, not
-reviewed": nothing here carries an approval, because V1 has none (ADR-0007)."""
+"""Request and response models for the plan, the jobs and the drafts (S32). A draft carries its review (S36):
+its state, and who decided last and when (ADR-0010)."""
 
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from gtm_studio.api.schemas.reviews import PersonResponse
 from gtm_studio.domain.drafting import TierRecommendation
 from gtm_studio.domain.jobs import JobStatus, JobView
 from gtm_studio.domain.planner import Plan, PlanOrigin, PlanStatus
+from gtm_studio.domain.review import ReviewState
 from gtm_studio.render.registry import renderable_formats
 from gtm_studio.services.drafts import AssetDetail, AssetSummary
 
@@ -127,6 +129,9 @@ class VersionSummaryResponse(_FromDomain):
     context_changed: bool  # a hint: the facts differ from the ones this draft used. It starts nothing.
     checks: ChecksResponse
     missing_inputs: int
+    review_state: ReviewState = Field(description="Where this version stands with its reviewers.")
+    reviewed_by: PersonResponse | None = Field(description="Who decided last. Null until someone has.")
+    reviewed_at: datetime | None
 
 
 class AssetSummaryResponse(_FromDomain):
@@ -139,6 +144,11 @@ class AssetSummaryResponse(_FromDomain):
     formats: list[str]  # the spec's formats, primary first
     primary_format: str | None
     renderable_formats: list[str]  # the ones of `formats` that can be downloaded now (S39; S40 adds more)
+    review_state: ReviewState = Field(
+        description="The latest version's state: approval belongs to one version."
+    )
+    reviewed_by: PersonResponse | None = Field(description="Who decided last on the latest version.")
+    reviewed_at: datetime | None
 
     @classmethod
     def from_summary(cls, summary: AssetSummary) -> "AssetSummaryResponse":

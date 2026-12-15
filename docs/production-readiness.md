@@ -10,14 +10,14 @@ Each item gives a **step** (a card in [plan/steps/](plan/steps/) or a row in [pl
 
 ## 1. Governance: the product's core promise
 
-The product promises drafts that are judged and then approved by someone holding the right role. Neither is built, so invariants 2 and 4 in [CLAUDE.md](../CLAUDE.md) are only partly exercised.
+The product promises drafts that are judged and then approved by someone holding the right role. Approval is built in the API (S36): invariant 4 is enforced in the service layer. Judges are not, and no screen approves yet (S38b).
 
 | Item | Blocker | Step |
 |---|---|---|
-| Review state machine: request changes, approve, and approval by the gate's approver role only, enforced in the service layer. `asset:review` exists but no route uses it | yes | S36 (ML) |
+| ~~Review state machine: request changes, approve, and approval by the gate's approver role only, enforced in the service layer~~ Built in S36 (2026-12-15): `POST /api/asset-versions/{id}/review`, append-only `asset_reviews`, an audit event per decision | | S36 (done) |
 | Approve and redline in the draft viewer, plus edit capture | yes | S38b, S38c (ML) |
 | Co-approvers for mixed assets, and reviewers added when an asset makes a claim of their kind (Legal, Security, Finance and so on) | yes | S36, backlog |
-| Tier setting limited to the tier decider's approver roles. Today anyone with `context:write` sets it | yes | S36 (ML) |
+| ~~Tier setting limited to the tier decider's approver roles~~ Built in S36 (2026-12-15): in the real catalog only `product` sets a tier, in the API and in the Aha! import | | S36 (done) |
 | Gate decisions and releases as data, and an approved gate decision as the generation trigger. Today only an explicit user action triggers generation | | S16b, S18 |
 | Rubric judges (an LLM panel) and auto-revision. Today only deterministic checks run | | S35 |
 | Freshness: snapshot diff, stale drafts, regenerate with a diff. Today only a "context changed" hint | | S37 (ML) |

@@ -3,8 +3,8 @@
 Code decides, the model drafts (invariant 1): this service checks the asset type, its family and the tier,
 assembles the prompt (S31), asks the model once, runs the deterministic grounding and brand checks, and
 stores the result. It never changes the solution's tier, whatever a tier recommendation says, and it never
-approves anything: every version is a draft. It is started only by an explicit action (invariant 2): a
-person's request (S32) or `gtm solution generate`.
+approves anything: every version it stores starts as a draft nobody has reviewed. It is started only by an
+explicit action (invariant 2): a person's request (S32) or `gtm solution generate`.
 
 The model is called **outside** any transaction; the version, its manifest and the audit event are written
 afterwards in one unit of work.
@@ -53,6 +53,7 @@ from gtm_studio.domain.solution import FactView
 from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.llm import LlmService
 from gtm_studio.services.ports import SlideCounter, UnitOfWorkFactory
+from gtm_studio.services.reviews import feedback_for_next_draft
 from gtm_studio.services.solutions import SOLUTION_ENTITY
 
 _EFFORTS: dict[str, Effort] = {"low": "low", "medium": "medium", "high": "high"}
@@ -138,6 +139,8 @@ class GenerationService:
             if snapshot is None or snapshot.solution_id != solution_id:
                 raise NotFoundError("no such snapshot")
             facts = uow.context.snapshot_facts(snapshot_id)
+            # A reviewer who sent the previous version back is read here, as the draft starts (S36).
+            feedback = feedback_for_next_draft(uow, catalog, solution_id, asset_key)
         tier_key = solution.tier_key
         if tier_key is None and spec.decides != "tier":
             raise InvalidInputError(
@@ -151,6 +154,7 @@ class GenerationService:
             [FactForPrompt.from_view(fact) for fact in facts],
             self._policy_text,
             max_context_chars=self._settings.max_context_chars,
+            feedback=feedback,
         )
         request = GenerationRequest(
             purpose=asset_key,

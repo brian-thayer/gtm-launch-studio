@@ -25,6 +25,7 @@ from gtm_studio.services.launches import LaunchService
 from gtm_studio.services.llm import LlmService
 from gtm_studio.services.packs import PackService
 from gtm_studio.services.ports import LLMClient, UnitOfWorkFactory
+from gtm_studio.services.reviews import ReviewService
 from gtm_studio.services.solutions import SolutionService
 from gtm_studio.settings import Settings
 
@@ -179,6 +180,17 @@ def get_draft_service(
 
 
 DraftServiceDep = Annotated[DraftService, Depends(get_draft_service)]
+
+
+def get_review_service(
+    uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)],
+    catalog: CatalogServiceDep,
+) -> ReviewService:
+    """Approve, ask for changes or reopen (S36). It never calls a model or queues a job."""
+    return ReviewService(uow_factory, catalog)
+
+
+ReviewServiceDep = Annotated[ReviewService, Depends(get_review_service)]
 
 
 def get_pack_service(

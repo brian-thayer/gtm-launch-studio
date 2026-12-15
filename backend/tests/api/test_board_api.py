@@ -207,6 +207,8 @@ def test_the_board_of_eleven_imported_solutions_at_mixed_tiers(login_as: LoginAs
         "drafting": 0,
         "draft_failed": 0,
         "ready_for_review": 0,
+        "changes_requested": 0,
+        "approved": 0,
     }
     assert board["summary"]["plannable"] == 23 and board["summary"]["percent_done"] == 0
     cell = board["cells"][0]
@@ -220,8 +222,12 @@ def test_the_board_of_eleven_imported_solutions_at_mixed_tiers(login_as: LoginAs
         "job_status",
         "drafted_by",
         "drafted_at",
+        "reviewed_by",
+        "reviewed_at",
+        "can_review",
     }
     assert cell["drafted_by"] is None and cell["version"] is None
+    assert cell["reviewed_by"] is None and cell["can_review"] is False  # nothing drafted, nothing to review
     # a column a solution's plan lacks has no cell: the last solution has no tier, so one cell
     last = board["rows"][10]["solution_id"]
     assert [c["asset_key"] for c in board["cells"] if c["solution_id"] == last] == ["brief", "classify"]

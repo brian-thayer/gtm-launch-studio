@@ -102,7 +102,7 @@ The dashboard lists the user's launches with aggregate readiness. Every signed-i
 | S32c | Launch board read model, launch activity, selective launch-wide drafting | done (2026-12-14; the cap was set to 25 by the user the same day, and `cap`, `launch_missing` and `review_first` were added, see the card's Notes) | S17c | (cap chosen: 25) |
 | S27f | Launch board UI and dashboard readiness (**checkpoint L1**) | done (2026-12-14; **the user's walk-through of the launch flow on MockLLM is open**; follow-up the same day: cap 25, and advice to review a batch first when a launch has over 100 assets to draft, see the card's Notes) | S32c, S27d | **review the launch flow on MockLLM** |
 | S16c | Open launches: every signed-in person sees and works on every launch; near matches need a choice (ADR-0011, from checkpoint L1 feedback) | done | S27f | |
-| S36 | Review state machine and approvals by the approver role (moved from M5) | todo | S32c | confirm the transition rules, and whether an approver must be on the launch team |
+| S36 | Review state machine and approvals by the approver role (moved from M5) | done (2026-12-15; any holder of the approver role approves, no team requirement; only `product` sets a tier in the real catalog) | S32c | |
 | S38b | Review in the app: approve, request changes, reopen, "Ready for my review" (moved from M5) | todo | S36, S27f | |
 | S37 | Freshness: impact and severity, Keep current draft, Defer, Update with what changed (moved from M5) | todo | S36, S17c | **set the severity thresholds** |
 | S38c | Freshness in the app: severity on the board, import impact, keep, defer, selective update | todo | S37, S38b | |

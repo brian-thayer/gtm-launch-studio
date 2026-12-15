@@ -76,11 +76,14 @@ def test_seed_dev_users_reports_a_bad_file_without_a_traceback(
 def test_seeding_warns_about_roles_the_catalog_does_not_declare(
     migrated_engine: Engine, catalog_min_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("GTM_CATALOG_DIR", str(catalog_min_dir))  # declares role_a and role_b only
+    monkeypatch.setenv(
+        "GTM_CATALOG_DIR", str(catalog_min_dir)
+    )  # declares role_a, role_b, pmm and product only
     result = runner.invoke(app, ["seed", "dev-users"])
     assert result.exit_code == 0, result.output  # a warning, never a failure
     assert "warning: the catalog at" in result.output
-    assert ", ".join(sorted(APPROVER_ROLES)) in result.output
+    undeclared = sorted(set(APPROVER_ROLES) - {"pmm", "product"})  # catalog_min declares these two (S36)
+    assert ", ".join(undeclared) in result.output
     assert "admin" not in result.output.split("declare these seeded roles:")[1]  # system roles always fine
 
 

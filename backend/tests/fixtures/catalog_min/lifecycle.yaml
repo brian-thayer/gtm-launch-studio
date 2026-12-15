@@ -1,6 +1,9 @@
 roles:
   - { key: role_a, label: Role A }
   - { key: role_b, label: Role B }
+  # The dev users' roles that set tiers in the tests (S36): the tier decider below is approved by them.
+  - { key: pmm, label: Product marketing }
+  - { key: product, label: Product manager }
 
 gates:
   - key: gate_one

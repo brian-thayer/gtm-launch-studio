@@ -873,6 +873,7 @@ describe("ImportWizard: what this import changed", () => {
           })),
           solutions_moved: [],
           tiers_set: [],
+          tiers_not_applied: [],
           skipped: [],
         },
       }),
@@ -907,6 +908,7 @@ describe("ImportWizard: what this import changed", () => {
       solutions_updated: [],
       solutions_moved: [],
       tiers_set: [],
+      tiers_not_applied: [],
       skipped: [{ index: 0, reason: "Repeated Solution ID in the file" }],
     });
     expect(within(dialog).getByText(/Nothing changed\./)).toBeInTheDocument();

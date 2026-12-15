@@ -20,7 +20,7 @@ A launch is the team's shared plan. Hiding it from the people who would import i
 **Membership becomes the launch's team, not an access gate.**
 - The creator owns the launch. Owners and admins add and remove people, and the last owner can't be removed.
 - The team is who the launch names: it feeds approver coverage on the Team tab. Adding someone grants no access, because everyone has it.
-- **Open for S36:** whether an approver must be on the team, as ADR-0010 said, or any holder of the asset's approver role may approve. The S36 card must decide it; invariant 4 (only the gate's approver role approves) holds either way.
+- **Decided in S36 (2026-12-15, the user's choice):** an approver does **not** need to be on the team. Any holder of the asset's approver role may approve, and an administrator with no such role may not (invariant 4). The team only feeds approver coverage on the board, so a launch with no one on it who holds a role shows the asset as uncovered, and anyone with the role can still approve it.
 
 **Near matches in the import need a choice** (the user's choice, 2026-12-15). A file's launch name that is only a near match for an existing launch ("R1 2027" next to "R1.2027") has no default: the preview marks it `needs_choice`, its default target is Skip so nothing is created if a client ignores the flag, and the wizard won't continue until the person picks the existing launch, a new launch or Skip. An exact or alias match still defaults to the existing launch.
 

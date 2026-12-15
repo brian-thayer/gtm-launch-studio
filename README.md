@@ -2,7 +2,7 @@
 
 Give it product context and it drafts the GTM assets that each solution's **tier** calls for, in your brand and voice, with every claim cited to a fact.
 
-**Status: technical proof of concept, not production ready.** The generate-first slice (milestone MV, ADR-0007) is built: context in, a plan by tier, drafts by Claude on AWS Bedrock, deterministic checks, and downloads in final formats. **Nothing is judged by an LLM or approved yet**, so every draft and pack is labeled "Draft, not approved". It runs on one Windows machine. To see what hosted, multi-user use still needs, read [docs/production-readiness.md](docs/production-readiness.md). Plans and status are in [docs/plan/ROADMAP.md](docs/plan/ROADMAP.md) and [docs/plan/STRATEGY.md](docs/plan/STRATEGY.md).
+**Status: technical proof of concept, not production ready.** The generate-first slice (milestone MV, ADR-0007) is built: context in, a plan by tier, drafts by Claude on AWS Bedrock, deterministic checks, and downloads in final formats. **Nothing is judged by an LLM yet.** A person holding an asset's approver role can approve a draft or ask for changes through the API (S36; the screens for it are S38b), so a draft is labeled "Draft, not approved" until someone approves it. It runs on one Windows machine. To see what hosted, multi-user use still needs, read [docs/production-readiness.md](docs/production-readiness.md). Plans and status are in [docs/plan/ROADMAP.md](docs/plan/ROADMAP.md) and [docs/plan/STRATEGY.md](docs/plan/STRATEGY.md).
 
 ## What it does today
 
@@ -20,7 +20,8 @@ Every state-changing request needs a signed-in user with the right permission an
 | Capability | Step |
 |---|---|
 | Rubric judges (an LLM panel) and auto-revision | S35 |
-| Review and approval by the gate's approver role, co-approvers, edit capture | S36, S38b |
+| Review and approval in the app (approve, request changes, reopen, "Ready for my review") | S38b |
+| Co-approvers, edit capture | backlog |
 | Approved gate decisions as a generation trigger | S16b, S18 |
 | Freshness: stale drafts and a redlined update when facts change. Today a draft only shows a "context changed" hint, which triggers nothing | S37 |
 | LLM fact extraction from documents, context gaps and follow-up questions, corrections | S22–S24 |
@@ -45,7 +46,7 @@ Every state-changing request needs a signed-in user with the right permission an
 | Drafting | Built | Bedrock or `MockLLM`, 4 draft families. `internal_launch_video` can't be drafted yet |
 | Checks | Partial | Deterministic only. No LLM judges |
 | Renderers and packs | Built | md, json, html, docx, pptx and pdf. At most 2 PDF prints at once per API process |
-| Review and approval | Not built | Drafts are labeled "Draft, not approved" |
+| Review and approval | Partial | The API approves, asks for changes and reopens by the asset's approver role, and only `product` sets a tier. No screen yet (S38b), so the viewer still reads "Draft, not approved" |
 | Freshness | Partial | A "context changed" hint only |
 | Cost control | Partial | Tokens logged per call, `max_tokens` and context-size caps. No dollar budget |
 | Video | Not built | Needs a Windows worker (SAPI) |
@@ -75,7 +76,7 @@ More: [docs/architecture.md](docs/architecture.md), [docs/hosting.md](docs/hosti
 
 ## Building it with Claude Code
 
-Work proceeds through small **step cards** in `docs/plan/steps/`. The roadmap shows which step is next. At the time of writing, the user's review of the checkpoint 3 packs (S43) is open, and the judges (S35) and approvals (S36) come next.
+Work proceeds through small **step cards** in `docs/plan/steps/`. The roadmap shows which step is next. At the time of writing, the user's review of the checkpoint 3 packs (S43) is open, and the judges (S35) and the review screens (S38b) come next.
 
 - **Planning and milestone reviews:** an Opus session, running `/review-milestone M#`.
 - **Implementation:** a fresh Sonnet session per step (`claude --model sonnet`), running `/implement-step S##`.

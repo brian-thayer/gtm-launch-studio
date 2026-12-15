@@ -65,7 +65,8 @@ def render_draft(
 ) -> Response:
     """The draft as a file in one of its asset type's formats (``html``, ``md``, ``json``, ``docx``,
     ``pptx``, ``pdf``), in the catalog's brand, as a download named ``<asset>-v<version>.<format>``. Every
-    format but Markdown says it is a draft that nobody has approved. A PDF needs Microsoft Edge on the server
+    format but Markdown says what the version is: a draft nobody has approved, changes requested, or
+    approved by whom and when. A PDF needs Microsoft Edge on the server
     (503 without it), and only a few print at once: a busy server waits a few seconds, then answers 503 with
     `Retry-After`."""
     found = drafts.get_version(version_id)
@@ -78,6 +79,7 @@ def render_draft(
         tier_labels=found.tier_labels,
         theme=brand_theme(catalog, [format]),
         max_slides=found.max_slides,
+        review=found.review,
     )
     rendered = render(item, format, found.formats)
     headers = {**HEADERS, "Content-Disposition": f'attachment; filename="{_safe_name(rendered.file_name)}"'}

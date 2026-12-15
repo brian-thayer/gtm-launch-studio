@@ -1,6 +1,7 @@
 """``SolutionService``: creating, reading and setting the tier, on a migrated database and the ``catalog_min``
 catalog (tiers ``tier_big`` and ``tier_small``)."""
 
+import dataclasses
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -171,6 +172,73 @@ def test_a_tier_the_catalog_does_not_have_is_refused(
     assert refused.value.detail == "unknown tier"  # the client's text is not echoed back
     assert solutions.get(solution.id).tier_key is None
     assert [e.action for e in _events(uow_factory, solution)] == ["solution.created"]
+
+
+@pytest.mark.parametrize(
+    ("user_id", "may_set"),
+    [
+        (PMM_ID, True),  # approves the tier decider in catalog_min
+        (PRODUCT_ID, True),  # so does product
+        ("00000000-0000-4000-8000-000000000005", False),  # cs holds an approver role, but not this gate's
+        ("00000000-0000-4000-8000-000000000001", False),  # admin: administering is not deciding
+        (VIEWER_ID, False),
+    ],
+)
+def test_only_the_tier_deciders_approver_roles_set_a_tier(
+    uow_factory: UnitOfWorkFactory,
+    solutions: SolutionService,
+    pmm: Actor,
+    seeded: SeedSummary,
+    user_id: str,
+    may_set: bool,
+) -> None:
+    """S36, ADR-0010, invariant 4: the tier is the decision of the gate that approves ``classify``."""
+    solution = solutions.create(pmm, "Alpha")
+    person = _actor(uow_factory, user_id)
+
+    if may_set:
+        assert solutions.set_tier(person, solution.id, "tier_big").tier_set_by_user_id == person.id
+    else:
+        with pytest.raises(NotPermittedError) as refused:
+            solutions.set_tier(person, solution.id, "tier_big")
+        assert "Product manager" in refused.value.detail and "Product marketing" in refused.value.detail
+        assert solutions.get(solution.id).tier_key is None
+        assert [e.action for e in _events(uow_factory, solution)] == ["solution.created"]
+
+
+def test_an_admin_who_also_holds_a_deciding_role_sets_the_tier(
+    uow_factory: UnitOfWorkFactory, solutions: SolutionService, pmm: Actor, seeded: SeedSummary
+) -> None:
+    admin = _actor(uow_factory, "00000000-0000-4000-8000-000000000001")
+    both = dataclasses.replace(admin, roles=admin.roles | {"product"})
+    solution = solutions.create(pmm, "Alpha")
+
+    assert solutions.set_tier(both, solution.id, "tier_small").tier_key == "tier_small"
+
+
+def test_the_refusal_comes_before_the_lookup_so_an_unknown_solution_is_not_revealed(
+    uow_factory: UnitOfWorkFactory, solutions: SolutionService, seeded: SeedSummary
+) -> None:
+    admin = _actor(uow_factory, "00000000-0000-4000-8000-000000000001")
+
+    with pytest.raises(NotPermittedError):
+        solutions.set_tier(admin, "no-such-solution", "tier_big")
+
+
+def test_a_catalog_with_no_tier_decider_leaves_the_tier_to_context_write(
+    uow_factory: UnitOfWorkFactory, catalog_min_copy: Path, seeded: SeedSummary
+) -> None:
+    """There is no approver to ask: the route's ``context:write`` is all there is."""
+    import shutil
+
+    shutil.rmtree(catalog_min_copy / "asset_types" / "classify")
+    service = CatalogService(FileCatalogSource(catalog_min_copy), uow_factory)
+    service.load_initial()
+    solutions = SolutionService(uow_factory, service)
+    cs = _actor(uow_factory, "00000000-0000-4000-8000-000000000005")
+    solution = solutions.create(cs, "Alpha")
+
+    assert solutions.set_tier(cs, solution.id, "tier_big").tier_key == "tier_big"
 
 
 def test_the_tier_of_an_unknown_solution_is_not_found(solutions: SolutionService, pmm: Actor) -> None:

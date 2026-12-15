@@ -189,7 +189,7 @@ def test_loading_syncs_the_catalogs_roles_and_audits_it_as_the_system(
         "system",
     )
     assert event.details == {
-        "created": ["role_a", "role_b"],
+        "created": ["role_a", "role_b", "pmm", "product"],
         "activated": [],
         "deactivated": [],
         "relabelled": [],
@@ -355,8 +355,9 @@ def test_the_sync_takes_over_a_dev_seed_role_without_touching_other_dev_roles(
     assert _held(uow_factory) == {"role_a"}  # the grant is the same one
     roles = _roles(uow_factory)
     assert (roles["role_a"].label, roles["role_a"].source) == ("Role A", "catalog")
-    assert _events(uow_factory)[0].details["relabelled"] == ["role_a"]
-    assert (roles["pmm"].source, roles["pmm"].active) == ("dev_seed", True)  # not in the catalog: left alone
+    # the dev seed also holds pmm and product, which catalog_min declares since S36: those are taken over too
+    assert _events(uow_factory)[0].details["relabelled"] == ["role_a", "pmm", "product"]
+    assert (roles["cs"].source, roles["cs"].active) == ("dev_seed", True)  # not in the catalog: left alone
     assert (roles["admin"].source, roles["viewer"].source) == ("system", "system")
 
 

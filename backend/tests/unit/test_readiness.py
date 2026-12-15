@@ -6,7 +6,6 @@ from datetime import UTC, datetime
 
 import pytest
 
-from gtm_studio.domain import readiness
 from gtm_studio.domain.catalog import Catalog
 from gtm_studio.domain.jobs import JobStatus
 from gtm_studio.domain.planner import PlanItem, PlanStatus
@@ -22,9 +21,11 @@ from gtm_studio.domain.readiness import (
     approver_coverage,
     asset_order,
     board_columns,
+    can_review,
     cell_status,
     summarize,
 )
+from gtm_studio.domain.review import Decision, ReviewRecord
 
 AT = datetime(2026, 12, 14, 9, 0, tzinfo=UTC)
 
@@ -41,8 +42,13 @@ def job(status: JobStatus) -> JobInfo:
     return JobInfo(status)
 
 
-def cell(status: CellStatus) -> Cell:
-    return Cell("brief", status)
+def cell(status: CellStatus, key: str = "brief") -> Cell:
+    return Cell(key, status)
+
+
+def decision(what: Decision, n: int = 1, by: str = "reviewer-1") -> ReviewRecord:
+    """The newest decision on ``version(n=n)``."""
+    return ReviewRecord("review-1", f"version-{n}", n, 1, what, "A comment.", by, AT)
 
 
 # ------------------------------------------------------------------ the status of one cell
@@ -58,7 +64,7 @@ def cell(status: CellStatus) -> Cell:
         ("plannable", None, "failed", CellStatus.DRAFT_FAILED),
         # a job that succeeded but left no draft is not a draft
         ("plannable", None, "succeeded", CellStatus.TO_DRAFT),
-        # a draft
+        # a draft nobody has decided on
         ("plannable", version(), None, CellStatus.READY_FOR_REVIEW),
         ("plannable", version(), "succeeded", CellStatus.READY_FOR_REVIEW),
         # a redraft in flight still shows as drafting: the new draft is coming
@@ -119,6 +125,8 @@ def test_summarize_lists_every_status_in_order_with_zero_counts() -> None:
         (CellStatus.DRAFTING, 1),
         (CellStatus.DRAFT_FAILED, 0),
         (CellStatus.READY_FOR_REVIEW, 0),
+        (CellStatus.CHANGES_REQUESTED, 0),
+        (CellStatus.APPROVED, 0),
     ]
     assert [c.label for c in result.counts_by_status] == [STATUS_LABELS[s] for s in STATUS_ORDER]
 
@@ -129,24 +137,20 @@ def test_plannable_is_every_cell_but_not_available() -> None:
     )
 
     assert result.plannable == 2
-    assert (result.done, result.percent_done) == (0, 0)  # nothing is approved until S36
+    assert (result.done, result.percent_done) == (0, 0)  # a draft nobody approved is not done
 
 
-def test_nothing_is_done_before_the_approval_workflow() -> None:
-    assert not DONE_STATUSES
+def test_only_an_approved_cell_is_done() -> None:
+    assert {CellStatus.APPROVED} == DONE_STATUSES
     result = summarize(cell(status) for status in CellStatus)
 
-    assert (result.done, result.percent_done) == (0, 0)
+    assert result.done == 1
+    assert result.plannable == len(CellStatus) - 1  # every status but not available
 
 
-def test_percent_done_is_a_whole_percent_of_plannable(monkeypatch: pytest.MonkeyPatch) -> None:
-    """With a status that counts as done (S36 adds one), the percentage reads the plannable cells only."""
-    monkeypatch.setattr(readiness, "DONE_STATUSES", frozenset({CellStatus.READY_FOR_REVIEW}))
-    cells = (
-        [cell(CellStatus.READY_FOR_REVIEW)]
-        + [cell(CellStatus.TO_DRAFT)] * 2
-        + [cell(CellStatus.NOT_AVAILABLE)]
-    )
+def test_percent_done_is_a_whole_percent_of_plannable() -> None:
+    """Approved cells over the plannable ones, rounded to a whole percent: one of three is 33."""
+    cells = [cell(CellStatus.APPROVED)] + [cell(CellStatus.TO_DRAFT)] * 2 + [cell(CellStatus.NOT_AVAILABLE)]
 
     result = summarize(cells)
 
@@ -237,3 +241,86 @@ def test_an_asset_with_its_own_approver_roles_uses_them(catalog_min: Catalog) ->
     result = approver_coverage(["brief"], changed, {"role_b"})
 
     assert (result[0].roles, result[0].covered) == (("role_b",), True)
+
+
+# ------------------------------------------------------------------ review (S36)
+@pytest.mark.parametrize(
+    ("newest_decision", "expected"),
+    [
+        (None, CellStatus.READY_FOR_REVIEW),
+        (Decision.APPROVE, CellStatus.APPROVED),
+        (Decision.REQUEST_CHANGES, CellStatus.CHANGES_REQUESTED),
+        (Decision.REOPEN, CellStatus.READY_FOR_REVIEW),  # a reopened approval is ready for review again
+    ],
+)
+def test_a_drafts_status_is_its_review_state(newest_decision: Decision | None, expected: CellStatus) -> None:
+    review = decision(newest_decision) if newest_decision else None
+
+    result = cell_status(item(), version(), None, review)
+
+    assert result.status is expected
+
+
+def test_a_cell_names_who_decided_and_when() -> None:
+    result = cell_status(item(), version(), None, decision(Decision.APPROVE, by="priya"))
+
+    assert (result.reviewed_by_user_id, result.reviewed_at) == ("priya", AT)
+    assert cell_status(item(), version(), None).reviewed_by_user_id is None
+
+
+def test_a_redraft_in_flight_shows_as_drafting_over_an_approval() -> None:
+    result = cell_status(item(), version(), job("running"), decision(Decision.APPROVE))
+
+    assert result.status is CellStatus.DRAFTING
+    assert result.reviewed_by_user_id == "reviewer-1"  # the earlier decision is still what the draft has
+
+
+def test_a_failed_redraft_leaves_the_approval_standing() -> None:
+    result = cell_status(item(), version(), job("failed"), decision(Decision.APPROVE))
+
+    assert result.status is CellStatus.APPROVED
+    assert result.job_status == "failed"
+
+
+def test_a_decision_with_no_draft_is_ignored() -> None:
+    """A review belongs to a version: with none, the cell is to draft, whatever a stale record says."""
+    assert cell_status(item(), None, None, decision(Decision.APPROVE)).status is CellStatus.TO_DRAFT
+
+
+@pytest.mark.parametrize(
+    ("status", "open_to_a_reviewer"),
+    [
+        (CellStatus.NOT_AVAILABLE, False),
+        (CellStatus.TO_DRAFT, False),
+        (CellStatus.DRAFTING, False),
+        (CellStatus.DRAFT_FAILED, False),
+        (CellStatus.READY_FOR_REVIEW, True),  # approve or ask for changes
+        (CellStatus.APPROVED, True),  # reopen
+        (CellStatus.CHANGES_REQUESTED, False),  # waits for the next draft
+    ],
+)
+def test_a_decision_is_open_only_on_a_draft_in_a_reviewable_state(
+    status: CellStatus, open_to_a_reviewer: bool
+) -> None:
+    assert can_review(cell(status), {"brief"}) is open_to_a_reviewer
+
+
+def test_a_decision_is_open_only_for_an_asset_the_person_can_review() -> None:
+    assert can_review(cell(CellStatus.READY_FOR_REVIEW), {"brief"})
+    assert not can_review(cell(CellStatus.READY_FOR_REVIEW), {"deep_dive"})
+    assert not can_review(cell(CellStatus.READY_FOR_REVIEW), frozenset())
+
+
+def test_ready_for_my_review_counts_ready_cells_of_assets_the_reader_can_review() -> None:
+    cells = [
+        cell(CellStatus.READY_FOR_REVIEW, "brief"),
+        cell(CellStatus.READY_FOR_REVIEW, "brief"),
+        cell(CellStatus.READY_FOR_REVIEW, "deep_dive"),  # not theirs
+        cell(CellStatus.APPROVED, "brief"),  # already decided
+        cell(CellStatus.CHANGES_REQUESTED, "brief"),
+    ]
+
+    assert summarize(cells, {"brief"}).ready_for_my_review == 2
+    assert summarize(cells).ready_for_my_review == 0  # no reviewable assets given: nobody's queue
+    assert summarize(cells, {"brief", "deep_dive"}).ready_for_my_review == 3
+    assert Readiness.empty().ready_for_my_review == 0

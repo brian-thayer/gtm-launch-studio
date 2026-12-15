@@ -120,6 +120,7 @@ def test_an_import_creates_the_launches_and_solutions_and_the_user_owns_the_laun
     # "Parking lot" is skipped by choice: each is listed with its reason, none is an error.
     assert {s["index"] for s in done["skipped"]} == {2, 3, 4, 5}
     assert done["solutions_updated"] == [] and done["solutions_moved"] == [] and done["tiers_set"] == []
+    assert done["tiers_not_applied"] == []  # S36: only a tier that was asked for and refused is listed
     launches = pmm.get("/api/launches").json()
     assert sorted(x["name"] for x in launches) == ["R1.2027", "R2.2027"]
     assert len(pmm.get("/api/solutions").json()) == 4

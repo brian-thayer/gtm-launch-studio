@@ -7,8 +7,9 @@ Layout, under one folder named for the solution so an unzip never spills into th
     <solution>/<audience>/<asset-key>.<format>
 
 A file name is the asset type's key with ``-`` for ``_``, with no version in it, so it is the same after a
-redraft and a catalog rename of the display name changes nothing. Every file says "Draft, not approved":
-the renderers watermark theirs, and a Markdown file gets the same line as its first line. A file that cannot
+redraft and a catalog rename of the display name changes nothing. Every file says what its version is:
+"Draft, not approved", "Changes requested" or "Approved by <name>, <date>" (S36). The renderers write it on
+theirs, and a Markdown file gets the same line as its first line. A file that cannot
 be made (Edge missing for a PDF, a layout the catalog names wrongly) is left out and listed in the manifest
 under ``not_rendered`` with the reason, so one failing format never costs the rest of the pack.
 """
@@ -21,7 +22,6 @@ from io import BytesIO
 from typing import Any
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-from gtm_studio.domain.asset import DRAFT_STATUS, DRAFT_STATUS_LABEL, STATUS_LABELS
 from gtm_studio.domain.errors import DomainError
 from gtm_studio.domain.pack import PackAsset, PackContents, PackFormats, PackMissing
 from gtm_studio.domain.solution import slugify
@@ -31,7 +31,6 @@ from gtm_studio.render.registry import render
 ZIP_TYPE = "application/zip"
 MANIFEST = "manifest.json"
 _FALLBACK_FOLDER = "solution"
-_MD_STATUS_LINE = f"> {DRAFT_STATUS_LABEL}\n\n"
 _UNSAFE = re.compile(r"[^a-z0-9-]+")
 _ACCOUNT_ID = re.compile(r"(?<=:)\d{12}(?=:)")  # the account part of an ARN
 
@@ -88,6 +87,7 @@ def _add_asset(
         tier_labels=tier_labels,
         theme=theme,
         max_slides=asset.max_slides,
+        review=asset.review,
     )
     made: list[str] = []
     not_rendered: list[dict[str, str]] = []
@@ -99,7 +99,7 @@ def _add_asset(
             continue
         data = rendered.content
         if fmt == "md":
-            data = _MD_STATUS_LINE.encode("utf-8") + data
+            data = f"> {item.status_label}\n\n".encode() + data
         relative = f"{asset.audience}/{_file_stem(asset.asset_key)}.{fmt}"
         files[f"{folder}/{relative}"] = data
         made.append(relative)
@@ -116,7 +116,7 @@ def _asset_entry(asset: PackAsset, files: list[str], not_rendered: list[dict[str
         "tier": version.tier_key,
         "tier_label": asset.tier_label,
         "status": asset.status,
-        "status_label": STATUS_LABELS[asset.status],
+        "status_label": asset.status_label,
         "primary_format": asset.primary_format,
         "files": files,
         "not_rendered": not_rendered,
@@ -147,8 +147,8 @@ def _missing_entry(missing: PackMissing) -> dict[str, Any]:
 
 def _manifest(contents: PackContents, formats: PackFormats, entries: list[dict[str, Any]]) -> bytes:
     document = {
-        "status": DRAFT_STATUS,
-        "status_label": DRAFT_STATUS_LABEL,
+        "status": contents.status,
+        "status_label": contents.status_label,
         "generated_at": contents.generated_at.isoformat(),
         "formats": formats,
         "solution": {

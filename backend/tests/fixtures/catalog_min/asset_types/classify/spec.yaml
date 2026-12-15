@@ -5,6 +5,8 @@ audience: internal
 family: classification
 foundation: true
 decides: tier
+# S36: only these roles set a tier, so a test that sets one signs in as a dev user who holds one (Priya, Pat).
+approver_roles: [pmm, product]
 formats: [md]
 primary_format: md
 required_context: [facts.summary]

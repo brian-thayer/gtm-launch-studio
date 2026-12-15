@@ -770,6 +770,46 @@ def test_a_tier_that_is_already_set_is_not_set_again(
     assert not again.tiers_set
 
 
+def test_a_person_who_may_not_set_tiers_imports_the_rows_and_each_tier_is_left_with_a_reason(
+    aha: AhaImportService, admin: Actor, uow_factory: UnitOfWorkFactory
+) -> None:
+    """S36: only the roles that approve the tier decider set a tier, and an administrator who holds none of
+    them is not one. The rows still import; the tier is skipped and the answer says why (never an error)."""
+    data = csv_bytes(row(1, tier="Tier 1"), row(2, tier="Tier 2"), row(3))
+    rows = [RowChoice(0, apply_tier=True), RowChoice(1, apply_tier=True), RowChoice(2, apply_tier=True)]
+
+    done = run(aha, admin, data, [new(R1)], rows)
+
+    assert not done.tiers_set
+    assert [(t.index, t.tier_key) for t in done.tiers_not_applied] == [(0, "tier_big"), (1, "tier_small")]
+    assert all(
+        "Product marketing" in t.reason and "Product manager" in t.reason for t in done.tiers_not_applied
+    )
+    assert {t.solution_id for t in done.tiers_not_applied} == {
+        s.id for s in stored(uow_factory).values() if s.name in ("Solution 1", "Solution 2")
+    }
+    assert {ref: s.tier_key for ref, s in stored(uow_factory).items()} == {  # all three rows came in
+        "SOL-1": None,
+        "SOL-2": None,
+        "SOL-3": None,
+    }
+
+
+def test_a_row_that_does_not_ask_for_its_tier_is_not_reported_as_refused(
+    aha: AhaImportService, admin: Actor
+) -> None:
+    done = run(aha, admin, csv_bytes(row(1, tier="Tier 1")), [new(R1)], ticked(0))
+    assert not done.tiers_not_applied and not done.tiers_set
+
+
+def test_the_same_import_by_an_approver_of_the_tier_decider_sets_the_tier(
+    aha: AhaImportService, pmm: Actor, uow_factory: UnitOfWorkFactory
+) -> None:
+    done = run(aha, pmm, csv_bytes(row(1, tier="Tier 1")), [new(R1)], ticked(0, apply_tier=True))
+    assert [t.tier_key for t in done.tiers_set] == ["tier_big"] and not done.tiers_not_applied
+    assert stored(uow_factory)["SOL-1"].tier_key == "tier_big"
+
+
 def test_a_row_whose_solution_is_in_another_launch_is_a_move_that_needs_confirmation(
     aha: AhaImportService, pmm: Actor, uow_factory: UnitOfWorkFactory
 ) -> None:

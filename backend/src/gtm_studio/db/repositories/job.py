@@ -1,39 +1,18 @@
 """SQLAlchemy implementation of the ``JobRepository`` port (``services/ports.py``). ORM rows are imported as
 ``JobRow``: the plain names belong to the domain values."""
 
-from collections.abc import Collection, Iterator
-from contextlib import contextmanager
+from collections.abc import Collection
 from datetime import datetime
 from typing import Any, cast
 
 from sqlalchemy import CursorResult, func, select, text, update
-from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from gtm_studio.db.models.job import Job as JobRow
-from gtm_studio.domain.errors import ConflictError
+from gtm_studio.db.repositories.contention import conflict_on_contention
 from gtm_studio.domain.jobs import GENERATE_ASSET, JobStatus, JobView, NewJob
 
-_SQLITE_BUSY_CODES = (5, 6)  # SQLITE_BUSY, SQLITE_LOCKED (the low byte of an extended code)
 _IN_CHUNK = 400  # values per IN (...): well under SQLite's variable limit
-
-
-@contextmanager
-def _conflict_on_contention() -> Iterator[None]:
-    """Two writers meeting is an expected, retryable outcome (ADR-0006): a unique-key clash or SQLite's
-    "database is locked" past its busy timeout becomes a ``ConflictError``. Any other database error is a bug
-    or an outage and passes through."""
-    try:
-        yield
-    except IntegrityError as exc:
-        raise ConflictError(
-            "the request clashed with another one made at the same moment: try again"
-        ) from exc
-    except OperationalError as exc:
-        code = getattr(exc.orig, "sqlite_errorcode", None)
-        if not isinstance(code, int) or code & 0xFF not in _SQLITE_BUSY_CODES:
-            raise
-        raise ConflictError("the database is busy: try again") from exc
 
 
 class SqlJobRepository:
@@ -55,7 +34,7 @@ class SqlJobRepository:
             created_at=at,
             updated_at=at,
         )
-        with _conflict_on_contention():
+        with conflict_on_contention():
             self._session.add(row)
             self._session.flush()
         return _view(row)
@@ -122,7 +101,7 @@ class SqlJobRepository:
         front, so the claim can't fail half way with a busy snapshot; pysqlite's own lazy ``BEGIN`` is
         deferred). On Postgres ``FOR UPDATE SKIP LOCKED`` skips a row another worker holds (SQLite's
         compiler leaves the clause out)."""
-        with _conflict_on_contention():
+        with conflict_on_contention():
             if self._session.get_bind().dialect.name == "sqlite" and not self._in_sqlite_transaction():
                 self._session.execute(text("BEGIN IMMEDIATE"))
             oldest = (

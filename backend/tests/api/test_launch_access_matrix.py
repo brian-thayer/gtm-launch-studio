@@ -3,7 +3,9 @@ that names a solution, a job, a draft or a launch: an owner, a member of the tea
 admin who is not on it, a writer who is not on it and a viewer who is not on it. **Launches are open**:
 everyone reads every route and the person's global role decides who writes (a viewer never does), so being on
 the team changes nothing here. Only the routes that manage a launch (rename, archive, team, Aha! names, moving
-a solution out of its launch) need an owner or an admin (403 for the rest).
+a solution out of its launch) need an owner or an admin (403 for the rest). Two rows are decided by a role and
+not by the launch (S36): setting a tier and approving a draft are for a holder of the asset's approver role
+(on ``catalog_min``, ``pmm`` or ``product``), so an administrator and a ``cs`` writer get a 403.
 ``test_every_solution_route_is_in_the_matrix`` fails when a route that names one of those is added without a
 row here, so the check can't be forgotten."""
 
@@ -36,7 +38,9 @@ class Call:
     method: str
     template: str  # the route's own path, so the completeness check can compare it
     ok: int  # the status of a success
-    kind: str  # read | write | manage (a write that needs an owner or an admin)
+    # read | write | manage (a write that needs an owner or an admin) | approver (a write for a holder of the
+    # asset's approver role: setting a tier, approving a draft)
+    kind: str
     kwargs: dict[str, Any] = field(default_factory=dict[str, Any])
     ids: dict[str, str] = field(default_factory=dict[str, str])  # overrides of the world's IDs for this call
 
@@ -58,12 +62,13 @@ CALLS = [
     Call("GET", "/api/jobs/{job_id}", 200, "read"),
     Call("GET", "/api/solutions/{solution_id}/assets", 200, "read"),
     Call("GET", "/api/solutions/{solution_id}/assets/{asset_key}", 200, "read"),
+    Call("GET", "/api/solutions/{solution_id}/assets/{asset_key}/reviews", 200, "read"),
     Call("GET", "/api/drafts/{version_id}/render", 200, "read", {"params": {"format": "md"}}),
     Call("GET", "/api/solutions/{solution_id}/pack/summary", 200, "read"),
     Call("GET", "/api/solutions/{solution_id}/pack", 200, "read"),
     Call("POST", "/api/solutions/{solution_id}/notes", 201, "write", {"json": NOTE}),
     Call("POST", "/api/solutions/{solution_id}/documents", 201, "write", {"files": DOCUMENT}),
-    Call("PUT", "/api/solutions/{solution_id}/tier", 200, "write", {"json": {"tier_key": "tier_big"}}),
+    Call("PUT", "/api/solutions/{solution_id}/tier", 200, "approver", {"json": {"tier_key": "tier_big"}}),
     Call(
         "PUT",
         "/api/solutions/{solution_id}/optional-assets/{asset_key}",
@@ -73,6 +78,15 @@ CALLS = [
         {"asset_key": "extra_note"},  # an asset catalog_min's tier lists as optional
     ),
     Call("POST", "/api/solutions/{solution_id}/generate", 202, "write", {"json": {}}),
+    # classify is approved by pmm and product on catalog_min; this is the one decision the matrix makes.
+    Call(
+        "POST",
+        "/api/asset-versions/{version_id}/review",
+        200,
+        "approver",
+        {"json": {"decision": "approve"}},
+        {"version_id": "{classify_version_id}"},
+    ),
     Call("DELETE", "/api/solutions/{solution_id}/sources/{source_id}", 204, "write"),
     # The launch itself: reads, then the work anyone with the global permission may do, then what needs an
     # owner or an admin (it adds a person, then takes them off again).
@@ -107,6 +121,7 @@ ACTORS = {
     "viewer_off_team": "viewer",
 }
 VIEWERS = ("viewer_member", "viewer_off_team")
+APPROVERS = ("owner", "member")  # pmm and product: they hold the roles that set a tier and approve classify
 
 
 @dataclass(frozen=True)
@@ -121,6 +136,8 @@ def _expected(who: str, call: Call) -> int:
         return call.ok if call.kind == "read" else 403
     if call.kind == "manage" and who not in ("owner", "admin"):
         return 403
+    if call.kind == "approver" and who not in APPROVERS:
+        return 403  # an administrator is not an approver unless they hold the role (invariant 4)
     return call.ok
 
 
@@ -171,6 +188,7 @@ def _build_world(login_as: LoginAs, settings: Settings, *, viewer_on_team: bool 
     jobs = pmm.get(f"{path}/jobs").json()
     assert {job["status"] for job in jobs} == {"succeeded"}, jobs
     brief = pmm.get(f"{path}/assets/brief").json()
+    classify = pmm.get(f"{path}/assets/classify").json()
     alias = pmm.post(f"/api/launches/{launch['id']}/aliases", json={"aha_value": "R1 alias"})
     assert alias.status_code == 201, alias.text
     return World(
@@ -182,12 +200,18 @@ def _build_world(login_as: LoginAs, settings: Settings, *, viewer_on_team: bool 
             "job_id": jobs[0]["id"],
             "asset_key": "brief",
             "version_id": brief["asset"]["latest"]["id"],
+            "classify_version_id": classify["asset"]["latest"]["id"],
             "launch_id": launch["id"],
             "import_id": _import_one_row(pmm, launch["id"]),
             "alias_id": alias.json()["id"],
             "user_id": login_as("product_enablement").get("/api/auth/me").json()["id"],  # not on the team
         },
     )
+
+
+def _ids_for(world: World, call: Call) -> dict[str, str]:
+    """The world's IDs with the call's overrides, which may name a world ID as ``"{classify_version_id}"``."""
+    return {**world.ids, **{key: value.format(**world.ids) for key, value in call.ids.items()}}
 
 
 def _fill_kwargs(kwargs: dict[str, Any], ids: dict[str, str]) -> dict[str, Any]:
@@ -204,8 +228,8 @@ def test_access_to_a_launch_and_its_solutions_over_every_route(
     seen = {
         f"{call.method} {call.template}": client.request(
             call.method,
-            call.template.format(**{**world.ids, **call.ids}),
-            **_fill_kwargs(call.kwargs, {**world.ids, **call.ids}),
+            call.template.format(**_ids_for(world, call)),
+            **_fill_kwargs(call.kwargs, _ids_for(world, call)),
         ).status_code
         for call in CALLS
     }

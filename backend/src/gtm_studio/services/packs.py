@@ -2,7 +2,7 @@
 draft, and each draft's provenance. Read-only, so no audit row, and it starts nothing (invariant 2).
 
 The files themselves are made by ``render.pack`` from what this returns: a service never imports a renderer.
-Every draft in the pack is "Draft, not approved": V1 has no approval workflow (S36).
+Each file carries its version's review (S36): "Draft, not approved", "Changes requested" or "Approved by ...".
 """
 
 from collections.abc import Callable
@@ -25,6 +25,7 @@ from gtm_studio.services.catalog import CatalogService
 from gtm_studio.services.context import ContextService
 from gtm_studio.services.jobs import JobService
 from gtm_studio.services.ports import UnitOfWorkFactory
+from gtm_studio.services.reviews import review_stamps
 
 _WHY_NOT_PLANNED = {"not_defined": NOT_DEFINED, "family_not_supported": FAMILY_NOT_SUPPORTED}
 
@@ -61,6 +62,7 @@ class PackService:
             for version in versions:  # by key then version, so the last one seen is the newest
                 latest[version.asset_type_key] = version
             calls = uow.llm_calls.describe({v.llm_call_id for v in latest.values() if v.llm_call_id})
+            stamps = review_stamps(uow, [v.id for v in latest.values()])
 
         catalog = self._catalog.current
         tier_labels = {tier.key: tier.label for tier in catalog.tiers.tiers}
@@ -93,6 +95,7 @@ class PackService:
                     context_changed=version.snapshot_hash != current_hash,
                     model=call.model if call else None,
                     prompt_hash=call.prompt_hash if call else None,
+                    review=stamps[version.id],
                 )
             )
         missing += [_missing(item) for item in plan.items if item.asset_key not in latest]

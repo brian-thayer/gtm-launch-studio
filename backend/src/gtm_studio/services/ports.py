@@ -22,6 +22,7 @@ from gtm_studio.domain.launch import Launch, LaunchAlias, LaunchMember, MemberRo
 from gtm_studio.domain.llm import GenerationRequest, LlmCallInfo, LlmCallRecord, LLMResult
 from gtm_studio.domain.pagination import Page
 from gtm_studio.domain.readiness import VersionInfo
+from gtm_studio.domain.review import Decision, ReviewRecord
 from gtm_studio.domain.solution import (
     ContextSource,
     ContextSourceKind,
@@ -505,6 +506,26 @@ class AssetRepository(Protocol):
         ...
 
 
+class ReviewRepository(Protocol):
+    """The append-only record of review decisions on draft versions (S36). Flushes and never commits."""
+
+    def add(
+        self, version_id: str, decision: Decision, comment: str, reviewer_user_id: str, *, at: datetime
+    ) -> ReviewRecord:
+        """Store the version's next decision. Two writers deciding on one version at once are a
+        ``ConflictError`` for the second (retry)."""
+        ...
+
+    def latest_by_version(self, version_ids: Collection[str]) -> dict[str, ReviewRecord]:
+        """The newest decision of each of these versions, by version ID. A version nobody has decided on is
+        absent (it is ``ready_for_review``). A batch read: one query per chunk of IDs."""
+        ...
+
+    def history(self, solution_id: str, asset_key: str) -> list[ReviewRecord]:
+        """Every decision on every version of the solution's asset, by version then ``seq``."""
+        ...
+
+
 class JobRepository(Protocol):
     """The job queue (S32, ADR-0004). Flushes and never commits; the unit of work does."""
 
@@ -579,6 +600,9 @@ class UnitOfWork(Protocol):
 
     @property
     def assets(self) -> AssetRepository: ...
+
+    @property
+    def reviews(self) -> ReviewRepository: ...
 
     @property
     def jobs(self) -> JobRepository: ...

@@ -319,14 +319,15 @@ def profile_catalog_dir(catalog_min_copy: Path) -> Path:
 def dev_role_catalog_dir(catalog_min_copy: Path) -> Path:
     """A writable copy of ``catalog_min`` whose approver roles are ones the dev users hold (S32c): gate one is
     approved by ``pmm`` and gate two by ``product_enablement`` (Priya and Peyton), so a test can ask who in a
-    launch could approve what. A test module uses it by shadowing ``settings`` with
+    launch could approve what. The tier decider (gate one's ``classify``) is approved by ``pmm`` and
+    ``product``, as in ``catalog_min`` (S36). A test module uses it by shadowing ``settings`` with
     ``settings.model_copy(update={"catalog_dir": dev_role_catalog_dir})``."""
     lifecycle = catalog_min_copy / "lifecycle.yaml"
     text = lifecycle.read_text(encoding="utf-8")
     for old, new in (
         ("approver_roles: [role_a, role_b]", "approver_roles: [product_enablement]"),
         ("approver_roles: [role_a]", "approver_roles: [pmm]"),
-        ("{ key: role_a, label: Role A }", "{ key: pmm, label: Product marketing }"),
+        ("  - { key: role_a, label: Role A }\n", ""),  # pmm is declared already (and so is product)
         ("{ key: role_b, label: Role B }", "{ key: product_enablement, label: Product enablement }"),
     ):
         assert old in text, old
