@@ -142,7 +142,9 @@ def test_importing_the_same_file_again_changes_nothing_and_says_so(login_as: Log
     assert len(pmm.get("/api/solutions").json()) == 3
 
 
-def test_a_stranger_to_the_launch_gets_404_and_the_launch_is_not_revealed(login_as: LoginAs) -> None:
+def test_someone_off_the_launchs_team_imports_into_it_and_only_an_unknown_launch_is_404(
+    login_as: LoginAs,
+) -> None:
     pmm, product = login_as("pmm"), login_as("product")
     blob_key = preview(pmm).json()["blob_key"]
     launch_id = do_import(pmm, blob_key, [create_group("R1.2027")], [{"index": 0}]).json()[
@@ -154,9 +156,70 @@ def test_a_stranger_to_the_launch_gets_404_and_the_launch_is_not_revealed(login_
         product, theirs, [{"aha_value": "R1.2027", "target": {"launch_id": launch_id}}], [{"index": 0}]
     )
 
-    assert response.status_code == 404
-    assert launch_id not in response.text
-    assert preview(product, launch_id=launch_id).status_code == 404
+    assert response.status_code == 200, response.text
+    assert [u["unchanged"] for u in response.json()["solutions_updated"]] == [True]
+    assert preview(product, launch_id=launch_id).status_code == 200
+    missing = "99999999-9999-4999-8999-999999999999"
+    assert preview(product, launch_id=missing).status_code == 404
+    unknown = do_import(
+        product, theirs, [{"aha_value": "R1.2027", "target": {"launch_id": missing}}], [{"index": 0}]
+    )
+    assert unknown.status_code == 404
+
+
+def test_a_second_person_importing_the_same_file_joins_the_first_persons_launch(login_as: LoginAs) -> None:
+    """Checkpoint L1: Peyton imports R1.2027, then Priya imports the same export. She sees Peyton's launch,
+    her rows match its solutions, no row is blocked and no second launch is made."""
+    peyton, priya = login_as("product_enablement"), login_as("pmm")
+    first = do_import(
+        peyton,
+        preview(peyton).json()["blob_key"],
+        [create_group("R1.2027")],
+        [{"index": i} for i in (0, 1, 6)],
+    ).json()
+    launch_id = first["launches_created"][0]["launch_id"]
+
+    shown = preview(priya).json()
+
+    groups = {g["aha_value"]: g for g in shown["groups"]}
+    exact = groups["R1.2027"]
+    assert (exact["match"]["kind"], exact["match"]["launch_id"]) == ("exact", launch_id)
+    assert exact["default_target"] == {"launch_id": launch_id} and exact["needs_choice"] is False
+    assert "member" not in exact
+    rows = {r["index"]: r for r in shown["rows"]}
+    assert [rows[i]["match"] for i in (0, 1, 6)] == ["unchanged"] * 3
+    assert all(rows[i]["blocked_reason"] is None for i in (0, 1, 6))
+    assert [launch["name"] for launch in priya.get("/api/launches").json()] == ["R1.2027"]
+
+    chosen = [{"aha_value": "R1.2027", "target": exact["default_target"]}]
+    done = do_import(priya, shown["blob_key"], chosen, [{"index": i} for i in (0, 1, 6)])
+
+    assert done.status_code == 200, done.text
+    assert done.json()["launches_created"] == [] and done.json()["solutions_created"] == []
+    assert len(done.json()["solutions_updated"]) == 3
+    assert [launch["name"] for launch in priya.get("/api/launches").json()] == ["R1.2027"]
+    # An exact copy of the name is still refused, whoever asks.
+    again = do_import(priya, shown["blob_key"], [create_group("R1.2027")], [{"index": 0}])
+    assert again.status_code == 409
+
+
+def test_a_near_match_needs_a_choice_and_creates_nothing_by_default(login_as: LoginAs) -> None:
+    pmm = login_as("pmm")
+    do_import(pmm, preview(pmm).json()["blob_key"], [create_group("R1.2027")], [{"index": 0}])
+
+    shown = preview(pmm).json()
+
+    near = next(g for g in shown["groups"] if g["aha_value"] == "R1 2027")
+    assert near["match"]["kind"] == "near" and near["match"]["suggestion"] == "R1.2027"
+    assert near["needs_choice"] is True and near["default_target"] == "skip"
+    # Names that match nothing still default to a new launch, and a backlog value to skip.
+    none = next(g for g in shown["groups"] if g["aha_value"] == "R2.2027")
+    assert (none["needs_choice"], none["default_target"]) == (
+        False,
+        {"create": {"name": "R2.2027", "target_date": None}},
+    )
+    parking = next(g for g in shown["groups"] if g["aha_value"] == "Parking lot")
+    assert (parking["needs_choice"], parking["default_target"]) == (False, "skip")
 
 
 def test_another_persons_blob_key_is_404(login_as: LoginAs) -> None:

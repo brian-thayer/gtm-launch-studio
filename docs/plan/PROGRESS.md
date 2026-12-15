@@ -1219,3 +1219,20 @@ Done on the user's request after the S27f commit (a second commit on `step/S27f-
 - Verification:
   - from `backend/`: `uv run pytest -q -o addopts="" -m "not bedrock"` 2086 passed, 4 skipped, 1 deselected (7 new: 5 in `test_board.py`, 2 in `test_board_api.py`); `uv run ruff check .` clean, `uv run ruff format --check .` 291 files formatted, `uv run pyright` 0 errors, `uv run lint-imports` 5 kept, 0 broken;
   - from `frontend/`: `npm run test` 27 files, 363 passed (7 new in `BoardTab.test.tsx`); `npm run lint`, `npm run typecheck` and `npm run format:check` clean; `npm run e2e` 15 passed. `npm run format` (the writing form) also rewrote `break-words` to `wrap-break-word` in two imports components that this change doesn't touch; those two files were put back and the check passes.
+
+## S16c Open launches (2026-12-15)
+
+Built from the checkpoint L1 feedback (Priya couldn't see the launch Peyton created, and her import of the same file made a second, look-alike launch). The user chose: owners and admins keep managing a launch, and a near-match launch name needs an explicit choice. ADR-0011 records it and amends ADR-0010's access rule.
+
+- Built:
+  - **Launches are open.** Every signed-in person sees every launch and its solutions and works on them within their global role. `LaunchAccess` keeps two checks: `require_launch` (an unknown launch is the only 404) and `require_manage` (rename, archive, team, Aha! names, moving a solution out: owner or admin, else 403). The membership checks, `can_access`, `visible`, the `list_for_user` and `member_launch_ids` queries and the `actor` parameters that existed only for them are gone.
+  - **The Aha! import** no longer blocks a row for "a launch you are not a member of" (`REASON_NOT_YOURS` and `LaunchGroup.member` removed). An exact or alias match goes to that launch, so the same file imported by a second person matches the first person's launch with its rows unchanged. A near match has `needs_choice` and the default target Skip.
+  - **The wizard** shows "Choose a launch" for a near match and keeps Next off, with a status line naming the groups, until each is set to a launch, a new launch or Skip. Home reads "Launches"; "Launch not found" now means only an unknown launch.
+  - **The access matrix** now covers 12 launch routes beside the solution routes, for six kinds of person (owner, member, viewer on the team, admin, a writer off the team, a viewer off the team).
+  - OpenAPI regenerated (`member` out, `needs_choice` in, descriptions reworded); both CLAUDE.md files, ADR-0010 (amended-by line), the S16b, S17b, S27d and S27f cards and the ROADMAP updated.
+- Deviations: the `actor: Actor | None = None` parameters were removed, not left as the card said; `JobRunner` no longer checks the team; `summaries` lists launches once to drop an unknown ID (see the card's Notes).
+- Follow-ups: S36 decides whether an approver must be on the team; the Move dialog lists launches the person may not own (the API could flag which they manage); `summaries` by ID; `npm run e2e` reuses an API already on port 8000 (it wrote test launches into the `scripts/dev.ps1` database before this step's run moved to spare ports).
+- Review: `code-reviewer` first gave BLOCKED (no launch route in the access matrix, one line of membership text in the wizard). Both fixed, and a second review gave PASS WITH NITS (nothing blocking, all eight criteria met). Fixed from it: `require_launch` takes an `Actor` again (its `None` was never passed), the refused manage attempts are checked to change nothing, and the wizard's Next points at the line that says why it is off (`aria-describedby`).
+- Verification:
+  - from `backend/`: `uv run pytest -q -o addopts="" -m "not bedrock"` 2092 passed, 4 skipped, 1 deselected (2086 before this step); `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright` clean; `uv run lint-imports` 5 kept, 0 broken;
+  - from `frontend/`: `npm run test` 27 files, 365 passed; `npm run lint`, `npm run typecheck`, `npm run format:check` clean; `npm run e2e` 15 passed (fresh database, spare ports; run before the last, attribute-only change to the Next button).

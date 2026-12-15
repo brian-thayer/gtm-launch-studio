@@ -76,11 +76,28 @@ export function percentChanged(ratio: number): string {
   return percent < 1 ? "Less than 1% of the text changed" : `${percent}% of the text changed`;
 }
 
-/** What the person chose for one launch group in the match step. */
+/**
+ * What the person chose for one launch group in the match step. `pending` is the API's `needs_choice` for a
+ * near match (a name spelled slightly differently from an existing launch): it has no default, so it stays
+ * pending until the person picks the existing launch, a new launch or skip (ADR-0011).
+ */
 export interface GroupChoice {
   target: GroupTarget;
   saveAlias: boolean;
+  pending: boolean;
 }
+
+/** A group's first choice, from the API's default target. */
+export function initialChoice(group: LaunchPreviewGroup): GroupChoice {
+  return {
+    target: targetFromApi(group.default_target),
+    saveAlias: false,
+    pending: group.needs_choice,
+  };
+}
+
+/** The value of a group's select while it has no choice yet. */
+export const NO_CHOICE = "";
 
 /** The ticks the person changed on one row. A row never touched has none of them (see `resolveRow`). */
 export interface RowChoice {

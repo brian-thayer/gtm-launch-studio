@@ -62,7 +62,6 @@ from gtm_studio.domain.aha_launch import (
     REASON_MISSING_ID,
     REASON_NO_TARGET,
     REASON_NO_VALUES,
-    REASON_NOT_YOURS,
     REASON_REPEATED,
     REASON_SKIPPED_GROUP,
     REASON_TOO_MANY_FACTS,
@@ -192,21 +191,11 @@ class _Env:
     actor: Actor
     launches: list[Launch]  # the live (not archived) ones
     aliases: list[LaunchAlias]
-    mine: set[str]  # the launches the actor is a member of
     names: dict[str, str] = field(default_factory=dict[str, str])
 
     @classmethod
     def load(cls, uow: UnitOfWork, actor: Actor) -> "_Env":
-        launches = uow.launches.list_all()
-        return cls(actor, launches, uow.launches.all_aliases(), uow.launches.member_launch_ids(actor.id))
-
-    @property
-    def is_admin(self) -> bool:
-        return "admin" in self.actor.roles
-
-    def can_use(self, launch_id: str | None) -> bool:
-        """Whether the actor may import into this launch (or into no launch at all)."""
-        return launch_id is None or self.is_admin or launch_id in self.mine
+        return cls(actor, uow.launches.list_all(), uow.launches.all_aliases())
 
     def name_of(self, uow: UnitOfWork, launch_id: str | None) -> str | None:
         if launch_id is None:
@@ -303,8 +292,8 @@ class AhaImportService:
         groups that name that launch, and ``group`` only the rows of one group (its ``normalized`` key).
         Nothing is imported.
 
-        ``NotPermittedError`` without ``import:run``. ``NotFoundError`` for no catalog or a launch
-        ``actor`` isn't a member of. ``InvalidInputError`` for a bad page, an unreadable file or an unknown
+        ``NotPermittedError`` without ``import:run``. ``NotFoundError`` for no catalog or a launch that
+        doesn't exist. ``InvalidInputError`` for a bad page, an unreadable file or an unknown
         sheet. ``MissingColumnsError`` when the sheet lacks the Solution ID, reference # or launch name
         column the config requires.
         """
@@ -323,7 +312,7 @@ class AhaImportService:
         else:
             table = selection[0]
         _require_columns(table, config)
-        if launch_id is not None:  # before anything is stored: a stranger's upload is not kept
+        if launch_id is not None:  # before anything is stored: an upload for no launch is not kept
             with self._uow_factory() as uow:
                 LaunchAccess.require_launch(uow, actor, launch_id)
         blob_key = self._store_upload(actor, name, data, len(tables))
@@ -368,18 +357,19 @@ class AhaImportService:
         groups: list[LaunchGroup] = []
         for key, (raw, count) in order.items():
             if not key:  # rows with no launch name at all
-                groups.append(LaunchGroup("", "", count, False, GroupMatch("none"), SKIP, True))
+                groups.append(LaunchGroup("", "", count, False, GroupMatch("none"), SKIP, False))
                 continue
             found = match(raw, env.launches, env.aliases, self._naming)
             launch = by_id.get(found.launch_id) if found.launch_id else None
-            usable = launch is None or env.can_use(launch.id)
-            if found.kind in ("exact", "alias") and launch is not None and usable:
+            if found.kind in ("exact", "alias") and launch is not None:
                 target = GroupTarget("launch", launch_id=launch.id)
             elif found.kind in ("exact", "alias"):
-                target = SKIP  # a launch the actor can't import into: the person decides
-            elif found.kind == "non_launch":
+                target = SKIP  # an alias of a launch that is archived now: the person decides
+            elif found.kind in ("non_launch", "near"):
+                # A near match is only a suggestion and has no default: skipping creates nothing, so a
+                # client that ignores ``needs_choice`` can't make a look-alike launch (ADR-0011).
                 target = SKIP
-            else:  # a near match is a suggestion, never a default: it must be accepted
+            else:
                 target = GroupTarget("create", name=raw.strip())
             groups.append(
                 LaunchGroup(
@@ -394,7 +384,7 @@ class AhaImportService:
                         found.suggestion,
                     ),
                     default_target=target,
-                    member=usable,
+                    needs_choice=found.kind == "near",
                 )
             )
         return groups
@@ -424,8 +414,6 @@ class AhaImportService:
             elif matched.kind == "conflict":
                 matched, reason = RowMatch("conflict"), REASON_CONFLICT
             solution = solutions.get(matched.solution_id) if matched.solution_id else None
-            if solution is not None and not env.can_use(solution.launch_id):
-                matched, solution, reason = RowMatch("conflict"), None, REASON_NOT_YOURS
             drafts = plan_row(plan.table, i, config)
             facts = _fact_counts(uow, solution, drafts, plan.columns)
             kind = matched.kind
@@ -518,7 +506,6 @@ class AhaImportService:
                 existing = uow.solutions.get(solution_id)
                 if existing is None:
                     raise NotFoundError("no such solution")
-                LaunchAccess.require(uow, actor, existing)
             reference_changed = linked = False
             if pair is not None:
                 found = uow.solutions.find_by_aha([pair[0]], [pair[1]])
@@ -531,7 +518,6 @@ class AhaImportService:
                     raise ConflictError(REASON_CONFLICT)
                 holder = next((s for s in found if s.id == matched.solution_id), None)
                 if existing is None and holder is not None:
-                    LaunchAccess.require(uow, actor, holder)
                     existing = holder
                 elif existing is not None and (
                     (holder is not None and holder.id != existing.id)
@@ -621,7 +607,7 @@ class AhaImportService:
         queues a job (invariant 2).
 
         ``NotPermittedError`` without ``import:run`` and ``context:write``. ``NotFoundError`` for an upload
-        that isn't ``actor``'s or a launch they aren't a member of. ``InvalidInputError`` for a request that
+        that isn't ``actor``'s or a launch that doesn't exist. ``InvalidInputError`` for a request that
         names a sheet, row or column the file lacks, lists a launch name twice, or ticks more rows than the
         import limit; ``MissingColumnsError`` for a sheet without the identifier or launch name columns.
         ``ConflictError`` for a launch name that is taken, or an archived launch.
@@ -712,8 +698,8 @@ class AhaImportService:
     def _resolve_groups(
         self, uow: UnitOfWork, actor: Actor, request: LaunchImportRequest, env: _Env, now: datetime
     ) -> tuple[dict[str, Launch | None], list[LaunchCreated]]:
-        """Each group's launch (None for Skip): an existing one needs membership, a new one is created with
-        ``actor`` as its owner. A saved alias is added in the same transaction."""
+        """Each group's launch (None for Skip): an existing live one (any, ADR-0011), or a new one created
+        with ``actor`` as its owner. A saved alias is added in the same transaction."""
         targets: dict[str, Launch | None] = {}
         created: list[LaunchCreated] = []
         for choice in request.groups:
@@ -761,15 +747,9 @@ class AhaImportService:
         linking = False
         if matched.solution_id is not None:
             existing = ctx.solutions[matched.solution_id]
-            if not ctx.env.can_use(existing.launch_id):
-                return REASON_NOT_YOURS
         elif choice.link_to_solution_id is not None:
             existing = uow.solutions.get(choice.link_to_solution_id)
-            if (
-                existing is None
-                or existing.aha_solution_id is not None
-                or not ctx.env.can_use(existing.launch_id)
-            ):
+            if existing is None or existing.aha_solution_id is not None:
                 return REASON_BAD_LINK
             linking = True
         drafts = plan_row(plan.table, i, ctx.config, ctx.request.include_ignored, ctx.request.exclude)

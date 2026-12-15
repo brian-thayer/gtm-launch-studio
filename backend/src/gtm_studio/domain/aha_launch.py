@@ -20,7 +20,6 @@ MAX_PAGE_SIZE = 200
 REASON_MISSING_ID = "This row has no Solution ID or no Solution reference #."
 REASON_CONFLICT = "Its Solution ID and its reference # belong to different solutions."
 REASON_REPEATED = "An earlier row in this file has the same Solution ID or reference #."
-REASON_NOT_YOURS = "This solution is in a launch you are not a member of."
 REASON_NO_TARGET = "No launch was chosen for this row's launch name."
 REASON_SKIPPED_GROUP = "Its launch name is set to skip."
 REASON_NO_VALUES = "The row has no values to import."
@@ -58,8 +57,9 @@ class GroupMatch:
 @dataclass(frozen=True)
 class LaunchGroup:
     """The rows that name one launch. ``normalized`` is the key (``R1.2027`` and ``r1.2027 `` share it) and
-    ``aha_value`` the spelling that came first. ``member`` is whether the actor may import into the matched
-    launch (true when nothing matched)."""
+    ``aha_value`` the spelling that came first. ``needs_choice`` is true for a near match: it has no default
+    (its ``default_target`` is skip), and the person decides between the existing launch, a new one and skip
+    (ADR-0011)."""
 
     aha_value: str
     normalized: str
@@ -67,7 +67,7 @@ class LaunchGroup:
     conforms: bool
     match: GroupMatch
     default_target: GroupTarget
-    member: bool
+    needs_choice: bool
 
 
 @dataclass(frozen=True)

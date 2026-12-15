@@ -459,14 +459,13 @@ def test_an_admin_member_approves_no_gate(world: World, pmm: Actor, admin: Actor
 
 
 # ------------------------------------------------------------------ access
-def test_a_non_member_gets_not_found_for_the_board_whatever_their_role(
+def test_anyone_reads_the_board_of_any_launch_and_only_an_unknown_one_is_not_found(
     world: World, pmm: Actor, product: Actor
 ) -> None:
     launch = world.launch(pmm)
     world.solution(pmm, launch, "Recording pause")
 
-    with pytest.raises(NotFoundError):
-        world.board.board(product, launch.id)
+    assert len(world.board.board(product, launch.id).rows) == 1  # product is not on the launch's team
     with pytest.raises(NotFoundError):
         world.board.board(pmm, "99999999-9999-4999-8999-999999999999")
 
@@ -522,7 +521,7 @@ def test_reading_the_board_and_the_summaries_writes_nothing(
 
 
 # ------------------------------------------------------------------ summaries
-def test_summaries_count_each_launch_the_actor_may_see(
+def test_summaries_count_every_launch_asked_for_and_leave_out_an_unknown_one(
     world: World, pmm: Actor, product: Actor, admin: Actor
 ) -> None:
     mine = world.launch(pmm, "R1.2027")
@@ -536,10 +535,12 @@ def test_summaries_count_each_launch_the_actor_may_see(
         pmm, [mine.id, theirs.id, empty.id, "99999999-9999-4999-8999-999999999999"]
     )
 
-    assert set(result) == {mine.id, empty.id}  # a launch they may not see is left out, not an error
-    assert (result[mine.id].plannable, result[empty.id].plannable) == (5, 0)
+    assert set(result) == {mine.id, theirs.id, empty.id}  # open to everyone; an unknown ID is left out
+    assert (result[mine.id].plannable, result[theirs.id].plannable, result[empty.id].plannable) == (5, 2, 0)
     assert result[mine.id] == world.board.board(pmm, mine.id).summary
-    assert set(world.board.summaries(admin, [mine.id, theirs.id, empty.id])) == {mine.id, theirs.id, empty.id}
+    assert world.board.summaries(admin, [mine.id, theirs.id, empty.id]) == {
+        k: result[k] for k in (mine.id, theirs.id, empty.id)
+    }
     assert world.board.summaries(pmm, []) == {}
 
 
@@ -895,16 +896,28 @@ def test_a_viewer_member_may_not_generate(
     assert _count(migrated_engine, Job) == 0
 
 
-def test_a_non_member_cannot_generate_or_count_even_with_the_permission(
+def test_an_unknown_launch_cannot_be_generated_or_counted(
+    world: World, pmm: Actor, migrated_engine: Engine
+) -> None:
+    for dry_run in (True, False):
+        with pytest.raises(NotFoundError):
+            world.board.generate(
+                pmm, "99999999-9999-4999-8999-999999999999", GenerateRequest(dry_run=dry_run)
+            )
+    assert _count(migrated_engine, Job) == 0
+
+
+def test_someone_off_the_team_generates_in_a_launch_with_the_permission(
     world: World, pmm: Actor, product: Actor, migrated_engine: Engine
 ) -> None:
     launch = world.launch(pmm)
-    world.solution(pmm, launch, "Recording pause")
+    world.solution(pmm, launch, "Recording pause", "tier_small")
 
-    for dry_run in (True, False):
-        with pytest.raises(NotFoundError):
-            world.board.generate(product, launch.id, GenerateRequest(dry_run=dry_run))
-    assert _count(migrated_engine, Job) == 0
+    dry = world.board.generate(product, launch.id, GenerateRequest(dry_run=True))
+    real = world.board.generate(product, launch.id, GenerateRequest())
+
+    assert dry.total == real.total == 2
+    assert _count(migrated_engine, Job) == 2
 
 
 def test_a_member_may_generate_in_a_launch_they_do_not_own(
@@ -1002,13 +1015,12 @@ def test_the_activity_hides_addresses_unless_the_reader_holds_audit_read(
     assert all(e.request_id is not None for e in member_view if e.action == "solution.created")
 
 
-def test_the_activity_of_a_launch_a_stranger_is_not_in_is_not_found(
+def test_anyone_reads_a_launchs_activity_and_an_unknown_launch_is_not_found(
     world: World, pmm: Actor, product: Actor, admin: Actor
 ) -> None:
     launch = world.launch(pmm)
 
-    with pytest.raises(NotFoundError):
-        ActivityService(world.uow_factory).for_launch(product, launch.id)
+    assert ActivityService(world.uow_factory).for_launch(product, launch.id).items  # not on the team
     with pytest.raises(NotFoundError):
         ActivityService(world.uow_factory).for_launch(pmm, "99999999-9999-4999-8999-999999999999")
     assert ActivityService(world.uow_factory).for_launch(admin, launch.id).items

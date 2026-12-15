@@ -30,7 +30,7 @@ from gtm_studio.domain.errors import (
     NotFoundError,
     NotPermittedError,
 )
-from gtm_studio.domain.identity import ADMIN_ROLE, Actor, Permission, UserRecord
+from gtm_studio.domain.identity import Actor, Permission, UserRecord
 from gtm_studio.domain.jobs import JobView
 from gtm_studio.domain.launch import LAUNCH_ENTITY
 from gtm_studio.domain.planner import PlanChoices, PlanItem, plan, true_context_keys
@@ -188,9 +188,8 @@ class BoardService:
 
     # ---- reads
     def board(self, actor: Actor, launch_id: str) -> Board:
-        """The launch's board. ``NotFoundError`` for an unknown launch, one ``actor`` isn't in (the answer
-        doesn't tell the two apart) and for no loaded catalog. A solution whose tier is no longer in the
-        catalog is a row with no cells until its tier is set again."""
+        """The launch's board. ``NotFoundError`` for an unknown launch and for no loaded catalog. A solution
+        whose tier is no longer in the catalog is a row with no cells until its tier is set again."""
         catalog = self._catalog.current
         with self._uow_factory() as uow:
             _launch, members = LaunchAccess.require_launch(uow, actor, launch_id)
@@ -236,16 +235,14 @@ class BoardService:
         )
 
     def summaries(self, actor: Actor, launch_ids: Collection[str]) -> dict[str, Readiness]:
-        """The readiness of each of these launches that ``actor`` may see (an admin sees every one); a launch
-        they may not see is left out, not an error. With no catalog loaded every readiness is empty. One set
-        of queries for all the launches, so the dashboard costs the same for 3 launches as for 30."""
+        """The readiness of each of these launches (launches are open to every signed-in person, ADR-0011); an
+        ID that is no launch is left out, not an error. With no catalog loaded every readiness is empty. One
+        set of queries for all the launches, so the dashboard costs the same for 3 launches as for 30."""
         wanted = set(launch_ids)
         if not wanted:
             return {}
         with self._uow_factory() as uow:
-            allowed = (
-                wanted if ADMIN_ROLE in actor.roles else wanted & uow.launches.member_launch_ids(actor.id)
-            )
+            allowed = wanted & {launch.id for launch in uow.launches.list_all(include_archived=True)}
             try:
                 catalog = self._catalog.current
             except NotFoundError:
@@ -268,8 +265,8 @@ class BoardService:
         writes nothing and says how many drafts a real request would queue, and ``capped`` when that is over
         the limit. A real request over the limit is a ``TooManyJobsError`` (422) and queues nothing.
 
-        ``NotPermittedError`` without ``asset:generate``. ``NotFoundError`` for an unknown launch or one
-        ``actor`` isn't in. ``InvalidInputError`` for a solution that is not in the launch, an asset no
+        ``NotPermittedError`` without ``asset:generate``. ``NotFoundError`` for an unknown launch.
+        ``InvalidInputError`` for a solution that is not in the launch, an asset no
         solution of it plans, or an empty list. Writes one ``generation.requested_for_launch`` event when
         anything was queued, besides the per-solution events ``JobService`` writes."""
         if Permission.ASSET_GENERATE not in actor.permissions:

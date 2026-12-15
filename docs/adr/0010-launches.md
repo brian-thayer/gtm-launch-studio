@@ -2,6 +2,7 @@
 
 - Status: accepted (2026-12-10)
 - Amends: ADR-0007 (one row is one solution, no approvals, the whole-snapshot "context changed" hint) and the "After MV" order in `docs/plan/ROADMAP.md`. Leaves ADR-0003 in force and implements its freshness rule.
+- Amended by: ADR-0011 (2026-12-15) for **who may see and work on a launch**. Access by membership, as described below, is replaced by open access for every signed-in person; the rest of this ADR stands.
 
 ## Context
 The generate-first slice (MV) works one solution at a time: one Aha! row in, one tier, one set of drafts. The product's real unit of work is a **launch**: one Aha! export names a product launch on every row, a launch holds several solutions at different tiers, and a team drafts, reviews and approves the assets together. The strategy planned a `Release` entity (S16b), a portfolio view (S27b), many-row import (S17b), approvals (S36) and freshness (S37), and every one of them was deferred.

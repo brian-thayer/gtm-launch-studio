@@ -139,7 +139,7 @@ function LaunchesSection() {
         <section aria-labelledby="launches-heading" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="launches-heading" className="text-xl">
-              Your launches
+              Launches
             </h2>
             {launches.data && launches.data.length > 0 && (
               <div className="flex flex-wrap items-center gap-2">
@@ -163,8 +163,8 @@ function LaunchesSection() {
               title="No launches yet"
               description={
                 canWrite
-                  ? "Launches you create or are added to appear here. Create a launch or import an Aha! export to start."
-                  : "Launches you are added to appear here. Ask the launch owner to add you."
+                  ? "Create a launch or import an Aha! export to start."
+                  : "Launches appear here once someone creates one."
               }
               action={
                 canWrite ? (
@@ -209,7 +209,7 @@ function LaunchesSection() {
   );
 }
 
-/** Home is the launches dashboard: the user's launches first, then the catalog and activity. */
+/** Home is the launches dashboard: every launch first, then the catalog and activity. */
 export function HomePage() {
   const { data: me } = useMe();
   return (

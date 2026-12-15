@@ -56,8 +56,8 @@ function RemoveMemberDialog({
         <DialogHeader>
           <DialogTitle>Remove member?</DialogTitle>
           <DialogDescription>
-            {member?.display_name ?? "This person"} can no longer open this launch or its solutions.
-            What they already wrote stays in the solutions.
+            {member?.display_name ?? "This person"} leaves the team of this launch. They can still
+            open it and work on its solutions. What they already wrote stays in the solutions.
           </DialogDescription>
         </DialogHeader>
         {remove.isError && <ErrorAlert>{errorMessage(remove.error, "remove member")}</ErrorAlert>}

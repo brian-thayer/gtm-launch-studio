@@ -11,7 +11,6 @@ from gtm_studio.domain.launch import (
     LaunchAlias,
     LaunchMember,
     MemberRole,
-    can_access,
     can_manage,
 )
 from gtm_studio.domain.launch_naming import (
@@ -55,29 +54,28 @@ def _member(user_id: str, role: MemberRole) -> LaunchMember:
     return LaunchMember("l1", user_id, role, None, NOW)
 
 
-# ------------------------------------------------------------------ access
+# ------------------------------------------------------------------ managing (reading is open, ADR-0011)
 MEMBERS = [_member("owner", "owner"), _member("worker", "member")]
 
 
 @pytest.mark.parametrize(
-    ("actor", "can_see", "can_change"),
+    ("actor", "can_change"),
     [
-        (_actor("owner", "pmm"), True, True),
-        (_actor("worker", "pmm"), True, False),
-        (_actor("worker", "viewer"), True, False),
-        (_actor("stranger", "pmm"), False, False),
-        (_actor("stranger", "admin"), True, True),  # an admin is always allowed
-        (_actor("owner", "viewer"), True, True),  # the role only limits what the person may do in the app
+        (_actor("owner", "pmm"), True),
+        (_actor("worker", "pmm"), False),  # a member of the team is not an owner
+        (_actor("worker", "viewer"), False),
+        (_actor("stranger", "pmm"), False),  # not on the team: reads and works, but doesn't manage
+        (_actor("stranger", "admin"), True),  # an admin always manages
+        (_actor("owner", "viewer"), True),  # the role only limits what the person may do in the app
     ],
 )
-def test_access_and_management(actor: Actor, can_see: bool, can_change: bool) -> None:
-    assert can_access(actor, MEMBERS) is can_see
+def test_who_manages(actor: Actor, can_change: bool) -> None:
     assert can_manage(actor, MEMBERS) is can_change
 
 
-def test_a_launch_with_no_members_is_reachable_only_by_an_admin() -> None:
-    assert can_access(_actor("someone", "pmm"), []) is False
-    assert can_access(_actor("someone", "admin"), []) is True
+def test_a_launch_with_no_team_is_managed_only_by_an_admin() -> None:
+    assert can_manage(_actor("someone", "pmm"), []) is False
+    assert can_manage(_actor("someone", "admin"), []) is True
 
 
 # ------------------------------------------------------------------ normalising

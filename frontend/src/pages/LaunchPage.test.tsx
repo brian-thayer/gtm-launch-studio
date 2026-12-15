@@ -93,11 +93,11 @@ describe("LaunchPage", () => {
   });
 
   it("says Launch not found when the API answers 404, with a way home", async () => {
-    // A non-member and a missing launch look the same: the API answers 404 to both.
+    // Only an unknown launch is a 404: every signed-in person can open every launch (ADR-0011).
     openLaunch({ me: viewerMe, world: launchWorld({ details: {} }) });
 
     expect(await screen.findByRole("heading", { name: "Launch not found" })).toBeInTheDocument();
-    expect(screen.getByText(/Ask the launch owner to add you\./)).toBeInTheDocument();
+    expect(screen.getByText(/Check the address/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open Home" })).toHaveAttribute("href", "/");
     expect(screen.queryByRole("heading", { name: "R1.2027" })).not.toBeInTheDocument();
   });
@@ -258,13 +258,15 @@ describe("Solutions tab", () => {
       );
     });
 
-    it("says so when the user is in no other launch", async () => {
+    it("says so when there is no other launch", async () => {
       const { dialog } = await openMove(
         launchWorld({ launches: [launchFixture], solutions: [launchSolution] }),
       );
 
       expect(
-        await within(dialog).findByText("You are not in another launch. Create a launch first."),
+        await within(dialog).findByText(
+          "There is no other launch to move it to. Create a launch first.",
+        ),
       ).toBeInTheDocument();
       expect(within(dialog).queryByRole("combobox")).not.toBeInTheDocument();
     });
@@ -487,7 +489,7 @@ describe("Team tab", () => {
       await user.click(await screen.findByRole("button", { name: "Remove member Pat Product" }));
       const dialog = await screen.findByRole("dialog", { name: "Remove member?" });
       expect(dialog).toHaveTextContent(
-        "Pat Product can no longer open this launch or its solutions.",
+        "Pat Product leaves the team of this launch. They can still open it and work on its solutions.",
       );
       expect(calls).toHaveLength(0);
       await user.click(within(dialog).getByRole("button", { name: "Remove member" }));

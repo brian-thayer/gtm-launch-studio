@@ -22,7 +22,7 @@ export function useRefreshLaunches() {
 }
 
 /**
- * `GET /api/launches`: the launches the person belongs to (an admin sees all), newest first, each with its
+ * `GET /api/launches`: every launch, newest first, each with its
  * readiness. The readiness follows drafts made on a solution's own page, so every visit to Home reads it again.
  */
 export function useLaunches() {
@@ -33,7 +33,7 @@ export function useLaunches() {
   });
 }
 
-/** One launch with its members, Aha! names and the warnings about its name. A non-member gets a 404. */
+/** One launch with its members, Aha! names and the warnings about its name. An unknown launch gets a 404. */
 export function useLaunch(id: string) {
   return useQuery({
     queryKey: launchKey(id),

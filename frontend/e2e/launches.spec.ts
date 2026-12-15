@@ -1,12 +1,13 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { logInAs, logOut } from "./helpers";
 
-// Launches are the unit a team works in (ADR-0010): the creator owns one, adds a member, the member sees it
-// on the dashboard, and a person outside it gets "Launch not found" at its URL. The names of the people are
+// Launches are the unit a team works in (ADR-0010, ADR-0011): the creator owns one and adds a member, the member
+// opens it, and so does a person who isn't on the team (every signed-in person can see every launch; only an
+// owner manages it). A launch that doesn't exist says "Launch not found". The names of the people are
 // the seeded dev users (config/dev_users.yaml). The launch name is unique per run, so a run against a
 // database that already has launches (an API reused from scripts/dev.ps1) doesn't hit a name conflict. It
 // doesn't follow any naming pattern, so the dialog also shows the API's warning.
-test("an owner creates a launch and adds a member; a person outside it can't open it", async ({
+test("an owner creates a launch and adds a member; a person off the team can still open it", async ({
   page,
 }) => {
   const launchName = `E2E launch ${Date.now()}`;
@@ -39,13 +40,16 @@ test("an owner creates a launch and adds a member; a person outside it can't ope
   await expect(page.getByRole("button", { name: "Rename launch" })).toBeDisabled();
   await logOut(page, "Pat Product");
 
-  // Val isn't a member: the launch isn't on the dashboard and its URL says "Launch not found".
+  // Val isn't on the team and can only read: the launch is on the dashboard and opens, but can't be changed.
   await logInAs(page, "Val Viewer");
-  await expect(page.getByRole("heading", { name: "Your launches" })).toBeVisible();
-  await expect(page.getByRole("link", { name: launchName })).toHaveCount(0);
-  await page.goto(launchUrl);
+  await expect(page.getByRole("heading", { name: "Launches", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: launchName }).click();
+  await expect(page.getByRole("heading", { level: 1, name: launchName })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Rename launch" })).toBeDisabled();
+
+  // A launch that doesn't exist is the only one that says "Launch not found".
+  await page.goto(new URL("/launches/no-such-launch", launchUrl).toString());
   await expect(page.getByRole("heading", { name: "Launch not found" })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1, name: launchName })).toHaveCount(0);
 });
 
 // One Aha! export, several launches (ADR-0010): the wizard matches each launch name, imports every row in one
@@ -77,6 +81,17 @@ async function startImport(page: Page, file: ReturnType<typeof exportFile>) {
   return dialog;
 }
 
+/**
+ * A name that is spelled like a launch that exists has no default (ADR-0011), and an API reused from
+ * scripts/dev.ps1 may hold launches from an earlier run with names close to this run's. So make every group
+ * that is still undecided a new launch, which is what a fresh database gives these names anyway.
+ */
+async function createUndecidedGroups(dialog: Locator) {
+  for (const select of await dialog.getByRole("combobox").all()) {
+    if ((await select.inputValue()) === "") await select.selectOption("create");
+  }
+}
+
 /** Move the wizard to its next step and wait for that step's heading to take focus. */
 async function nextStep(page: Page, title: string) {
   await page.getByRole("dialog").getByRole("button", { name: "Next" }).click();
@@ -99,6 +114,7 @@ test("a team imports one export into two new launches, imports it again unchange
   // First import, from Home: the two launch names become two new launches, and the backlog value is skipped.
   await start(exportFile(stamp, alpha, beta, "First description."));
   let dialog = await next("Match launches");
+  await createUndecidedGroups(dialog);
   const groupSelect = (name: string) =>
     dialog.getByRole("combobox", { name: `Select a launch for ${name}` });
   await expect(groupSelect(alpha)).toHaveValue("create");
@@ -189,7 +205,7 @@ test("a team sets tiers, drafts one solution's missing assets from the board and
   await logInAs(page, "Priya Marketing");
 
   await startImport(page, exportFile(stamp, alpha, beta, "First description."));
-  await nextStep(page, "Match launches");
+  await createUndecidedGroups(await nextStep(page, "Match launches"));
   await nextStep(page, "Review solutions");
   let dialog = await nextStep(page, "Ready to import");
   await dialog.getByRole("button", { name: "Import 3 solutions" }).click();

@@ -83,6 +83,7 @@ HEADERS = [
     "Launch tier",
 ]
 R1, R2 = "R1.2027", "R2.2027"
+MISSING_LAUNCH = "99999999-9999-4999-8999-999999999999"
 
 
 # ------------------------------------------------------------------ helpers
@@ -360,20 +361,22 @@ def test_a_known_launch_is_the_default_and_a_near_spelling_is_only_suggested(
 
     exact = groups["r1.2027"]
     assert (exact.match.kind, exact.match.launch_id, exact.match.launch_name) == ("exact", launch.id, R1)
-    assert exact.default_target == GroupTarget("launch", launch_id=launch.id) and exact.member
+    assert exact.default_target == GroupTarget("launch", launch_id=launch.id) and not exact.needs_choice
     near = groups["r1 2027"]
     assert (near.match.kind, near.match.suggestion) == ("near", R1)
-    assert near.default_target == GroupTarget("create", name="R1 2027")  # never applied without a yes
+    # Never applied without a yes, and never made into a look-alike launch without one: the person chooses.
+    assert near.default_target == GroupTarget("skip") and near.needs_choice
 
 
-def test_a_launch_the_importer_is_not_in_matches_but_is_not_a_default_target(
+def test_someone_off_the_launchs_team_gets_it_as_the_default_target_like_anyone(
     aha: AhaImportService, pmm: Actor, other: Actor, launches: LaunchService
 ) -> None:
-    launches.create(pmm, R1)
+    launch, _ = launches.create(pmm, R1)
 
     (group,) = upload(aha, other, csv_bytes(row(1))).groups
 
-    assert group.match.kind == "exact" and not group.member and group.default_target.kind == "skip"
+    assert group.match.kind == "exact" and not group.needs_choice
+    assert group.default_target == GroupTarget("launch", launch_id=launch.id)
 
 
 def test_the_launch_filter_keeps_only_that_launchs_groups_and_rows(
@@ -386,23 +389,18 @@ def test_the_launch_filter_keeps_only_that_launchs_groups_and_rows(
 
     assert [g.normalized for g in preview.groups] == ["r1.2027"]
     assert [r.index for r in preview.rows] == [0, 2] and preview.total_rows == 2
-    with pytest.raises(NotFoundError):  # the launch isn't theirs: it does not exist for them
-        upload(aha, other, data, launch_id=launch.id)
+    assert [g.normalized for g in upload(aha, other, data, launch_id=launch.id).groups] == ["r1.2027"]
+    with pytest.raises(NotFoundError):
+        upload(aha, other, data, launch_id=MISSING_LAUNCH)
 
 
-def test_a_preview_for_a_launch_the_importer_is_not_in_stores_nothing(
-    aha: AhaImportService,
-    pmm: Actor,
-    other: Actor,
-    launches: LaunchService,
-    settings: Settings,
-    db_session: Session,
+def test_a_preview_for_an_unknown_launch_stores_nothing(
+    aha: AhaImportService, pmm: Actor, settings: Settings, db_session: Session
 ) -> None:
-    launch, _ = launches.create(pmm, R1)
     before = counts(db_session)
 
     with pytest.raises(NotFoundError):
-        upload(aha, other, csv_bytes(row(1)), launch_id=launch.id)
+        upload(aha, pmm, csv_bytes(row(1)), launch_id=MISSING_LAUNCH)
 
     assert not (settings.storage_dir / "blobs").exists()
     assert counts(db_session) == before  # no upload event either
@@ -459,14 +457,24 @@ def test_a_group_goes_to_an_existing_launch_for_a_member(
     assert stored(uow_factory)["SOL-1"].launch_id == launch.id
 
 
-def test_a_launch_the_importer_is_not_a_member_of_is_a_not_found_and_writes_nothing(
-    aha: AhaImportService, pmm: Actor, other: Actor, launches: LaunchService, db_session: Session
+def test_someone_off_the_launchs_team_imports_into_it(
+    aha: AhaImportService, pmm: Actor, other: Actor, launches: LaunchService, uow_factory: UnitOfWorkFactory
 ) -> None:
     launch, _ = launches.create(pmm, R1)
+
+    done = run(aha, other, csv_bytes(row(1)), [into(R1, launch.id)], ticked(0))
+
+    assert [c.launch_id for c in done.solutions_created] == [launch.id] and done.skipped == ()
+    assert stored(uow_factory)["SOL-1"].launch_id == launch.id
+
+
+def test_an_unknown_launch_is_a_not_found_and_writes_nothing(
+    aha: AhaImportService, pmm: Actor, db_session: Session
+) -> None:
     before = counts(db_session)
 
     with pytest.raises(NotFoundError):
-        run(aha, other, csv_bytes(row(1)), [into(R1, launch.id)], ticked(0))
+        run(aha, pmm, csv_bytes(row(1)), [into(R1, MISSING_LAUNCH)], ticked(0))
 
     assert counts(db_session) == {**before, "audit": counts(db_session)["audit"]}  # an upload event, no more
     assert counts(db_session)["solutions"] == before["solutions"]
@@ -648,17 +656,26 @@ def test_a_later_row_with_an_earlier_rows_id_is_blocked_so_one_solution_is_never
     assert set(stored(uow_factory)) == {"SOL-1", "SOL-2"}
 
 
-def test_a_solution_in_a_launch_the_importer_is_not_in_is_not_theirs_to_change(
+def test_a_solution_in_another_persons_launch_is_found_but_only_an_owner_of_both_launches_moves_it(
     aha: AhaImportService, pmm: Actor, other: Actor, launches: LaunchService, uow_factory: UnitOfWorkFactory
 ) -> None:
     run(aha, pmm, csv_bytes(row(1)), [new(R1)], ticked(0))
+    first = launch_named(uow_factory, R1)
     mine, _ = launches.create(other, R2)
 
     shown = upload(aha, other, csv_bytes(row(1, launch=R2))).rows[0]
-    done = run(aha, other, csv_bytes(row(1, launch=R2)), [into(R2, mine.id)], ticked(0))
+    asked = run(aha, other, csv_bytes(row(1, launch=R2)), [into(R2, mine.id)], ticked(0))
+    confirmed = run(
+        aha, other, csv_bytes(row(1, launch=R2)), [into(R2, mine.id)], ticked(0, confirm_move=True)
+    )
 
-    assert shown.match == "conflict" and shown.solution_id is None and shown.current_launch_id is None
-    assert [s.index for s in done.skipped] == [0] and stored(uow_factory)["SOL-1"].launch_id != mine.id
+    # It matches by its Aha! ID like any solution, and nothing blocks it as "not yours" (ADR-0011) ...
+    assert shown.match in ("update", "unchanged") and shown.blocked_reason is None
+    assert (shown.current_launch_id, shown.moves) == (first, True)
+    # ... but moving it out of a launch the importer doesn't own is the owner-only rule that stays.
+    assert [s.reason for s in asked.skipped] == [f"Moves from {R1}; not confirmed"]
+    assert [s.reason for s in confirmed.skipped] == [REASON_CANNOT_MOVE]
+    assert stored(uow_factory)["SOL-1"].launch_id == first
 
 
 def test_a_row_with_too_many_facts_is_skipped_not_fatal(
@@ -1104,14 +1121,15 @@ def test_a_single_row_import_needs_both_identifiers_in_the_row(aha: AhaImportSer
     assert aha.import_row(pmm, blob, "CSV", 1).created_solution
 
 
-def test_a_single_row_import_into_a_solution_in_a_launch_needs_membership(
-    aha: AhaImportService, pmm: Actor, other: Actor
+def test_a_single_row_import_updates_a_solution_in_a_launch_whoever_is_on_its_team(
+    aha: AhaImportService, pmm: Actor, other: Actor, uow_factory: UnitOfWorkFactory
 ) -> None:
     run(aha, pmm, csv_bytes(row(1)), [new(R1)], ticked(0))
     blob = upload(aha, other, csv_bytes(row(1, text="Edited"))).blob_key
 
-    with pytest.raises(NotFoundError):
-        aha.import_row(other, blob, "CSV", 0)
+    imported = aha.import_row(other, blob, "CSV", 0)
+
+    assert imported.solution_id == stored(uow_factory)["SOL-1"].id
 
 
 def test_the_single_row_preview_picks_the_sheet_that_has_the_identifiers(

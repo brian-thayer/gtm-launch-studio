@@ -22,9 +22,10 @@ import { useLaunches } from "@/hooks/useLaunches";
 import { can, useMe } from "@/hooks/useMe";
 import { errorMessage } from "@/lib/errors";
 import {
+  groupName,
+  initialChoice,
   missingColumnsMessage,
   resolveRow,
-  targetFromApi,
   targetToApi,
   type GroupChoice,
   type RowChoice,
@@ -41,7 +42,7 @@ const STEPS: Record<Step, { number: number; title: string; description: string }
   match: {
     number: 2,
     title: "Match launches",
-    description: "Each launch name goes to a launch you are in, a new launch, or nowhere.",
+    description: "Each launch name goes to a launch, a new launch, or nowhere.",
   },
   review: {
     number: 3,
@@ -60,6 +61,9 @@ const STEPS: Record<Step, { number: number; title: string; description: string }
     description: "Each solution opens to the facts that were added, changed or retired.",
   },
 };
+
+/** The line under the match table that says why Next is off, which the button points at. */
+const MATCH_NOTE_ID = "match-next-note";
 
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
@@ -100,10 +104,7 @@ function WizardFlow({ launchId, onClose }: { launchId?: string; onClose: () => v
           setPreview(data);
           setChoices(
             Object.fromEntries(
-              data.groups.map((group) => [
-                group.normalized,
-                { target: targetFromApi(group.default_target), saveAlias: false },
-              ]),
+              data.groups.map((group) => [group.normalized, initialChoice(group)]),
             ),
           );
           setRowChoices({});
@@ -140,6 +141,8 @@ function WizardFlow({ launchId, onClose }: { launchId?: string; onClose: () => v
   // The API's own count, from the preview: facts the file no longer carries are retired by the import.
   const retired = importing.reduce((sum, entry) => sum + entry.row.facts.retired, 0);
   const everySkipped = groups.every((group) => choices[group.normalized]?.target.kind === "skip");
+  // A near match has no default: the person decides before the review (ADR-0011).
+  const undecided = groups.filter((group) => choices[group.normalized]?.pending);
 
   const submit = () => {
     if (!preview) return;
@@ -248,10 +251,17 @@ function WizardFlow({ launchId, onClose }: { launchId?: string; onClose: () => v
               choices={choices}
               onChange={(key, choice) => setChoices((current) => ({ ...current, [key]: choice }))}
             />
-            {everySkipped && (
-              <p className="text-sm text-muted-foreground">
-                Every group is set to skip. Select a launch for at least one group.
+            {undecided.length > 0 ? (
+              <p id={MATCH_NOTE_ID} role="status" className="text-sm text-muted-foreground">
+                Choose a launch, create one or skip for {undecided.map(groupName).join(", ")}. It is
+                spelled differently from a launch that exists.
               </p>
+            ) : (
+              everySkipped && (
+                <p id={MATCH_NOTE_ID} className="text-sm text-muted-foreground">
+                  Every group is set to skip. Select a launch for at least one group.
+                </p>
+              )
             )}
           </>
         );
@@ -332,7 +342,7 @@ function WizardFlow({ launchId, onClose }: { launchId?: string; onClose: () => v
     step === "file"
       ? preview !== null && preview.groups.length > 0 && !upload.isPending
       : step === "match"
-        ? !everySkipped
+        ? !everySkipped && undecided.length === 0
         : true;
 
   return (
@@ -373,7 +383,15 @@ function WizardFlow({ launchId, onClose }: { launchId?: string; onClose: () => v
                 {run.isPending ? "Importing..." : `Import ${plural(importing.length, "solution")}`}
               </Button>
             ) : (
-              <Button disabled={!canAdvance} onClick={() => setStep(forward[step]!)}>
+              <Button
+                disabled={!canAdvance}
+                aria-describedby={
+                  step === "match" && (undecided.length > 0 || everySkipped)
+                    ? MATCH_NOTE_ID
+                    : undefined
+                }
+                onClick={() => setStep(forward[step]!)}
+              >
                 Next
               </Button>
             )}

@@ -28,8 +28,9 @@ const WRITE_NOTE_ID = "launch-write-permission";
 
 /**
  * One launch: its board, solutions, imports, team and activity. The open tab is kept in the URL
- * (`?tab=`), so a link or a reload opens the same tab. A person who isn't in the launch gets a 404 from the API and "Launch not found" here: the
- * page can't tell them whether it exists.
+ * (`?tab=`), so a link or a reload opens the same tab. An unknown launch gets a 404 from the API and
+ * "Launch not found" here. Every signed-in person can open every launch (ADR-0011), so a 404 never means
+ * "you are not on the team".
  */
 export function LaunchPage() {
   const { launchId } = launchRoute.useParams();
@@ -47,7 +48,7 @@ export function LaunchPage() {
       <EmptyState
         icon={<BrandIcon slot="empty" fallback={SearchX} />}
         title="Launch not found"
-        description="It may not exist, or you may not be a member. Ask the launch owner to add you."
+        description="Check the address, or open Home to find the launch."
         action={
           <Link to="/" className="text-sm font-medium text-primary underline underline-offset-4">
             Open Home

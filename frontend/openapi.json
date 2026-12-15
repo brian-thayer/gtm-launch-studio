@@ -2622,8 +2622,9 @@
           "match": {
             "$ref": "#/components/schemas/GroupMatchResponse"
           },
-          "member": {
-            "title": "Member",
+          "needs_choice": {
+            "description": "True for a near match: the launch name is spelled slightly differently from an existing launch, so it has no default. Its default target is skip; the person picks the existing launch, a new one or skip before the import.",
+            "title": "Needs Choice",
             "type": "boolean"
           },
           "normalized": {
@@ -2642,7 +2643,7 @@
           "conforms",
           "match",
           "default_target",
-          "member"
+          "needs_choice"
         ],
         "title": "LaunchGroupResponse",
         "type": "object"
@@ -4955,7 +4956,7 @@
       },
       "ToLaunch": {
         "additionalProperties": false,
-        "description": "Send a group's rows to an existing launch (the importer must be a member).",
+        "description": "Send a group's rows to an existing launch (any live launch: launches are open, ADR-0011).",
         "properties": {
           "launch_id": {
             "maxLength": 36,
@@ -5645,7 +5646,7 @@
             "description": "Successful Response"
           },
           "404": {
-            "description": "Not your upload, a launch you are not a member of, or no catalog is loaded."
+            "description": "Not your upload, a launch that doesn't exist, or no catalog is loaded."
           },
           "409": {
             "description": "A launch name that is taken, or an archived launch."
@@ -5768,7 +5769,7 @@
             "description": "Successful Response"
           },
           "404": {
-            "description": "No catalog is loaded, or you are not a member of the `launch_id` launch."
+            "description": "No catalog is loaded, or there is no launch with the `launch_id`."
           },
           "413": {
             "description": "The file is larger than the Aha! upload limit."
@@ -6518,7 +6519,7 @@
             "description": "Successful Response"
           },
           "404": {
-            "description": "No such launch, or you are not in it."
+            "description": "No such launch."
           },
           "422": {
             "content": {
@@ -6573,10 +6574,10 @@
             "description": "Successful Response"
           },
           "403": {
-            "description": "You are in the launch but are not an owner of it."
+            "description": "You are not an owner of the launch or an administrator."
           },
           "404": {
-            "description": "No such launch, or you are not in it."
+            "description": "No such launch."
           },
           "409": {
             "description": "Another launch has this name, or an Aha! alias of it."
@@ -6657,7 +6658,7 @@
             "description": "Successful Response"
           },
           "404": {
-            "description": "No such launch, or you are not in it."
+            "description": "No such launch."
           },
           "422": {
             "content": {
@@ -6714,10 +6715,10 @@
             "description": "Successful Response"
           },
           "403": {
-            "description": "You are in the launch but are not an owner of it."
+            "description": "You are not an owner of the launch or an administrator."
           },
           "404": {
-            "description": "No such launch, or you are not in it."
+            "description": "No such launch."
           },
           "409": {
             "description": "Another launch already has this value as its name or alias."
@@ -6770,10 +6771,10 @@
             "description": "Successful Response"
           },
           "403": {
-            "description": "You are in the launch but are not an owner of it."
+            "description": "You are not an owner of the launch or an administrator."
           },
           "404": {
-            "description": "No such launch, or you are not in it."
+            "description": "No such launch."
           },
           "422": {
             "content": {
@@ -6820,10 +6821,10 @@
             "description": "Successful Response"
           },
           "403": {
-            "description": "You are in the launch but are not an owner of it."
+            "description": "You are not an owner of the launch or an administrator."
           },
           "404": {
-            "description": "No such launch, or you are not in it."
+            "description": "No such launch."
           },
           "422": {
             "content": {
@@ -6870,7 +6871,7 @@
             "description": "Successful Response"
           },
           "404": {
-            "description": "No such launch, or you are not in it."
+            "description": "No such launch."
           },
           "422": {
             "content": {
@@ -6930,7 +6931,7 @@
             "description": "Successful Response"
           },
           "404": {
-            "description": "No such launch, or you are not in it."
+            "description": "No such launch."
           },
           "422": {
             "description": "A solution or asset that is not part of the launch, or more drafts than one request may queue (the message names the limit and the total)."
@@ -6974,7 +6975,7 @@
             "description": "Successful Response"
           },
           "404": {
-            "description": "No such launch, or you are not in it."
+            "description": "No such launch."
           },
           "422": {
             "content": {
@@ -7035,7 +7036,7 @@
             "description": "Successful Response"
           },
           "404": {
-            "description": "No such launch or import, an import that did not touch it, or you are not in it."
+            "description": "No such launch or import, or an import that did not touch the launch."
           },
           "422": {
             "content": {
@@ -7092,10 +7093,10 @@
             "description": "Successful Response"
           },
           "403": {
-            "description": "You are in the launch but are not an owner of it."
+            "description": "You are not an owner of the launch or an administrator."
           },
           "404": {
-            "description": "No such launch, or you are not in it."
+            "description": "No such launch."
           },
           "409": {
             "description": "It would leave the launch with no owner."
@@ -7141,10 +7142,10 @@
             "description": "Successful Response"
           },
           "403": {
-            "description": "You are in the launch but are not an owner of it."
+            "description": "You are not an owner of the launch or an administrator."
           },
           "404": {
-            "description": "No such launch, or you are not in it."
+            "description": "No such launch."
           },
           "409": {
             "description": "The last owner can't be removed: make someone else an owner first."
@@ -7204,7 +7205,7 @@
             "description": "Successful Response"
           },
           "404": {
-            "description": "No such launch, or you are not in it."
+            "description": "No such launch."
           },
           "422": {
             "content": {
@@ -7700,10 +7701,10 @@
             "description": "Successful Response"
           },
           "403": {
-            "description": "You are in a launch involved but are not an owner of it."
+            "description": "You are not an owner of a launch involved, or an administrator."
           },
           "404": {
-            "description": "No such solution or launch, or you are not in a launch involved."
+            "description": "No such solution or launch."
           },
           "422": {
             "content": {

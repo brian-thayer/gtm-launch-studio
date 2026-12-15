@@ -1,9 +1,8 @@
 """Launches: a named container of solutions, with members and Aha! name aliases (ADR-0010). Pure: no IO.
 
-A solution belongs to at most one launch. Access is by membership: an owner or an admin manages the
-launch, every member works on its solutions according to their global roles, and a non-member sees nothing
-(a 404, so the launch's existence is not revealed). A solution that is in no launch stays open, as it was
-before launches existed.
+A solution belongs to at most one launch. Launches are open to every signed-in person, who works on their
+solutions according to their global roles (ADR-0011). An owner or an admin manages the launch; the members
+are its team. A solution that is in no launch stays open, as it was before launches existed.
 """
 
 from collections.abc import Iterable
@@ -70,11 +69,6 @@ class MemberView:
     display_name: str
     role_labels: tuple[str, ...]
     role: MemberRole
-
-
-def can_access(actor: Actor, members: Iterable[LaunchMember]) -> bool:
-    """True for an admin and for any member. Everyone else is a stranger to the launch."""
-    return ADMIN_ROLE in actor.roles or any(member.user_id == actor.id for member in members)
 
 
 def can_manage(actor: Actor, members: Iterable[LaunchMember]) -> bool:

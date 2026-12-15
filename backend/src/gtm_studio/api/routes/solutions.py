@@ -67,7 +67,7 @@ def list_all(
 def get(
     solution_id: SolutionId, actor: Reader, solutions: SolutionServiceDep, imports: ImportServiceDep
 ) -> SolutionResponse:
-    return _with_import(solutions.get(solution_id, actor=actor), imports)
+    return _with_import(solutions.get(solution_id), imports)
 
 
 @router.post(
@@ -118,7 +118,7 @@ def add_document(
 @router.get("/{solution_id}/facts", response_model=list[FactResponse], responses=NO_SOLUTION)
 def facts(solution_id: SolutionId, actor: Reader, context: ContextServiceDep) -> list[FactResponse]:
     """The solution's facts at their current versions, by source then keypath."""
-    return [FactResponse.from_view(f) for f in context.current_facts(solution_id, actor=actor)]
+    return [FactResponse.from_view(f) for f in context.current_facts(solution_id)]
 
 
 @router.delete(
@@ -160,8 +160,8 @@ def set_tier(
     "/{solution_id}/launch",
     response_model=SolutionResponse,
     responses={
-        403: {"description": "You are in a launch involved but are not an owner of it."},
-        404: {"description": "No such solution or launch, or you are not in a launch involved."},
+        403: {"description": "You are not an owner of a launch involved, or an administrator."},
+        404: {"description": "No such solution or launch."},
     },
 )
 def set_launch(

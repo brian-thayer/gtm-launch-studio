@@ -2123,8 +2123,11 @@ export interface components {
             /** Default Target */
             default_target: components["schemas"]["ToLaunch"] | components["schemas"]["ToNewLaunch"] | "skip";
             match: components["schemas"]["GroupMatchResponse"];
-            /** Member */
-            member: boolean;
+            /**
+             * Needs Choice
+             * @description True for a near match: the launch name is spelled slightly differently from an existing launch, so it has no default. Its default target is skip; the person picks the existing launch, a new one or skip before the import.
+             */
+            needs_choice: boolean;
             /** Normalized */
             normalized: string;
             /** Row Count */
@@ -2979,7 +2982,7 @@ export interface components {
         };
         /**
          * ToLaunch
-         * @description Send a group's rows to an existing launch (the importer must be a member).
+         * @description Send a group's rows to an existing launch (any live launch: launches are open, ADR-0011).
          */
         ToLaunch: {
             /** Launch Id */
@@ -3308,7 +3311,7 @@ export interface operations {
                     "application/json": components["schemas"]["LaunchImportResponse"];
                 };
             };
-            /** @description Not your upload, a launch you are not a member of, or no catalog is loaded. */
+            /** @description Not your upload, a launch that doesn't exist, or no catalog is loaded. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3362,7 +3365,7 @@ export interface operations {
                     "application/json": components["schemas"]["LaunchPreviewResponse"];
                 };
             };
-            /** @description No catalog is loaded, or you are not a member of the `launch_id` launch. */
+            /** @description No catalog is loaded, or there is no launch with the `launch_id`. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4032,7 +4035,7 @@ export interface operations {
                     "application/json": components["schemas"]["LaunchDetailResponse"];
                 };
             };
-            /** @description No such launch, or you are not in it. */
+            /** @description No such launch. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4074,14 +4077,14 @@ export interface operations {
                     "application/json": components["schemas"]["LaunchDetailResponse"];
                 };
             };
-            /** @description You are in the launch but are not an owner of it. */
+            /** @description You are not an owner of the launch or an administrator. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description No such launch, or you are not in it. */
+            /** @description No such launch. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4130,7 +4133,7 @@ export interface operations {
                     "application/json": components["schemas"]["ActivityPage"];
                 };
             };
-            /** @description No such launch, or you are not in it. */
+            /** @description No such launch. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4172,14 +4175,14 @@ export interface operations {
                     "application/json": components["schemas"]["AliasResponse"];
                 };
             };
-            /** @description You are in the launch but are not an owner of it. */
+            /** @description You are not an owner of the launch or an administrator. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description No such launch, or you are not in it. */
+            /** @description No such launch. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4223,14 +4226,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description You are in the launch but are not an owner of it. */
+            /** @description You are not an owner of the launch or an administrator. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description No such launch, or you are not in it. */
+            /** @description No such launch. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4268,14 +4271,14 @@ export interface operations {
                     "application/json": components["schemas"]["LaunchResponse"];
                 };
             };
-            /** @description You are in the launch but are not an owner of it. */
+            /** @description You are not an owner of the launch or an administrator. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description No such launch, or you are not in it. */
+            /** @description No such launch. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4313,7 +4316,7 @@ export interface operations {
                     "application/json": components["schemas"]["BoardResponse"];
                 };
             };
-            /** @description No such launch, or you are not in it. */
+            /** @description No such launch. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4362,7 +4365,7 @@ export interface operations {
                     "application/json": components["schemas"]["LaunchGenerateResponse"];
                 };
             };
-            /** @description No such launch, or you are not in it. */
+            /** @description No such launch. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4398,7 +4401,7 @@ export interface operations {
                     "application/json": components["schemas"]["ImportRecordResponse"][];
                 };
             };
-            /** @description No such launch, or you are not in it. */
+            /** @description No such launch. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4437,7 +4440,7 @@ export interface operations {
                     "application/json": components["schemas"]["SolutionChangesResponse"][];
                 };
             };
-            /** @description No such launch or import, an import that did not touch it, or you are not in it. */
+            /** @description No such launch or import, or an import that did not touch the launch. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4479,14 +4482,14 @@ export interface operations {
                     "application/json": components["schemas"]["MemberResponse"];
                 };
             };
-            /** @description You are in the launch but are not an owner of it. */
+            /** @description You are not an owner of the launch or an administrator. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description No such launch, or you are not in it. */
+            /** @description No such launch. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4528,14 +4531,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description You are in the launch but are not an owner of it. */
+            /** @description You are not an owner of the launch or an administrator. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description No such launch, or you are not in it. */
+            /** @description No such launch. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4584,7 +4587,7 @@ export interface operations {
                     "application/json": components["schemas"]["SolutionResponse"];
                 };
             };
-            /** @description No such launch, or you are not in it. */
+            /** @description No such launch. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4973,14 +4976,14 @@ export interface operations {
                     "application/json": components["schemas"]["SolutionResponse"];
                 };
             };
-            /** @description You are in a launch involved but are not an owner of it. */
+            /** @description You are not an owner of a launch involved, or an administrator. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description No such solution or launch, or you are not in a launch involved. */
+            /** @description No such solution or launch. */
             404: {
                 headers: {
                     [name: string]: unknown;

@@ -1,8 +1,8 @@
 """``/api/launches``: a team's launches, their members, Aha! name aliases and solutions (S16b, ADR-0010).
 
-Routers only map: the membership rules, the naming warnings, the audit event and the transaction are the
-service's. A non-member gets a 404 for a launch (and for its solutions): the answer doesn't say whether it
-exists. Managing a launch needs an owner or an admin. Nothing here starts generation.
+Routers only map: the manage rules, the naming warnings, the audit event and the transaction are the
+service's. Launches are open to every signed-in person (S16c, ADR-0011); managing one needs an owner or an
+admin (403 for anyone else). Nothing here starts generation.
 """
 
 from typing import Annotated, Any
@@ -46,10 +46,10 @@ CursorParam = Annotated[
     str | None, Query(max_length=300, description="`next_cursor` of the previous page. Opaque.")
 ]
 LimitParam = Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)]
-NO_LAUNCH: dict[int | str, dict[str, Any]] = {404: {"description": "No such launch, or you are not in it."}}
+NO_LAUNCH: dict[int | str, dict[str, Any]] = {404: {"description": "No such launch."}}
 MANAGE: dict[int | str, dict[str, Any]] = {
     **NO_LAUNCH,
-    403: {"description": "You are in the launch but are not an owner of it."},
+    403: {"description": "You are not an owner of the launch or an administrator."},
 }
 
 

@@ -2,8 +2,8 @@
 and the latest import behind each solution.
 
 Imports are written by ``AhaImportService``, in the transaction that changes the facts. This service only
-reads, so it writes no audit event. Access follows the launch: a non-member gets the same 404 as for a launch
-that doesn't exist, and a solution's fact values are shown only to someone who can see the solution now.
+reads, so it writes no audit event. Launches are open to every signed-in person (ADR-0011), so the only 404
+is for a launch or an import that doesn't exist.
 """
 
 from collections.abc import Collection
@@ -32,7 +32,7 @@ class ImportService:
         """The imports that put a solution in the launch, kept one there or took one out of it, newest first.
         Each summary counts only the launch's own solutions, never the other launches the file touched.
 
-        ``NotFoundError`` for an unknown launch and for one ``actor`` isn't in."""
+        ``NotFoundError`` for an unknown launch."""
         with self._uow_factory() as uow:
             LaunchAccess.require_launch(uow, actor, launch_id)
             entries = uow.aha_imports.for_launch(launch_id)
@@ -54,11 +54,10 @@ class ImportService:
         launch, with the facts it added, changed (old value to new) and retired. By solution name.
 
         With ``launch_id``: the solutions that import put in the launch or took out of it. A solution that
-        left shows no facts, and neither does one that has since moved to a launch ``actor`` isn't in. With
-        none: the solutions ``actor`` can see now, whichever launch they are in.
+        left shows no facts. With none: every solution the import handled, whichever launch they are in.
 
-        ``NotFoundError`` for an unknown import, an import that didn't touch the launch, and a launch
-        ``actor`` isn't in: the answer doesn't tell them apart."""
+        ``NotFoundError`` for an unknown import, an unknown launch and an import that didn't touch the
+        launch."""
         with self._uow_factory() as uow:
             if launch_id is not None:
                 LaunchAccess.require_launch(uow, actor, launch_id)
@@ -68,17 +67,8 @@ class ImportService:
             if launch_id is not None and not rows:
                 raise NotFoundError(NO_IMPORT)
             solutions = uow.solutions.get_many([row.solution_id for row in rows])
-            can_see = {s.id for s in LaunchAccess.visible(uow, actor, solutions.values())}
-            shown = [
-                row
-                for row in rows
-                if row.solution_id in solutions and (launch_id is not None or row.solution_id in can_see)
-            ]
-            readable = [
-                row.solution_id
-                for row in shown
-                if row.solution_id in can_see and outcome_in(row, launch_id) != "moved_out"
-            ]
+            shown = [row for row in rows if row.solution_id in solutions]
+            readable = [row.solution_id for row in shown if outcome_in(row, launch_id) != "moved_out"]
             found = changes_by_solution(uow.aha_imports.fact_steps(import_id, readable))
             report = [
                 SolutionChanges(

@@ -4,8 +4,8 @@ The rules under test: a re-imported row retires the Aha! facts it no longer carr
 shrank, a column that went, a cell that was emptied) and keeps their history; only a column the import covers
 is retired, never a note, a document or a column left out on purpose; every import that changes anything is a
 record that ties each fact version it wrote to the person and the file; the change report lists exactly what
-changed, with the old and new values; an import that changes nothing writes nothing; and a non-member sees
-none of it.
+changed, with the old and new values; an import that changes nothing writes nothing; and, since every launch
+is open (ADR-0011), a person off the launch's team reads it like anyone else.
 """
 
 import csv
@@ -630,7 +630,7 @@ def test_the_last_import_of_a_solution_says_whether_it_wrote_a_fact(
 
 
 # ------------------------------------------------------------------ moves, access and the transaction
-def test_a_launch_sees_a_solution_that_moved_in_or_out_and_a_stranger_sees_nothing(
+def test_a_launch_sees_a_solution_that_moved_in_or_out_and_anyone_may_read_the_history(
     aha: AhaImportService,
     pmm: Actor,
     stranger: Actor,
@@ -663,12 +663,15 @@ def test_a_launch_sees_a_solution_that_moved_in_or_out_and_a_stranger_sees_nothi
     assert [i.id for i in old_launch] == [second.import_id, first.import_id]
     assert old_launch[0].summary.solutions_updated == 0  # it left: the launch's own counts don't include it
     assert old_launch[1].summary.solutions_created == 1
-    # A stranger gets the answer for a launch that doesn't exist, and nobody can ask another launch for it.
-    for launch_id in (r1, r2, "no-such-launch"):
-        with pytest.raises(NotFoundError, match="no such launch"):
-            imports.list_for_launch(stranger, launch_id)
-        with pytest.raises(NotFoundError, match="no such launch"):
-            imports.changes(stranger, second.import_id, launch_id)
+    # Open to everyone (ADR-0011), so a person off the team reads both launches' history and report; only an
+    # unknown launch is a 404.
+    for launch_id in (r1, r2):
+        assert imports.list_for_launch(stranger, launch_id)
+        assert imports.changes(stranger, second.import_id, launch_id)
+    with pytest.raises(NotFoundError, match="no such launch"):
+        imports.list_for_launch(stranger, "no-such-launch")
+    with pytest.raises(NotFoundError, match="no such launch"):
+        imports.changes(stranger, second.import_id, "no-such-launch")
     third = run(aha, pmm, csv_bytes(row(3, R1)), [into(R1, r1)], ticked(0), name="c.csv")
     assert third.import_id is not None
     with pytest.raises(NotFoundError, match="no such import"):
@@ -677,7 +680,7 @@ def test_a_launch_sees_a_solution_that_moved_in_or_out_and_a_stranger_sees_nothi
         imports.changes(pmm, "no-such-import", r1)
 
 
-def test_a_solution_that_moved_away_since_shows_its_name_but_not_its_values_to_a_former_member(
+def test_a_solution_that_moved_away_since_still_reports_what_the_import_did_to_it(
     aha: AhaImportService,
     pmm: Actor,
     admin: Actor,
@@ -686,13 +689,14 @@ def test_a_solution_that_moved_away_since_shows_its_name_but_not_its_values_to_a
 ) -> None:
     first = run(aha, pmm, csv_bytes(row(1)), [new(R1)], ticked(0))
     r1 = first.launches_created[0].launch_id
-    private = LaunchService(uow_factory, NAMING).create(admin, "Admin only")[0].id
+    other = LaunchService(uow_factory, NAMING).create(admin, "Admin only")[0].id
     solution_id = solution_by_ref(uow_factory, "SOL-1")
-    LaunchService(uow_factory, NAMING).move_solution(admin, solution_id, private)
+    LaunchService(uow_factory, NAMING).move_solution(admin, solution_id, other)
 
     report = imports.changes(pmm, first.import_id or "", r1)
 
-    assert [(r.aha_reference, r.outcome, r.facts) for r in report] == [("SOL-1", "created", ())]
+    # Launches are open (ADR-0011), so there is no one to hide the values from.
+    assert [(r.aha_reference, r.outcome, r.facts != ()) for r in report] == [("SOL-1", "created", True)]
     assert [r.facts != () for r in imports.changes(admin, first.import_id or "")] == [True]
 
 

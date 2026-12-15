@@ -210,17 +210,17 @@ describe("HomePage", () => {
 
       expect(await screen.findByRole("heading", { name: "No launches yet" })).toBeInTheDocument();
       expect(
-        screen.getByText(
-          "Launches you create or are added to appear here. Create a launch or import an Aha! export to start.",
-        ),
+        screen.getByText("Create a launch or import an Aha! export to start."),
       ).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Create launch" })).toBeEnabled();
     });
 
-    it("tells a user who can't write to ask the launch owner, and offers no create action", async () => {
+    it("tells a user who can't write that launches appear once someone creates one, and offers no create action", async () => {
       openHome(viewerMe, launchWorld({ launches: [], solutions: [] }));
 
-      expect(await screen.findByText(/Ask the launch owner to add you\./)).toBeInTheDocument();
+      expect(
+        await screen.findByText(/Launches appear here once someone creates one\./),
+      ).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Create launch" })).not.toBeInTheDocument();
     });
 
@@ -238,7 +238,7 @@ describe("HomePage", () => {
       openHome(noRead);
 
       expect(await screen.findByRole("link", { name: "Open the catalog" })).toBeInTheDocument();
-      expect(screen.queryByRole("heading", { name: "Your launches" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Launches" })).not.toBeInTheDocument();
     });
   });
 

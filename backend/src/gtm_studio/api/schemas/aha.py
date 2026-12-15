@@ -169,7 +169,7 @@ MAX_LISTED_ROWS = 5_000  # as many rows as a sheet may have (`aha_max_rows`)
 
 
 class ToLaunch(BaseModel):
-    """Send a group's rows to an existing launch (the importer must be a member)."""
+    """Send a group's rows to an existing launch (any live launch: launches are open, ADR-0011)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -239,7 +239,11 @@ class LaunchGroupResponse(BaseModel):
     conforms: bool  # follows `config/launch_naming.yaml`'s pattern
     match: GroupMatchResponse
     default_target: GroupTargetBody
-    member: bool  # whether you may import into the matched launch
+    needs_choice: bool = Field(
+        description="True for a near match: the launch name is spelled slightly differently from an existing "
+        "launch, so it has no default. Its default target is skip; the person picks the existing launch, a "
+        "new one or skip before the import."
+    )
 
     @classmethod
     def from_group(cls, group: LaunchGroup) -> "LaunchGroupResponse":
@@ -250,7 +254,7 @@ class LaunchGroupResponse(BaseModel):
             conforms=group.conforms,
             match=GroupMatchResponse.from_match(group.match),
             default_target=_target_body(group.default_target),
-            member=group.member,
+            needs_choice=group.needs_choice,
         )
 
 

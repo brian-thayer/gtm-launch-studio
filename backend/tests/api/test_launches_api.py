@@ -148,7 +148,7 @@ def test_a_bad_body_is_a_422(login_as: LoginAs) -> None:
     assert pmm.post("/api/launches", json={"name": "x", "target_date": "soon"}).status_code == 422
 
 
-def test_the_list_shows_my_launches_newest_first_and_hides_archived_ones_unless_asked(
+def test_the_list_shows_every_launch_newest_first_and_hides_archived_ones_unless_asked(
     login_as: LoginAs,
 ) -> None:
     pmm, product = login_as("pmm"), login_as("product")
@@ -163,17 +163,18 @@ def test_the_list_shows_my_launches_newest_first_and_hides_archived_ones_unless_
         new["id"],
         gone["id"],
     }
-    assert product.get("/api/launches").json() == []
+    # Open to everyone (ADR-0011): a person who isn't on any team lists the same launches.
+    assert [item["id"] for item in product.get("/api/launches").json()] == [new["id"], old["id"]]
 
 
-def test_an_admin_sees_every_launch_and_a_stranger_gets_404s(login_as: LoginAs) -> None:
+def test_everyone_reads_a_launch_and_only_an_unknown_one_is_a_404(login_as: LoginAs) -> None:
     pmm, admin, cs = login_as("pmm"), login_as("admin"), login_as("cs")
     launch = _create(pmm)["launch"]
 
-    assert [item["id"] for item in admin.get("/api/launches").json()] == [launch["id"]]
-    assert admin.get(f"/api/launches/{launch['id']}").status_code == 200
-    assert cs.get(f"/api/launches/{launch['id']}").status_code == 404
-    assert cs.get(f"/api/launches/{MISSING_ID}").status_code == 404  # the same answer
+    for person in (pmm, admin, cs):  # cs is not on the launch's team
+        assert [item["id"] for item in person.get("/api/launches").json()] == [launch["id"]]
+        assert person.get(f"/api/launches/{launch['id']}").status_code == 200
+    assert cs.get(f"/api/launches/{MISSING_ID}").status_code == 404
 
 
 # ------------------------------------------------------------------ rename and archive
@@ -198,10 +199,15 @@ def test_only_an_owner_or_an_admin_renames_or_archives(login_as: LoginAs) -> Non
     product_id = product.get("/api/auth/me").json()["id"]
     pmm.post(f"/api/launches/{launch['id']}/members", json={"user_id": product_id})
     path = f"/api/launches/{launch['id']}"
+    before = pmm.get(path).json()
 
     assert product.patch(path, json={"name": "R2.2027"}).status_code == 403  # a member, not an owner
     assert product.post(f"{path}/archive").status_code == 403
-    assert cs.patch(path, json={"name": "R2.2027"}).status_code == 404  # a stranger
+    assert cs.patch(path, json={"name": "R2.2027"}).status_code == 403  # off the team: open, not managed
+    assert cs.post(f"{path}/archive").status_code == 403
+    cs_id = cs.get("/api/auth/me").json()["id"]
+    assert cs.post(f"{path}/members", json={"user_id": cs_id}).status_code == 403
+    assert pmm.get(path).json() == before  # the refused attempts changed nothing: name, archive state, team
     assert admin.patch(path, json={"name": "R2.2027"}).status_code == 200
     assert admin.post(f"{path}/archive").status_code == 200
 
@@ -223,7 +229,8 @@ def test_adding_changing_and_removing_a_member(login_as: LoginAs) -> None:
     assert product.get(f"/api/launches/{launch['id']}").status_code == 200
     assert pmm.post(path, json={"user_id": PRODUCT_ID, "role": "owner"}).json()["role"] == "owner"
     assert pmm.delete(f"{path}/{me}").status_code == 204  # another owner remains, so an owner can leave
-    assert pmm.get(f"/api/launches/{launch['id']}").status_code == 404
+    assert pmm.get(f"/api/launches/{launch['id']}").status_code == 200  # off the team, still open
+    assert pmm.patch(f"/api/launches/{launch['id']}", json={"name": "R9.2027"}).status_code == 403
     assert [e["action"] for e in _history(admin, "launch", launch["id"])] == [
         "launch.created",
         "launch.member_added",
@@ -325,7 +332,7 @@ def test_a_move_needs_a_real_launch_and_manage_rights(login_as: LoginAs) -> None
     path = f"/api/solutions/{open_solution['id']}/launch"
 
     assert pmm.put(path, json={"launch_id": MISSING_ID}).status_code == 404
-    assert cs.put(path, json={"launch_id": launch["id"]}).status_code == 404  # cs isn't in the launch
+    assert cs.put(path, json={"launch_id": launch["id"]}).status_code == 403  # cs doesn't own the launch
     assert pmm.put(path, json={"launch_id": launch["id"]}).status_code == 200
     assert pmm.put(f"/api/solutions/{MISSING_ID}/launch", json={"launch_id": None}).status_code == 404
 

@@ -37,12 +37,11 @@ class ActivityService:
         self, actor: Actor, launch_id: str, cursor: str | None = None, limit: int = DEFAULT_PAGE_SIZE
     ) -> Page[AuditEventView]:
         """The launch's own events and those of the solutions it holds now, newest first (the solutions'
-        whole history, including what happened before they joined). A member or an admin reads it; the
+        whole history, including what happened before they joined). Any signed-in person reads it; the
         events carry the details people supplied (names, keys, counts), and the IP address and browser of
         whoever acted only when ``actor`` holds ``audit:read``.
 
-        ``NotFoundError`` for an unknown launch and for one ``actor`` isn't in. ``InvalidCursorError`` for a
-        bad cursor."""
+        ``NotFoundError`` for an unknown launch. ``InvalidCursorError`` for a bad cursor."""
         with self._uow_factory() as uow:
             LaunchAccess.require_launch(uow, actor, launch_id)
             solution_ids = tuple(solution.id for solution in uow.solutions.list_for_launches([launch_id]))

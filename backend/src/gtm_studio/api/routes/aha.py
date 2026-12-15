@@ -91,7 +91,7 @@ def import_row(body: ImportRequest, actor: ImportWriter, service: AhaImportServi
 
 LAUNCH_PREVIEW_ERRORS: dict[int | str, dict[str, Any]] = {
     **PREVIEW_ERRORS,
-    404: {"description": "No catalog is loaded, or you are not a member of the `launch_id` launch."},
+    404: {"description": "No catalog is loaded, or there is no launch with the `launch_id`."},
 }
 
 
@@ -136,7 +136,7 @@ def launch_preview(
     response_model=LaunchImportResponse,
     status_code=status.HTTP_200_OK,
     responses={
-        404: {"description": "Not your upload, a launch you are not a member of, or no catalog is loaded."},
+        404: {"description": "Not your upload, a launch that doesn't exist, or no catalog is loaded."},
         409: {"description": "A launch name that is taken, or an archived launch."},
         422: {
             "description": "A sheet, row, column or launch name the request gets wrong, more rows than the "

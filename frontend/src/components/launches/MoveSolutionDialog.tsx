@@ -16,7 +16,7 @@ import { useLaunches, useMoveSolution } from "@/hooks/useLaunches";
 import { errorMessage } from "@/lib/errors";
 
 /**
- * Moves a solution from this launch to another of the user's launches. It is controlled (`solution` is the
+ * Moves a solution from this launch to another launch. It is controlled (`solution` is the
  * one being moved, or null when closed) and has no trigger, so the caller restores focus in
  * `onCloseAutoFocus`. The API decides who may move it: an owner of both launches, or an administrator.
  */
@@ -65,13 +65,13 @@ export function MoveSolutionDialog({
           <DialogHeader>
             <DialogTitle>Move to launch</DialogTitle>
             <DialogDescription>
-              {solution?.name ?? "The solution"} leaves this launch. Only the members of the launch
-              you select can open it.
+              {solution?.name ?? "The solution"} leaves this launch and joins the launch you select.
+              Moving needs an owner of both launches, or an administrator.
             </DialogDescription>
           </DialogHeader>
           {others.length === 0 && !launches.isPending ? (
             <p className="text-sm text-muted-foreground">
-              You are not in another launch. Create a launch first.
+              There is no other launch to move it to. Create a launch first.
             </p>
           ) : (
             <div className="space-y-1">

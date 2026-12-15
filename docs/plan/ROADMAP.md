@@ -90,7 +90,7 @@ Order: run the code steps first (S10a → S10 → S10b → S15 → S15b), becaus
 - lets members keep, defer or selectively update stale assets;
 - restricts approval to the asset's approver role.
 
-The dashboard lists the user's launches with aggregate readiness. Access is by launch membership. Assets stay per solution; launch-level roll-up assets are S41. The S43 checkpoint 3 review continues in parallel. S36 and S37 are pulled forward from M5, and S16b, S17b and S27b are redefined for launches. Cards S36 to S46a are marked "revisit after checkpoint L1".
+The dashboard lists the user's launches with aggregate readiness. Every signed-in person can see and work on every launch (S16c, ADR-0011; ADR-0010 had access by membership); a launch's team lists its owners and members. Assets stay per solution; launch-level roll-up assets are S41. The S43 checkpoint 3 review continues in parallel. S36 and S37 are pulled forward from M5, and S16b, S17b and S27b are redefined for launches. Cards S36 to S46a are marked "revisit after checkpoint L1".
 
 | Step | Title | Status | Depends on | Human |
 |---|---|---|---|---|
@@ -101,13 +101,14 @@ The dashboard lists the user's launches with aggregate readiness. Access is by l
 | S27d | Aha! import wizard and import history | done (2026-12-14) | S17c, S27b | |
 | S32c | Launch board read model, launch activity, selective launch-wide drafting | done (2026-12-14; the cap was set to 25 by the user the same day, and `cap`, `launch_missing` and `review_first` were added, see the card's Notes) | S17c | (cap chosen: 25) |
 | S27f | Launch board UI and dashboard readiness (**checkpoint L1**) | done (2026-12-14; **the user's walk-through of the launch flow on MockLLM is open**; follow-up the same day: cap 25, and advice to review a batch first when a launch has over 100 assets to draft, see the card's Notes) | S32c, S27d | **review the launch flow on MockLLM** |
-| S36 | Review state machine and approvals by the approver role (moved from M5) | todo | S32c | confirm the transition rules |
+| S16c | Open launches: every signed-in person sees and works on every launch; near matches need a choice (ADR-0011, from checkpoint L1 feedback) | done | S27f | |
+| S36 | Review state machine and approvals by the approver role (moved from M5) | todo | S32c | confirm the transition rules, and whether an approver must be on the launch team |
 | S38b | Review in the app: approve, request changes, reopen, "Ready for my review" (moved from M5) | todo | S36, S27f | |
 | S37 | Freshness: impact and severity, Keep current draft, Defer, Update with what changed (moved from M5) | todo | S36, S17c | **set the severity thresholds** |
 | S38c | Freshness in the app: severity on the board, import impact, keep, defer, selective update | todo | S37, S38b | |
 | S46a | Team launch demo story, seed and multi-user e2e (**checkpoint L2**) | todo | S38c | **review; approve an optional small real Bedrock run** |
 
-**ML order:** S16b → S27b → S17b → S17c → S27d → S32c → S27f (checkpoint L1) → S36 → S38b → S37 → S38c → S46a (checkpoint L2). Each backend step is followed by its frontend step, so every slice can be seen working. Not in ML: per-asset assignment, "since your last visit", co-approvers, trigger switches, gate decisions (S18) and judges (S35). Catalog work (`/add-asset-type` for the 17 undefined types) can run in parallel at any time; the planner lists an undefined type as "not defined yet".
+**ML order:** S16b → S27b → S17b → S17c → S27d → S32c → S27f (checkpoint L1) → S16c → S36 → S38b → S37 → S38c → S46a (checkpoint L2). Each backend step is followed by its frontend step, so every slice can be seen working. Not in ML: per-asset assignment, "since your last visit", co-approvers, trigger switches, gate decisions (S18) and judges (S35). Catalog work (`/add-asset-type` for the 17 undefined types) can run in parallel at any time; the planner lists an undefined type as "not defined yet".
 
 ## M3: Progressive product context (outline; the MV steps were carded on 2026-11-30; the rest are written at the M2 review)
 Status of each step: **MV** = built in the generate-first slice, trimmed (see its card); **deferred** = waits behind MV.

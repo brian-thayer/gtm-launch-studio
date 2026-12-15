@@ -343,20 +343,12 @@ class LaunchRepository(Protocol):
         """Newest first (ties by ID). Archived launches only when asked for."""
         ...
 
-    def list_for_user(self, user_id: str, *, include_archived: bool = False) -> list[Launch]:
-        """The launches the user is a member of, newest first."""
-        ...
-
     def rename(self, launch_id: str, name: str, *, at: datetime) -> Launch: ...
 
     def archive(self, launch_id: str, archived_by_user_id: str, *, at: datetime) -> Launch: ...
 
     def members(self, launch_id: str) -> list[LaunchMember]:
         """Owners first, then members, each by when they joined (ties by user ID)."""
-        ...
-
-    def member_launch_ids(self, user_id: str) -> set[str]:
-        """The IDs of every launch (archived too) the user is a member of."""
         ...
 
     def put_member(

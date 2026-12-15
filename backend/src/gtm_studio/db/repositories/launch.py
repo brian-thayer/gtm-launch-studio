@@ -56,17 +56,6 @@ class SqlLaunchRepository:
             query = query.where(LaunchRow.archived_at.is_(None))
         return [_launch(row) for row in self._session.scalars(query)]
 
-    def list_for_user(self, user_id: str, *, include_archived: bool = False) -> list[Launch]:
-        query = (
-            select(LaunchRow)
-            .join(MemberRow, MemberRow.launch_id == LaunchRow.id)
-            .where(MemberRow.user_id == user_id)
-            .order_by(LaunchRow.created_at.desc(), LaunchRow.id)
-        )
-        if not include_archived:
-            query = query.where(LaunchRow.archived_at.is_(None))
-        return [_launch(row) for row in self._session.scalars(query)]
-
     def rename(self, launch_id: str, name: str, *, at: datetime) -> Launch:
         row = self._session.get_one(LaunchRow, launch_id)
         row.name = name
@@ -91,9 +80,6 @@ class SqlLaunchRepository:
             .order_by(owners_first, MemberRow.created_at, MemberRow.user_id)
         )
         return [_member(row) for row in rows]
-
-    def member_launch_ids(self, user_id: str) -> set[str]:
-        return set(self._session.scalars(select(MemberRow.launch_id).where(MemberRow.user_id == user_id)))
 
     def put_member(
         self, launch_id: str, user_id: str, role: MemberRole, added_by_user_id: str, *, at: datetime

@@ -347,9 +347,9 @@ export function ahaHandlers(calls: Call[] = []): HttpHandler[] {
 
 /** What the launch endpoints answer. A test changes it (or a handler does) to move the state forward. */
 export interface LaunchWorld {
-  /** `GET /api/launches`: the launches the signed-in person belongs to (archived ones are left out). */
+  /** `GET /api/launches`: every launch (archived ones are left out). */
   launches: Launch[];
-  /** `GET /api/launches/:id`, by launch ID. A launch with no entry answers 404, as it does to a non-member. */
+  /** `GET /api/launches/:id`, by launch ID. A launch with no entry answers 404, as an unknown launch does. */
   details: Record<string, LaunchDetail>;
   /** `GET /api/solutions`: every solution the person can open, in a launch or not. */
   solutions: Solution[];

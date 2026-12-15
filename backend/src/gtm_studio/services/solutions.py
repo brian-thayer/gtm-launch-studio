@@ -15,7 +15,6 @@ from gtm_studio.domain.errors import ConflictError, InvalidInputError, NotFoundE
 from gtm_studio.domain.identity import Actor, Permission
 from gtm_studio.domain.solution import SOLUTION_ENTITY, Solution, clean_name_and_description
 from gtm_studio.services.catalog import CatalogService
-from gtm_studio.services.launches import LaunchAccess
 from gtm_studio.services.ports import UnitOfWork, UnitOfWorkFactory
 
 
@@ -63,21 +62,20 @@ class SolutionService:
             )
         return solution
 
-    def get(self, solution_id: str, *, actor: Actor | None = None) -> Solution:
-        """Raises ``NotFoundError`` for an unknown ID, and for a solution in a launch ``actor`` isn't a member
-        of. ``actor=None`` skips that check: it is for internal callers, never for a request."""
+    def get(self, solution_id: str) -> Solution:
+        """Raises ``NotFoundError`` for an unknown ID. Launches are open (ADR-0011), so any signed-in person
+        may read any solution."""
         with self._uow_factory() as uow:
             solution = uow.solutions.get(solution_id)
             if solution is None:
                 raise NotFoundError("no such solution")
-            LaunchAccess.require(uow, actor, solution)
         return solution
 
     def list_for_actor(self, actor: Actor) -> list[Solution]:
-        """The solutions this person may see, newest first: those in no launch (open, as before launches) and
-        those in a launch they belong to. An admin sees every one (ADR-0010)."""
+        """Every solution, newest first: launches are open to every signed-in person (ADR-0011), and so is a
+        solution in no launch."""
         with self._uow_factory() as uow:
-            return LaunchAccess.visible(uow, actor, uow.solutions.list_all())
+            return uow.solutions.list_all()
 
     def set_tier(self, actor: Actor, solution_id: str, tier_key: str) -> Solution:
         """Set the solution's tier to a key of the loaded catalog and audit the old and new value. Setting
@@ -89,7 +87,6 @@ class SolutionService:
             solution = uow.solutions.get(solution_id)
             if solution is None:
                 raise NotFoundError("no such solution")
-            LaunchAccess.require(uow, actor, solution)
             return set_tier_in(uow, actor, solution, tier_key, self._clock())
 
     def set_optional_asset(self, actor: Actor, solution_id: str, asset_key: str, opted_in: bool) -> bool:
@@ -108,7 +105,6 @@ class SolutionService:
             solution = uow.solutions.get(solution_id)
             if solution is None:
                 raise NotFoundError("no such solution")
-            LaunchAccess.require(uow, actor, solution)
             if solution.tier_key is None:
                 raise ConflictError("set the solution's tier first: optional assets belong to a tier")
             if not any(tier.key == solution.tier_key for tier in catalog.tiers.tiers):

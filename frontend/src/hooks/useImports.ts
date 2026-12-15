@@ -5,7 +5,7 @@ import { launchKey } from "@/hooks/useLaunches";
 // Under the launch's own key, so the launches' prefix invalidation after an import refreshes them too.
 const importsKey = (launchId: string) => [...launchKey(launchId), "imports"];
 
-/** `GET /api/launches/{id}/imports`: the launch's Aha! imports, newest first. A non-member gets a 404. */
+/** `GET /api/launches/{id}/imports`: the launch's Aha! imports, newest first. An unknown launch gets a 404. */
 export function useLaunchImports(launchId: string) {
   return useQuery({
     queryKey: importsKey(launchId),

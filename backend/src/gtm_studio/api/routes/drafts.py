@@ -68,7 +68,7 @@ def render_draft(
     format but Markdown says it is a draft that nobody has approved. A PDF needs Microsoft Edge on the server
     (503 without it), and only a few print at once: a busy server waits a few seconds, then answers 503 with
     `Retry-After`."""
-    found = drafts.get_version(version_id, actor=actor)
+    found = drafts.get_version(version_id)
     if found.family is None:
         raise NotFoundError("this asset type is no longer in the catalog")
     item = RenderInput.from_version(

@@ -92,8 +92,19 @@ const toMatch = async (opened: Opened) => {
   await upload(opened);
   return next(opened, "Match launches");
 };
+/**
+ * A near match has no default (ADR-0011): Next stays off until the person sets it. Most tests want what
+ * the wizard did before, a new launch, so this sets every group that is still undecided to that.
+ */
+async function decideUndecided(opened: Opened, match: HTMLElement) {
+  for (const select of within(match).queryAllByRole("combobox")) {
+    if ((select as HTMLSelectElement).value === "") {
+      await opened.user.selectOptions(select, "create");
+    }
+  }
+}
 const toReview = async (opened: Opened) => {
-  await toMatch(opened);
+  await decideUndecided(opened, await toMatch(opened));
   return next(opened, "Review solutions");
 };
 const toConfirm = async (opened: Opened) => {
@@ -282,8 +293,10 @@ describe("ImportWizard: match launches", () => {
     // R1 2027 is a near match: a suggestion and a warning, but not an automatic merge.
     expect(within(groups[1]!).getByText("Naming warning")).toBeInTheDocument();
     expect(within(groups[1]!).getByText("Looks like R1.2027")).toBeInTheDocument();
-    expect(launchSelect(dialog, "R1 2027")).toHaveValue("create");
+    // It has no default: the select asks for a choice, and Next waits for it.
+    expect(launchSelect(dialog, "R1 2027")).toHaveValue("");
     expect(within(groups[1]!).getByRole("option", { name: "Create launch R1 2027" })).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Next" })).toBeDisabled();
 
     // An off-pattern name warns and defaults to a new launch.
     expect(within(groups[2]!).getByText("Naming warning")).toBeInTheDocument();
@@ -347,20 +360,50 @@ describe("ImportWizard: match launches", () => {
     expect(within(dialog).getByText(/Every group is set to skip/)).toBeInTheDocument();
   });
 
-  it("says a matched launch is one the person isn't in, and skips it", async () => {
-    const group = {
-      ...launchPreview.groups[0]!,
-      member: false,
-      default_target: "skip" as const,
-    };
-    const opened = await open({
-      world: importWorld({
-        preview: { ...launchPreview, groups: [group, ...launchPreview.groups.slice(1)] },
-      }),
-    });
+  it("won't go on until a near match is set, and says which one", async () => {
+    const opened = await open();
     const dialog = await toMatch(opened);
-    expect(launchSelect(dialog, "R1.2027")).toHaveValue("skip");
-    expect(within(dialog).getByText(/Matches R1\.2027, which you are not in/)).toBeInTheDocument();
+
+    expect(launchSelect(dialog, "R1 2027")).toHaveValue("");
+    expect(within(dialog).getByRole("button", { name: "Next" })).toBeDisabled();
+    expect(within(dialog).getByRole("status")).toHaveTextContent(
+      "Choose a launch, create one or skip for R1 2027.",
+    );
+    // The disabled button points at that line, so a screen reader hears why it is off.
+    expect(within(dialog).getByRole("button", { name: "Next" })).toHaveAccessibleDescription(
+      /Choose a launch, create one or skip for R1 2027/,
+    );
+
+    // Any answer counts: a new launch, skipping it, or the launch it looks like.
+    for (const choice of ["create", "skip", `launch:${launchFixture.id}`]) {
+      await opened.user.selectOptions(launchSelect(dialog, "R1 2027"), choice);
+      expect(within(dialog).getByRole("button", { name: "Next" })).toBeEnabled();
+      expect(within(dialog).queryByText(/Choose a launch, create one or skip/)).toBeNull();
+    }
+  });
+
+  it("sends the choice made for a near match, not a default", async () => {
+    const opened = await open();
+    const match = await toMatch(opened);
+    await opened.user.selectOptions(launchSelect(match, "R1 2027"), "skip");
+    await next(opened, "Review solutions");
+    const confirm = await next(opened, "Ready to import");
+    await opened.user.click(
+      within(confirm).getByRole("button", { name: /^Import \d+ solutions?$/ }),
+    );
+    await screen.findByRole("dialog", { name: "What this import changed" });
+
+    const [call] = callsTo(opened.calls, "/api/aha/launch-import");
+    const groups = (call!.body as { groups: Array<{ aha_value: string; target: unknown }> }).groups;
+    expect(groups.find((group) => group.aha_value === "R1 2027")?.target).toBe("skip");
+  });
+
+  it("matches a launch the person is not on the team of, like any other", async () => {
+    // Every launch is open to every signed-in person (ADR-0011): the group goes to the launch it names.
+    const opened = await open({ me: patMe });
+    const dialog = await toMatch(opened);
+    expect(launchSelect(dialog, "R1.2027")).toHaveValue(`launch:${launchFixture.id}`);
+    expect(within(dialog).queryByText(/which you are not in/)).toBeNull();
   });
 });
 
@@ -448,6 +491,7 @@ describe("ImportWizard: review solutions", () => {
       `launch:${otherLaunchFixture.id}`,
     );
     await opened.user.selectOptions(launchSelect(match, "R2.2027"), `launch:${launchFixture.id}`);
+    await decideUndecided(opened, match);
     const dialog = await next(opened, "Review solutions");
 
     const scheduled = within(dialog).getByRole("row", { name: /Scheduled report email/ });
@@ -921,6 +965,7 @@ describe("ImportWizard: keyboard and headings", () => {
 
     const match = await next(opened, "Match launches");
     expect(within(match).getByRole("heading", { name: "Match launches" })).toHaveFocus();
+    await decideUndecided(opened, match);
     const review = await next(opened, "Review solutions");
     expect(within(review).getByRole("heading", { name: "Review solutions" })).toHaveFocus();
     const confirm = await next(opened, "Ready to import");

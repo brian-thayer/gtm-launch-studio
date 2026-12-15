@@ -67,14 +67,17 @@ def test_both_endpoints_need_a_session(client: TestClient) -> None:
     assert client.get("/api/launches/x/imports/y/changes").status_code == 401
 
 
-def test_a_non_member_gets_404_for_the_launchs_imports_and_changes(login_as: LoginAs) -> None:
-    pmm, stranger, viewer = login_as("pmm"), login_as("product"), login_as("viewer")
+def test_anyone_reads_the_launchs_imports_and_changes_and_an_unknown_launch_is_404(
+    login_as: LoginAs,
+) -> None:
+    pmm, off_team, viewer = login_as("pmm"), login_as("product"), login_as("viewer")
     launch_id, import_id = first_import(pmm, row(1))
 
-    for client in (stranger, viewer):
-        assert client.get(f"/api/launches/{launch_id}/imports").status_code == 404
-        assert client.get(f"/api/launches/{launch_id}/imports/{import_id}/changes").status_code == 404
-    assert pmm.get(f"/api/launches/{launch_id}/imports").status_code == 200
+    for client in (pmm, off_team, viewer):  # open to every signed-in person (ADR-0011)
+        assert client.get(f"/api/launches/{launch_id}/imports").status_code == 200
+        assert client.get(f"/api/launches/{launch_id}/imports/{import_id}/changes").status_code == 200
+    missing = "99999999-9999-4999-8999-999999999999"
+    assert off_team.get(f"/api/launches/{missing}/imports").status_code == 404
 
 
 def test_a_member_who_is_a_viewer_reads_them_and_an_admin_always_can(login_as: LoginAs) -> None:

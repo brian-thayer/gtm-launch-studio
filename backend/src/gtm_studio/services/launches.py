@@ -1,10 +1,10 @@
-"""Launches: a team's container of solutions, with members, access and Aha! name aliases (S16b, ADR-0010).
+"""Launches: a team's container of solutions, with a team and Aha! name aliases (S16b, ADR-0010, ADR-0011).
 
-**Access is by membership and is enforced here, never in a router or the UI** (invariant 4's neighbour).
-``LaunchAccess.require`` is called wherever a service loads a solution for a person: a solution in no launch
-is open as before, a member works on it according to their global roles, and a stranger gets the same
-``NotFoundError`` as for a solution that doesn't exist. An admin is always allowed. Managing a launch (its
-name, members and aliases, and moving solutions in or out) needs an owner or an admin.
+**Launches are open** (S16c, ADR-0011): every signed-in person sees every launch and its solutions, and what
+they may change is decided by their global role, as for a solution in no launch. **Managing a launch is not
+open and is enforced here, never in a router or the UI**: its name, team and aliases, and moving solutions in
+or out, need an owner or an admin (``LaunchAccess.require_manage``). Membership is the launch's team, not a
+way in.
 
 A launch name that breaks the naming pattern only earns a warning (``domain/launch_naming.py``); a name or an
 alias another launch already holds is refused, because an import must have one answer. Every change is
@@ -18,7 +18,7 @@ from datetime import date, datetime
 from gtm_studio.domain.audit import AuditAction
 from gtm_studio.domain.clock import utcnow
 from gtm_studio.domain.errors import ConflictError, InvalidInputError, NotFoundError, NotPermittedError
-from gtm_studio.domain.identity import ADMIN_ROLE, Actor, Permission
+from gtm_studio.domain.identity import Actor, Permission
 from gtm_studio.domain.launch import (
     ALIAS_MAX_CHARS,
     LAUNCH_ENTITY,
@@ -29,7 +29,6 @@ from gtm_studio.domain.launch import (
     LaunchMember,
     MemberRole,
     MemberView,
-    can_access,
     can_manage,
 )
 from gtm_studio.domain.launch_naming import NameWarning, NamingRules, name_warnings, normalize
@@ -47,41 +46,23 @@ _NOT_A_MANAGER = "only an owner of the launch or an admin may do that"
 
 
 class LaunchAccess:
-    """Who may see and manage a launch and its solutions. Every method runs inside the caller's unit of
-    work, so the check and the change that follows it see the same membership."""
-
-    @staticmethod
-    def require(uow: UnitOfWork, actor: Actor | None, solution: Solution) -> None:
-        """``NotFoundError`` ("no such solution") when ``solution`` is in a launch ``actor`` isn't a member
-        of. Nothing for a solution in no launch, for an admin, and for ``actor=None`` (a background job or
-        the command line, which act as the system)."""
-        if actor is None or solution.launch_id is None or ADMIN_ROLE in actor.roles:
-            return
-        if not can_access(actor, uow.launches.members(solution.launch_id)):
-            raise NotFoundError("no such solution")
-
-    @staticmethod
-    def visible(uow: UnitOfWork, actor: Actor, solutions: Iterable[Solution]) -> list[Solution]:
-        """The solutions ``actor`` may see: those in no launch and those in a launch they belong to (an admin
-        sees every one). The order is kept."""
-        if ADMIN_ROLE in actor.roles:
-            return list(solutions)
-        mine = uow.launches.member_launch_ids(actor.id)
-        return [s for s in solutions if s.launch_id is None or s.launch_id in mine]
+    """Who may manage a launch. Reading and working on one is open (ADR-0011). Every method runs inside the
+    caller's unit of work, so the check and the change that follows it see the same team."""
 
     @staticmethod
     def require_launch(uow: UnitOfWork, actor: Actor, launch_id: str) -> tuple[Launch, list[LaunchMember]]:
-        """The launch and its members, for a member or an admin. ``NotFoundError`` for an unknown launch and
-        for one ``actor`` isn't in: the answer doesn't tell the two apart."""
+        """The launch and its team. ``NotFoundError`` only for an unknown launch. Every signed-in person may
+        read a launch, so ``actor`` is not checked: it is here so that this and
+        ``require_manage`` read alike."""
         launch = uow.launches.get(launch_id)
-        members = uow.launches.members(launch_id) if launch is not None else []
-        if launch is None or not can_access(actor, members):
+        if launch is None:
             raise NotFoundError(NO_LAUNCH)
-        return launch, members
+        return launch, uow.launches.members(launch_id)
 
     @staticmethod
     def require_manage(uow: UnitOfWork, actor: Actor, launch_id: str) -> tuple[Launch, list[LaunchMember]]:
-        """Like ``require_launch``, and ``NotPermittedError`` for a member who is not an owner."""
+        """Like ``require_launch``, and ``NotPermittedError`` (403) for anyone who is not an owner of the
+        launch or an admin: the launch is no secret, so there is nothing to hide with a 404."""
         launch, members = LaunchAccess.require_launch(uow, actor, launch_id)
         if not can_manage(actor, members):
             raise NotPermittedError(_NOT_A_MANAGER)
@@ -127,8 +108,8 @@ class LaunchService:
 
     def rename(self, actor: Actor, launch_id: str, name: str) -> list[NameWarning]:
         """Rename the launch (an owner or an admin). Returns the warnings for the new name. The same name
-        changes and audits nothing. Errors as ``create``, plus ``NotFoundError`` for an unknown launch or one
-        ``actor`` isn't in, and ``NotPermittedError`` for a member who isn't an owner."""
+        changes and audits nothing. Errors as ``create``, plus ``NotFoundError`` for an unknown launch and
+        ``NotPermittedError`` for anyone who isn't an owner or an admin."""
         _require_writer(actor)
         name, _ = clean_name_and_description(name, None)
         with self._uow_factory() as uow:
@@ -162,16 +143,13 @@ class LaunchService:
         return archived
 
     def list_for_actor(self, actor: Actor, *, include_archived: bool = False) -> list[Launch]:
-        """The launches ``actor`` belongs to, newest first; an admin sees every launch. Archived launches only
-        when asked for."""
+        """Every launch, newest first (they are open to every signed-in person, ADR-0011). Archived launches
+        only when asked for."""
         with self._uow_factory() as uow:
-            if ADMIN_ROLE in actor.roles:
-                return uow.launches.list_all(include_archived=include_archived)
-            return uow.launches.list_for_user(actor.id, include_archived=include_archived)
+            return uow.launches.list_all(include_archived=include_archived)
 
     def get(self, actor: Actor, launch_id: str) -> LaunchDetail:
-        """The launch with its members, aliases and name warnings. ``NotFoundError`` for an unknown launch
-        and for one ``actor`` isn't a member of (an admin may read any)."""
+        """The launch with its team, aliases and name warnings. ``NotFoundError`` for an unknown launch."""
         with self._uow_factory() as uow:
             launch, members = LaunchAccess.require_launch(uow, actor, launch_id)
             labels = role_labels_by_key(uow)
@@ -270,7 +248,7 @@ class LaunchService:
     def create_solution_in(
         self, actor: Actor, launch_id: str, name: str, description: str | None = None
     ) -> Solution:
-        """A new solution with no tier and no context, inside the launch (any member with ``context:write``).
+        """A new solution with no tier and no context, inside the launch (anyone with ``context:write``).
         Audited as ``solution.created``, with the launch in its details."""
         _require_writer(actor)
         name, description = clean_name_and_description(name, description)
@@ -291,8 +269,8 @@ class LaunchService:
     def move_solution(self, actor: Actor, solution_id: str, launch_id: str | None) -> Solution:
         """Put a solution in a launch, take it out (``launch_id`` None) or move it between two. It needs
         ``context:write`` and manage rights (owner or admin) on every launch it leaves or enters. Moving it to
-        where it already is changes and audits nothing. ``NotFoundError`` for an unknown solution or launch,
-        or one ``actor`` may not see; ``NotPermittedError`` for a member who isn't an owner."""
+        where it already is changes and audits nothing. ``NotFoundError`` for an unknown solution or launch;
+        ``NotPermittedError`` for anyone who isn't an owner of each launch involved, or an admin."""
         _require_writer(actor)
         with self._uow_factory() as uow:
             solution = uow.solutions.get(solution_id)
@@ -374,7 +352,6 @@ def move_solution_in(
     uow: UnitOfWork, actor: Actor, solution: Solution, launch_id: str | None, now: datetime
 ) -> Solution:
     """``LaunchService.move_solution`` inside ``uow``, for a solution the caller has loaded."""
-    LaunchAccess.require(uow, actor, solution)
     if solution.launch_id == launch_id:
         return solution
     if solution.launch_id is not None:

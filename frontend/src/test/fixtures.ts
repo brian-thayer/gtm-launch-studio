@@ -731,7 +731,7 @@ const exactGroup = (value: string, launch: Launch, rowCount: number): LaunchPrev
   conforms: true,
   match: { kind: "exact", launch_id: launch.id, launch_name: launch.name, suggestion: null },
   default_target: { launch_id: launch.id },
-  member: true,
+  needs_choice: false,
 });
 
 /**
@@ -762,8 +762,8 @@ export const launchPreview: LaunchPreview = {
         launch_name: launchFixture.name,
         suggestion: launchFixture.name,
       },
-      default_target: { create: { name: "R1 2027" } },
-      member: true,
+      default_target: "skip",
+      needs_choice: true,
     },
     {
       aha_value: "WF-R-5 2027 R!",
@@ -772,7 +772,7 @@ export const launchPreview: LaunchPreview = {
       conforms: false,
       match: { kind: "none", launch_id: null, launch_name: null, suggestion: null },
       default_target: { create: { name: "WF-R-5 2027 R!" } },
-      member: true,
+      needs_choice: false,
     },
     {
       aha_value: "Parking lot",
@@ -781,7 +781,7 @@ export const launchPreview: LaunchPreview = {
       conforms: false,
       match: { kind: "non_launch", launch_id: null, launch_name: null, suggestion: null },
       default_target: "skip",
-      member: true,
+      needs_choice: false,
     },
     {
       aha_value: "",
@@ -790,7 +790,7 @@ export const launchPreview: LaunchPreview = {
       conforms: false,
       match: { kind: "none", launch_id: null, launch_name: null, suggestion: null },
       default_target: "skip",
-      member: true,
+      needs_choice: false,
     },
     exactGroup("R2.2027", otherLaunchFixture, 1),
   ],

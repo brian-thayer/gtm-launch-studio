@@ -1,7 +1,7 @@
 """``/api/launches/{id}/imports``: what Aha! imports did to a launch (S17c, ADR-0010).
 
-Read-only. The imports themselves are made by ``/api/aha/launch-import``. Routers only map: the membership
-check is the service's, so a non-member gets a 404 that doesn't say whether the launch exists.
+Read-only. The imports themselves are made by ``/api/aha/launch-import``. Routers only map. Launches are
+open to every signed-in person (ADR-0011): the only 404 is for a launch or import that doesn't exist.
 """
 
 from typing import Annotated, Any
@@ -18,9 +18,9 @@ router = APIRouter(prefix="/launches", tags=["imports"])
 Reader = Annotated[Actor, Depends(require(Permission.SOLUTION_READ))]
 LaunchId = Annotated[str, Path(max_length=36)]
 ImportId = Annotated[str, Path(max_length=36)]
-NO_LAUNCH: dict[int | str, dict[str, Any]] = {404: {"description": "No such launch, or you are not in it."}}
+NO_LAUNCH: dict[int | str, dict[str, Any]] = {404: {"description": "No such launch."}}
 NO_IMPORT: dict[int | str, dict[str, Any]] = {
-    404: {"description": "No such launch or import, an import that did not touch it, or you are not in it."}
+    404: {"description": "No such launch or import, or an import that did not touch the launch."}
 }
 
 

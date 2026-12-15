@@ -16,7 +16,13 @@ import {
 import { useLaunch, useLaunches } from "@/hooks/useLaunches";
 import { useMe } from "@/hooks/useMe";
 import { canManageLaunch } from "@/lib/launches";
-import { groupName, targetFromValue, targetValue, type GroupChoice } from "@/lib/imports";
+import {
+  groupName,
+  NO_CHOICE,
+  targetFromValue,
+  targetValue,
+  type GroupChoice,
+} from "@/lib/imports";
 
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
@@ -75,7 +81,7 @@ function GroupRow({
   // launch it goes to, and a tick given for another launch must not follow the group to one the person
   // doesn't own: the box would look unticked while the import still asked for it, and the API refuses it.
   const retarget = (next: GroupChoice["target"]) =>
-    onChange({ ...choice, target: next, saveAlias: false });
+    onChange({ ...choice, target: next, saveAlias: false, pending: false });
   const name = groupName(group);
   const { match } = group;
   // A value that is not a launch name (a backlog bucket or a blank) has no launch to warn about.
@@ -85,10 +91,9 @@ function GroupRow({
     (match.kind === "exact" || match.kind === "alias") &&
     match.launch_id === target.launchId;
   const suggest =
-    match.kind === "near" && match.launch_id && match.launch_name && group.member
+    match.kind === "near" && match.launch_id && match.launch_name
       ? { launchId: match.launch_id, name: match.launch_name }
       : null;
-  const outsider = match.launch_name && !group.member ? match.launch_name : null;
 
   return (
     <TableRow>
@@ -110,9 +115,14 @@ function GroupRow({
       <TableCell className="min-w-64 space-y-2 align-top whitespace-normal">
         <Select
           aria-label={`Select a launch for ${name}`}
-          value={targetValue(target)}
+          value={choice.pending ? NO_CHOICE : targetValue(target)}
           onChange={(event) => retarget(targetFromValue(event.target.value, group))}
         >
+          {choice.pending && (
+            <option value={NO_CHOICE} disabled>
+              Choose a launch
+            </option>
+          )}
           {launches.data?.map((launch) => (
             <option key={launch.id} value={`launch:${launch.id}`}>
               {launch.name}
@@ -132,11 +142,6 @@ function GroupRow({
             >
               Use {suggest.name}
             </Button>
-          </p>
-        )}
-        {outsider && (
-          <p className="text-sm text-muted-foreground">
-            Matches {outsider}, which you are not in. Ask its owner to add you.
           </p>
         )}
         {target.kind === "launch" && group.normalized !== "" && !alreadyKnown && (

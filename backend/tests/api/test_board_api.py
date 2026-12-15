@@ -124,21 +124,34 @@ def test_an_unknown_launch_is_a_404_for_all_three(login_as: LoginAs) -> None:
     assert pmm.get(f"/api/launches/{MISSING_ID}/activity").status_code == 404
 
 
-def test_a_non_member_gets_404_for_the_board_generate_and_activity_and_nothing_is_revealed(
+def test_someone_off_the_team_reads_the_board_and_activity_and_drafts_with_the_permission(
     login_as: LoginAs, migrated_engine: Engine
 ) -> None:
-    pmm, product = login_as("pmm"), login_as("product")
+    pmm, product = login_as("pmm"), login_as("product")  # product is not on the launch's team
     launch_id = _import_launch(pmm, 3)
 
     board = product.get(f"/api/launches/{launch_id}/board")
+    activity = product.get(f"/api/launches/{launch_id}/activity")
     dry = _generate(product, launch_id, dry_run=True)
     real = _generate(product, launch_id)
-    activity = product.get(f"/api/launches/{launch_id}/activity")
 
-    assert [board.status_code, dry.status_code, real.status_code, activity.status_code] == [404] * 4
-    assert all(launch_id not in r.text for r in (board, dry, real, activity))
-    assert _job_count(migrated_engine) == 0
-    assert product.get("/api/launches").json() == []  # and the list leaves it out
+    assert [board.status_code, activity.status_code, dry.status_code, real.status_code] == [
+        200,
+        200,
+        200,
+        202,
+    ]
+    assert real.json()["total"] == dry.json()["total"]
+    assert _job_count(migrated_engine) == real.json()["total"]
+    assert [launch["id"] for launch in product.get("/api/launches").json()] == [launch_id]
+
+
+def test_an_unknown_launch_is_404_for_the_board_generate_and_activity(login_as: LoginAs) -> None:
+    pmm = login_as("pmm")
+
+    assert pmm.get(f"/api/launches/{MISSING_ID}/board").status_code == 404
+    assert pmm.get(f"/api/launches/{MISSING_ID}/activity").status_code == 404
+    assert _generate(pmm, MISSING_ID, dry_run=True).status_code == 404
 
 
 def test_a_viewer_who_is_a_member_reads_but_cannot_generate(
