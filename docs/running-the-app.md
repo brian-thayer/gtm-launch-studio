@@ -31,9 +31,9 @@ uv run gtm seed demo-launch --draft   # the same, and queue the drafts for the t
 
 It is safe to run again. `--draft` only queues jobs: the worker window writes them, with `MockLLM` unless you have set `GTM_LLM_PROVIDER`. Then sign in as Priya (the importer), Pat (product) or Val (a viewer) and open a launch from the home page.
 
-Two things to know when you play the story's second half. `--draft` queues one job set per solution that has a tier, so on the real catalog it is about 22 jobs (the launch-wide cap of 25 applies to "Draft missing assets", not to the seed). And after you import `fixtures/demo/aha/aha_launch_v2.xlsx`, running the seed again imports v1 over it: a row matches its solution by Aha! Solution ID, so DEMO-103A goes back to DEMO-103, and the solution that moved is left where it is, because a move needs a person to confirm it.
+Two things to know when you play the story's second half. `--draft` queues one job set per solution that has a tier, so on the real catalog it is about 22 jobs (the launch-wide cap of 25 applies to "Draft missing assets", not to the seed). And after you import `fixtures/demo/aha/aha_launch_v2.xlsx`, running the seed again imports v1 over it: a row matches its solution by Aha! Solution ID, so DEMO-103A goes back to DEMO-103 and the solution that moved goes back to its launch.
 
-To see what a change in Aha! does, open launch `R1.2027`, select **Import from Aha!** and choose `fixtures/demo/aha/aha_launch_v2.xlsx`: tick **Move to this launch** for Bulk edit, and read the result on the launch's Imports tab. The seed and the API must use the same catalog folder, and the real catalog has different asset types and approvers than the demo one.
+To see what a change in Aha! does, open launch `R1.2099`, select **Import from Aha!** and choose `fixtures/demo/aha/aha_launch_v2.xlsx`: tick **Move to this launch** for Bulk edit, and read the result on the launch's Imports tab. The demo launches are named `R1.2099`, `R2.2099` and `Demo pilot 2099` so that they never match a real launch, and the seed stops with a message, before it writes anything, when a launch it would use is not its own (Priya isn't its owner, or it holds other solutions). The seed and the API must use the same catalog folder, and the real catalog has different asset types and approvers than the demo one.
 
 ## Stop everything
 

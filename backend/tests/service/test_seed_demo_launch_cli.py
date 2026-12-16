@@ -34,7 +34,7 @@ def test_seed_demo_launch_is_idempotent(migrated_engine: Engine, db_session: Ses
     first = runner.invoke(app, ["seed", "demo-launch"])
     assert first.exit_code == 0, first.output
     assert (
-        "demo launch: 3 launches created, 6 solutions in 3 launches (R1.2027, R2.2027, WF-R-5 2027 R!), "
+        "demo launch: 3 launches created, 6 solutions in 3 launches (Demo pilot 2099, R1.2099, R2.2099), "
         "2 rows skipped, 9 team members added, 3 tiers set"
     ) in first.output
     assert "queued" not in first.output
@@ -43,7 +43,7 @@ def test_seed_demo_launch_is_idempotent(migrated_engine: Engine, db_session: Ses
     second = runner.invoke(app, ["seed", "demo-launch"])
     assert second.exit_code == 0, second.output
     assert (
-        "demo launch: 0 launches created, 6 solutions in 3 launches (R1.2027, R2.2027, WF-R-5 2027 R!), "
+        "demo launch: 0 launches created, 6 solutions in 3 launches (Demo pilot 2099, R1.2099, R2.2099), "
         "2 rows skipped, 0 team members added, 0 tiers set"
     ) in second.output
 

@@ -15,12 +15,13 @@ from gtm_studio.domain.aha_launch import (
     MAX_PAGE_SIZE,
     GroupChoice,
     LaunchImportRequest,
+    LaunchPreview,
     RowChoice,
 )
 from gtm_studio.domain.demo import DemoStory
 from gtm_studio.domain.errors import InvalidInputError, NotFoundError, NotPermittedError
 from gtm_studio.domain.identity import Actor
-from gtm_studio.domain.launch import MEMBER
+from gtm_studio.domain.launch import MEMBER, can_manage
 from gtm_studio.domain.review import can_set_tier
 from gtm_studio.domain.solution import Solution
 from gtm_studio.services.aha import AhaImportService
@@ -79,8 +80,9 @@ class DemoLaunchSeeder:
         with ``draft``, queue every plannable asset that has no draft for each solution that has a tier.
         ``NotFoundError`` for a person the story names who is not a user (seed the dev users first).
         ``InvalidInputError`` before anything is written when the story gives tiers and nobody in it may set
-        one. The importer must own the launches the file names: a launch someone else made can't be given the
-        team, and that is reported after the import has committed (a second run finishes the rest)."""
+        one, and when the import would touch a launch that is not the demo's own (see
+        ``_refuse_launches_that_are_not_the_demos``): one the importer can't manage, or one that holds
+        solutions that are not in the export."""
         importer = self._actor(story.importer_email)
         members = [self._actor(email) for email in story.member_emails]
         setter = self._tier_setter([importer, *members]) if story.tier_ranks else None
@@ -101,13 +103,20 @@ class DemoLaunchSeeder:
             # The import would refuse these rows itself, but never hears about them: they aren't sent.
             listed = "; ".join(f"{row.aha_reference or row.label}: {row.blocked_reason}" for row in blocked)
             warnings.append(f"not imported, because the app blocks {len(blocked)} of its rows: {listed}")
+        self._refuse_launches_that_are_not_the_demos(importer, preview)
         imported = self._imports.launch_import(
             importer,
             LaunchImportRequest(
                 blob_key=preview.blob_key,
                 sheet=preview.sheet,
                 groups=[GroupChoice(group.aha_value, group.default_target) for group in preview.groups],
-                rows=[RowChoice(row.index) for row in preview.rows if row.blocked_reason is None],
+                # Every launch a row touches has passed the check above, so a demo solution that sits in
+                # another demo launch (or in none) goes where the export puts it.
+                rows=[
+                    RowChoice(row.index, confirm_move=True)
+                    for row in preview.rows
+                    if row.blocked_reason is None
+                ],
             ),
         )
 
@@ -156,6 +165,57 @@ class DemoLaunchSeeder:
         )
 
     # ------------------------------------------------------------------ pieces
+    def _refuse_launches_that_are_not_the_demos(self, importer: Actor, preview: LaunchPreview) -> None:
+        """Stop before anything is written when the import would touch a launch that isn't the demo's own.
+
+        A launch is the demo's own when the importer may manage it (so the team can be added) and it holds
+        only solutions that are in this export. Two kinds of launch are looked at: the existing launches the
+        groups go to (a demo name that is also a real launch's name matches it) and the launches the export's
+        solutions sit in now (a demo solution that was moved into a real launch would be moved out again).
+        Without this the import commits and the team step then fails half way, or demo rows land in a real
+        launch."""
+        targets = {
+            group.default_target.launch_id
+            for group in preview.groups
+            if group.default_target.kind == "launch" and group.default_target.launch_id
+        }
+        sitting_in = {row.current_launch_id for row in preview.rows if row.current_launch_id}
+        launch_ids = targets | sitting_in
+        if not launch_ids:
+            return
+        in_export = {row.aha_solution_id for row in preview.rows if row.aha_solution_id}
+        with self._uow_factory() as uow:
+            names = {launch.id: launch.name for launch in uow.launches.list_all()}
+            may_manage = {i: can_manage(importer, uow.launches.members(i)) for i in launch_ids}
+            held = uow.solutions.list_for_launches(launch_ids)
+        problems: list[str] = []
+        for launch_id in sorted(launch_ids, key=lambda i: names.get(i, i)):
+            others = sum(1 for s in held if s.launch_id == launch_id and s.aha_solution_id not in in_export)
+            reasons: list[str] = []
+            if not may_manage[launch_id]:
+                reasons.append(f"{importer.display_name} is not an owner of it")
+            if others:
+                many = others != 1
+                reasons.append(
+                    f"it holds {others} solution{'s' if many else ''} that {'are' if many else 'is'} "
+                    "not in this export"
+                )
+            if reasons:
+                here = [
+                    row.aha_reference or row.label
+                    for row in preview.rows
+                    if row.current_launch_id == launch_id
+                ]
+                inside = f"; in it from this export: {', '.join(here)}" if here else ""
+                problems.append(f"{names.get(launch_id, launch_id)} ({' and '.join(reasons)}{inside})")
+        if problems:
+            raise InvalidInputError(
+                "the demo seed only works in launches of its own, and it found: "
+                + "; ".join(problems)
+                + ". Nothing was imported. Give the demo launches names no real launch has, move the demo "
+                "solutions out of that launch (an administrator can), or seed a database of its own."
+            )
+
     def _actor(self, email: str) -> Actor:
         with self._uow_factory() as uow:
             user = uow.identity.get_user_by_email(email)

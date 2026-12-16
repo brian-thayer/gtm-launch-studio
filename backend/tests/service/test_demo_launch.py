@@ -27,7 +27,7 @@ from gtm_studio.db.models.audit import AuditEvent
 from gtm_studio.db.models.job import Job
 from gtm_studio.domain.aha_launch import GroupChoice, LaunchImported, LaunchImportRequest, RowChoice
 from gtm_studio.domain.demo import DemoStory
-from gtm_studio.domain.errors import InvalidInputError, NotFoundError, NotPermittedError
+from gtm_studio.domain.errors import InvalidInputError, NotFoundError
 from gtm_studio.domain.identity import Actor
 from gtm_studio.domain.solution import Solution
 from gtm_studio.services.aha import AhaImportService
@@ -143,7 +143,7 @@ TEAM = {"Priya Marketing", "Pat Product", "Peyton Product Enablement", "Sasha Sa
 def test_the_seed_makes_the_launches_the_team_and_three_tiers(world: World, db_session: Session) -> None:
     seeded = world.seed()
 
-    assert seeded.launches == ("R1.2027", "R2.2027", "WF-R-5 2027 R!")
+    assert seeded.launches == ("Demo pilot 2099", "R1.2099", "R2.2099")
     assert (seeded.launches_created, seeded.solutions_imported) == (3, 6)
     assert seeded.rows_skipped == 2  # the two `Parking lot` rows: a backlog value, not a launch
     assert (seeded.members_added, seeded.tiers_set, seeded.jobs_queued) == (9, 3, 0)
@@ -164,9 +164,9 @@ def test_the_importer_owns_the_launches_and_a_backlog_value_is_not_one(world: Wo
     with world.uow_factory() as uow:
         launches = uow.launches.list_all()
     assert {launch.name for launch in launches} == {
-        "R1.2027",
-        "R2.2027",
-        "WF-R-5 2027 R!",
+        "R1.2099",
+        "R2.2099",
+        "Demo pilot 2099",
     }  # no `Parking lot`
     for launch in launches:
         detail = world.launches.get(importer, launch.id)
@@ -179,7 +179,7 @@ def test_a_name_that_breaks_the_pattern_still_makes_a_launch_with_a_warning(worl
     world.seed()
     importer = world.actor(world.story.importer_email)
     with world.uow_factory() as uow:
-        (odd,) = [launch for launch in uow.launches.list_all() if launch.name.startswith("WF-")]
+        (odd,) = [launch for launch in uow.launches.list_all() if launch.name.startswith("Demo")]
 
     warnings = world.launches.get(importer, odd.id).name_warnings
     assert warnings  # the app warns about the name and keeps the launch
@@ -326,16 +326,19 @@ PAT = "pat.product@example.test"  # `product`: the demo catalog's tier decider i
 
 
 def test_a_near_match_has_no_default_so_the_seed_leaves_it_out_and_says_so(world: World) -> None:
-    """`R1 2027` is a near match for the launch the first run made: the app makes a person choose, so it isn't
+    """`R1 2099` is a near match for the launch the first run made: the app makes a person choose, so it isn't
     imported (ADR-0011)."""
     world.seed()
-    data = (REPO_ROOT / "backend" / "tests" / "fixtures" / "aha" / "launch_groups.csv").read_bytes()
+    data = (
+        b"Solution status,Solution name,Product launch name,Solution ID,Solution reference #\n"
+        b"Planned,Another page,R1 2099,7100000000000000003,NEAR-1\n"
+    )
 
-    seeded = world.seeder.seed(world.story, "launch_groups.csv", data)
+    seeded = world.seeder.seed(world.story, "near.csv", data)
 
-    assert any("R1 2027" in warning and "has to choose" in warning for warning in seeded.warnings)
+    assert any("R1 2099" in warning and "has to choose" in warning for warning in seeded.warnings)
     with world.uow_factory() as uow:
-        assert uow.solutions.find_by_aha([], ["SOL-3"]) == []  # "Status page", the row that names `R1 2027`
+        assert uow.solutions.find_by_aha([], ["NEAR-1"]) == []  # the row that names `R1 2099`
 
 
 def test_a_row_the_app_blocks_is_left_out_and_named_in_a_warning(world: World) -> None:
@@ -375,9 +378,79 @@ def test_a_story_with_no_tiers_needs_nobody_who_may_set_one(world: World) -> Non
     assert (seeded.launches_created, seeded.tiers_set) == (3, 0)
 
 
-def test_a_launch_someone_else_made_can_not_be_given_the_team_and_the_error_says_why(world: World) -> None:
+# ------------------------------------------------------------------- a launch that is not the demo's own
+ADMIN = "avery.admin@example.test"
+
+
+def _launch_named(world: World, name: str) -> str:
+    with world.uow_factory() as uow:
+        (found,) = [launch for launch in uow.launches.list_all() if launch.name == name]
+    return found.id
+
+
+def test_a_launch_someone_else_made_is_refused_before_anything_is_written(world: World) -> None:
     data = (EXPORTS / "aha_launch_v1.xlsx").read_bytes()
     world.seeder.seed(DemoStory(PAT, (), {}), "aha_launch_v1.xlsx", data)  # Pat owns the three launches
 
-    with pytest.raises(NotPermittedError, match="only an owner of a launch can"):
-        world.seed()  # Priya imports into them, but can't add people to launches she doesn't own
+    with pytest.raises(InvalidInputError, match="Priya Marketing is not an owner of it"):
+        world.seed()  # Priya would import into them, but can't add people to launches she doesn't own
+
+    assert world.solution("DEMO-101").tier_key is None  # the tiers were not set, nor the team added
+
+
+def test_a_real_launch_with_a_demo_name_gets_nothing_from_the_seed(world: World) -> None:
+    """The demo used to name its first launch `R1.2027`, which a real launch has too: the import matched it by
+    name, put demo solutions in it and then failed to add the team. Now the seed stops before the import."""
+    pat = world.actor(PAT)
+    real, _ = world.launches.create(pat, "R1.2099")  # someone else's launch, with the demo's name
+    world.launches.create_solution_in(pat, real.id, "A real solution")
+
+    with pytest.raises(
+        InvalidInputError, match=r"only works in launches of its own.*R1\.2099 \(Priya Marketing"
+    ):
+        world.seed()
+
+    with world.uow_factory() as uow:
+        assert [launch.name for launch in uow.launches.list_all()] == ["R1.2099"]  # none was made
+        assert uow.solutions.find_by_aha([], ["DEMO-101", "DEMO-102", "DEMO-103"]) == []
+
+
+def test_a_demo_solution_that_sits_in_a_real_launch_is_named_and_not_touched(world: World) -> None:
+    """The state a database was left in by the first version: the demo's solutions inside a real launch."""
+    world.seed()
+    pat = world.actor(PAT)
+    real, _ = world.launches.create(pat, "R1.2027")
+    world.launches.create_solution_in(pat, real.id, "A real solution")
+    demo = world.solution("DEMO-101")
+    world.launches.move_solution(world.actor(ADMIN), demo.id, real.id)  # an administrator manages both
+
+    with pytest.raises(InvalidInputError, match=r"R1\.2027 \(.*; in it from this export: DEMO-101\)"):
+        world.seed()
+
+    assert world.solution("DEMO-101").launch_id == real.id  # left where it was
+
+
+def test_a_demo_launch_that_holds_other_work_is_refused(world: World) -> None:
+    world.seed()
+    priya = world.actor(world.story.importer_email)
+    world.launches.create_solution_in(priya, _launch_named(world, "R2.2099"), "Hand-made")
+
+    with pytest.raises(
+        InvalidInputError, match=r"R2\.2099 \(it holds 1 solution that is not in this export;"
+    ):
+        world.seed()
+
+
+def test_seeding_again_after_the_second_export_puts_the_demo_back_as_the_first_export_has_it(
+    world: World,
+) -> None:
+    """The seed always imports v1, so it undoes what v2 did, including the move (the launches are the demo's
+    own, so the move needs no one to confirm it)."""
+    world.seed()
+    world.import_export("aha_launch_v2.xlsx")
+    assert world.solution("DEMO-201").launch_id == _launch_named(world, "R1.2099")
+
+    world.seed()
+
+    assert world.solution("DEMO-201").launch_id == _launch_named(world, "R2.2099")
+    assert world.solution("DEMO-103").aha_reference == "DEMO-103"  # the reference # is back too
