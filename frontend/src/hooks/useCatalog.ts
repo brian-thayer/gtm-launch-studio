@@ -43,6 +43,15 @@ export function useTiers() {
   };
 }
 
+/**
+ * A lookup from an asset type's key to its name (the key itself when the catalog doesn't have it, or isn't
+ * loaded), for a screen the API answers with keys only. The UI keeps no asset names of its own.
+ */
+export function useAssetNames() {
+  const types = useCatalog().data?.asset_types ?? [];
+  return (key: string) => types.find((type) => type.key === key)?.name ?? key;
+}
+
 export function useBrand() {
   return useQuery({
     queryKey: [...CATALOG_KEY, "brand"],

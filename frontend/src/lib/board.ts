@@ -2,6 +2,7 @@ import {
   Ban,
   CircleDashed,
   CircleDot,
+  CirclePause,
   Loader2,
   MessageSquareMore,
   RefreshCw,
@@ -10,7 +11,8 @@ import {
   XCircle,
   type LucideIcon,
 } from "lucide-react";
-import type { BoardCell, BoardColumn, CellStatus } from "@/api/types";
+import type { BoardCell, BoardColumn, CellStatus, Severity } from "@/api/types";
+import { isStaleCell, isStaleStatus, staleDetail } from "@/lib/freshness";
 import { relativeTime } from "@/lib/time";
 
 /**
@@ -37,6 +39,54 @@ export const CELL_STATUS: Record<
   needs_update: { icon: RefreshCw, iconClass: "text-warning", barClass: "bg-warning/70" },
   approved_needs_update: { icon: ShieldAlert, iconClass: "text-warning", barClass: "bg-warning" },
 };
+
+/**
+ * The icon of one cell: its status's, except that a stale draft a person chose to wait on shows a pause, so
+ * work to do and work that waits never look alike (the words say it too, "Deferred").
+ */
+export function cellIcon(cell: BoardCell): { icon: LucideIcon; iconClass?: string } {
+  if (cell.deferred && isStaleCell(cell)) {
+    return { icon: CirclePause, iconClass: "text-muted-foreground" };
+  }
+  return CELL_STATUS[cell.status];
+}
+
+/** What the board's filters can pick: a status, or the drafts a person chose to wait on. */
+export type BoardFilter = CellStatus | "deferred";
+
+/**
+ * Whether these filters leave out the drafts a person chose to wait on: a stale status, or a severity alone
+ * (which means the work to do). "Deferred" is where those drafts are. The one rule behind `cellFilter` and the
+ * board's note that says some drafts are not shown.
+ */
+export function leavesOutDeferred(filter: BoardFilter | null, severity: Severity | null): boolean {
+  return filter === null ? severity !== null : filter !== "deferred" && isStaleStatus(filter);
+}
+
+/**
+ * Whether a cell passes the status and severity filters (`null`: that filter is off), or `null` when neither
+ * is on. A stale status (or a severity alone) leaves out the cells a person chose to wait on (`leavesOutDeferred`),
+ * so deferring a draft takes it off the "Needs update" view; "Deferred" is where they are. A severity then
+ * narrows either view. The status and the severity are the API's: this only compares them.
+ */
+export function cellFilter(
+  filter: BoardFilter | null,
+  severity: Severity | null,
+): ((cell: BoardCell) => boolean) | null {
+  if (filter === null && severity === null) return null;
+  const skipDeferred = leavesOutDeferred(filter, severity);
+  return (cell) => {
+    if (filter === "deferred") {
+      if (!cell.deferred) return false;
+    } else if (filter !== null) {
+      if (cell.status !== filter) return false;
+    } else if (!isStaleCell(cell)) {
+      return false;
+    }
+    if (skipDeferred && cell.deferred) return false;
+    return severity === null || cell.severity === severity;
+  };
+}
 
 /** The columns of one audience, in the order the API sent them. */
 export interface ColumnGroup {
@@ -81,9 +131,11 @@ export const isMyReview = (cell: BoardCell): boolean =>
 /**
  * "Ready for review, by Priya, 5 minutes ago": the cell's tooltip and accessible name. For an approved draft or
  * one sent back it names the reviewer instead ("Changes requested, by Pat, 5 minutes ago"), because that is who
- * the drafter needs to ask.
+ * the drafter needs to ask. A stale draft (S37) says how severe it is, whether it is deferred and who changed
+ * what it was written from ("Needs update, major, changed by Pat, 5 minutes ago"): that is who to ask about it.
  */
 export function cellDescription(cell: BoardCell): string {
+  if (isStaleCell(cell)) return [cell.label, ...staleDetail(cell)].join(", ");
   const decided =
     (cell.status === "approved" || cell.status === "changes_requested") && cell.reviewed_by;
   const [who, when] = decided

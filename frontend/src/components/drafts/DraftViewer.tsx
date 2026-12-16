@@ -12,8 +12,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { AssetDetail, AssetSummary, Fact, Job, Solution } from "@/api/types";
+import { FreshnessPanel } from "@/components/drafts/FreshnessPanel";
 import { ReviewPanel } from "@/components/drafts/ReviewPanel";
 import { TierRecommendationPanel } from "@/components/drafts/TierRecommendationPanel";
+import { CompareVersions } from "@/components/drafts/VersionCompare";
 import { Markdown } from "@/components/Markdown";
 import { ErrorAlert, PermissionNote } from "@/components/solutions/shared";
 import { Badge } from "@/components/ui/badge";
@@ -30,6 +32,7 @@ import { can, useMe } from "@/hooks/useMe";
 import { useFacts } from "@/hooks/useSolutions";
 import { readChecks, type BrandFinding } from "@/lib/checks";
 import { couldNot, errorMessage } from "@/lib/errors";
+import { freshnessBadge } from "@/lib/freshness";
 import { formatDateTime, formatDay } from "@/lib/time";
 
 const NO_GENERATE_PERMISSION =
@@ -365,6 +368,7 @@ export function DraftViewer({
 
   const detail = asset.data;
   const { latest } = detail.asset;
+  const badge = freshnessBadge(latest.freshness);
   // `navigator.clipboard` is missing outside a secure context (plain HTTP on a hosted address).
   const copy = () => {
     setCopied(null);
@@ -392,10 +396,10 @@ export function DraftViewer({
             {latest.tier_key ? `Tier: ${tierLabel(latest.tier_key)}` : "No tier"}
           </Badge>
           <Badge variant="outline">Version {latest.version}</Badge>
-          {latest.context_changed && (
+          {badge && (
             <Badge variant="outline">
               <RefreshCw aria-hidden />
-              Context changed since this draft
+              {badge}
             </Badge>
           )}
           <span className="text-muted-foreground">
@@ -456,6 +460,16 @@ export function DraftViewer({
         )}
       </div>
 
+      <FreshnessPanel
+        key={`freshness-${latest.id}`}
+        solution={solution}
+        asset={detail.asset}
+        drafting={drafting}
+        updating={generate.isPending}
+        onUpdate={() => generate.mutate({ assetKeys: [assetKey], regenerate: true })}
+        idPrefix={`draft-${assetKey}`}
+      />
+
       <ReviewPanel
         key={latest.id}
         solutionId={solution.id}
@@ -492,6 +506,10 @@ export function DraftViewer({
       </Section>
 
       <CitationsSection id={ids("citations")} detail={detail} facts={facts.data} />
+
+      {detail.older_versions.length > 0 && detail.asset.renderable_formats.includes("md") && (
+        <CompareVersions key={`compare-${latest.id}`} detail={detail} headingId={ids("compare")} />
+      )}
     </article>
   );
 }

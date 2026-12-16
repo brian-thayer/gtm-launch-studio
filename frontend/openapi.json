@@ -5978,11 +5978,6 @@
           "checks": {
             "$ref": "#/components/schemas/ChecksResponse"
           },
-          "context_changed": {
-            "description": "Alias of `freshness.stale`, kept for one step. It starts nothing.",
-            "title": "Context Changed",
-            "type": "boolean"
-          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -6061,7 +6056,6 @@
           "tier_key",
           "created_by_user_id",
           "freshness",
-          "context_changed",
           "checks",
           "missing_inputs",
           "review_state",

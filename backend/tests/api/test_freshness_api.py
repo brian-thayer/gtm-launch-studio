@@ -129,7 +129,7 @@ def test_a_fresh_draft_says_so_and_a_changed_export_makes_it_stale_without_queui
     listing = pmm.get(f"/api/solutions/{drafted['solution_id']}/assets").json()
     brief = next(a for a in listing if a["asset_key"] == "brief")
     assert brief["version_count"] == 1
-    assert brief["latest"]["freshness"]["stale"] is True and brief["latest"]["context_changed"] is True
+    assert brief["latest"]["freshness"]["stale"] is True and "context_changed" not in brief["latest"]
     assert brief["latest"]["freshness"]["changed_count"] == 1
 
 
@@ -410,7 +410,7 @@ def test_the_pack_manifest_carries_the_freshness_of_each_draft(
         manifest = json.loads(zipped.read(name))
 
     [asset] = manifest["assets"]
-    assert asset["context_changed"] is True
+    assert "context_changed" not in asset
     assert asset["freshness"] == {
         "stale": True,
         "severity": "moderate",

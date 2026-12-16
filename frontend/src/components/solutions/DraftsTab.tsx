@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAssets } from "@/hooks/useGeneration";
 import { errorMessage } from "@/lib/errors";
+import { freshnessBadge } from "@/lib/freshness";
 
 /**
  * The assets that have a draft, one inner tab each, showing its latest version in the draft viewer, and the
@@ -64,9 +65,10 @@ export function DraftsTab({
             {list.map((asset) => (
               <TabsTrigger key={asset.asset_key} value={asset.asset_key} className="py-2">
                 <span className="truncate">{asset.name}</span>
-                {asset.latest.context_changed && (
+                {asset.latest.freshness.stale && (
                   <>
-                    <RefreshCw aria-hidden /> <span className="sr-only">(context changed)</span>
+                    <RefreshCw aria-hidden />{" "}
+                    <span className="sr-only">({freshnessBadge(asset.latest.freshness)})</span>
                   </>
                 )}
               </TabsTrigger>

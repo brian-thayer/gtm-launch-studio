@@ -7,8 +7,8 @@ A version is **stale** when what it was written from has changed in a way that t
   (``added_required``);
 - the solution's tier is no longer the one it was written for (``tier_changed``).
 
-A change to any other fact leaves it fresh. This replaces the whole-snapshot hash hint (``context_changed``),
-which called every draft stale when any fact changed.
+A change to any other fact leaves it fresh. This replaced the old whole-snapshot hash hint, which called
+every draft stale when any fact changed.
 
 The **baseline** is what the version is measured against: the snapshot it was generated from, or the snapshot
 a person recorded with "Keep current draft". The comparison reads only values already stored (the version's

@@ -4,7 +4,7 @@ queues the drafts, and the drafts themselves.
 
 Routers only map. ``POST generate`` is the one place generation starts (invariant 2): a person with
 ``asset:generate`` asks, jobs are queued and audited, and the worker drafts them. Reading a plan, a job or a
-draft starts nothing, and neither does a change of context (``context_changed`` is only a hint).
+draft starts nothing, and neither does a change of context (a draft's ``freshness`` is only advice).
 """
 
 from typing import Annotated, Any

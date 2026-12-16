@@ -23,6 +23,9 @@ import type {
   Fact,
   FactChange,
   FactCounts,
+  Freshness,
+  FreshnessChange,
+  FreshnessSummary,
   ImportRecord,
   Job,
   Launch,
@@ -40,6 +43,7 @@ import type {
   ReviewState,
   Solution,
   SolutionChanges,
+  SolutionImpact,
   Source,
   UserEntry,
 } from "@/api/types";
@@ -449,9 +453,9 @@ export const draftSummary = (
   asset_key: string,
   name: string,
   {
-    context_changed = false,
+    freshness,
     ...overrides
-  }: Partial<AssetSummary> & { context_changed?: boolean } = {},
+  }: Partial<AssetSummary> & { freshness?: Partial<FreshnessSummary> } = {},
 ): AssetSummary => ({
   asset_key,
   name,
@@ -475,7 +479,6 @@ export const draftSummary = (
     created_by_user_id: adminMe.id,
     tier_key: "tier_big",
     missing_inputs: 0,
-    context_changed,
     checks: {
       grounding_ok: true,
       unknown_ids: 0,
@@ -484,7 +487,14 @@ export const draftSummary = (
       brand_soft: 0,
       tier_ok: null,
     },
-    freshness: { stale: false, severity: null, changed_count: 0, cited_total: 1, deferred: false },
+    freshness: {
+      stale: false,
+      severity: null,
+      changed_count: 0,
+      cited_total: 1,
+      deferred: false,
+      ...freshness,
+    },
     review_state: "ready_for_review",
     reviewed_by: null,
     reviewed_at: null,
@@ -530,6 +540,70 @@ Widget adds proactive outreach. [F:doc.2.overview]`,
   older_versions: [],
   ...overrides,
 });
+
+/** A cited fact that changed: Priya's import rewrote it. `ratio` is how much of the text is different. */
+export const changedFact = (overrides: Partial<FreshnessChange> = {}): FreshnessChange => ({
+  keypath: "aha.description",
+  label: "Description",
+  kind: "changed",
+  old: "Reports by email.",
+  new: "Reports by email, weekly.",
+  change_ratio: 0.38,
+  changed_by: { id: priyaMe.id, display_name: priyaMe.display_name },
+  import_id: "import-1",
+  at: "2026-12-11T10:30:00Z",
+  ...overrides,
+});
+
+/**
+ * `GET /api/asset-versions/{id}/freshness` for a draft: what its summary says (`latest.freshness`, up to date
+ * unless a test made it stale), with no changes listed. A test that wants them gives
+ * `freshnessOf(summary, { changed: [changedFact()] })`.
+ */
+export const freshnessOf = (
+  asset: AssetSummary,
+  overrides: Partial<Freshness> = {},
+): Freshness => ({
+  version_id: asset.latest.id,
+  solution_id: solutionFixture.id,
+  asset_key: asset.asset_key,
+  version: asset.latest.version,
+  is_latest: true,
+  ...asset.latest.freshness,
+  stale_since: asset.latest.freshness.stale ? "2026-12-11T10:30:00Z" : null,
+  fingerprint: "fingerprint-1",
+  changed: [],
+  removed: [],
+  added_required: [],
+  tier_changed: false,
+  can_keep: false,
+  history: [],
+  ...overrides,
+});
+
+/** The impact of "import-1": two stale drafts of "Scheduled report email". "Guided setup" was created, so has none. */
+export const importImpact: SolutionImpact[] = [
+  {
+    solution_id: "sol-2",
+    solution_name: "Scheduled report email",
+    assets: [
+      {
+        asset_key: "brief",
+        severity: "major",
+        changed_facts: ["aha.comments"],
+        deferred: false,
+        review_state: "approved",
+      },
+      {
+        asset_key: "deep_dive",
+        severity: "minor",
+        changed_facts: ["aha.description"],
+        deferred: true,
+        review_state: "ready_for_review",
+      },
+    ],
+  },
+];
 
 const ahaColumns = (sample: string): AhaColumn[] => [
   {

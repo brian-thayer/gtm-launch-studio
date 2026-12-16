@@ -24,7 +24,9 @@ import { server } from "@/test/server";
 
 vi.mock("@/lib/polling", () => ({ JOBS_POLL_MS: 20 }));
 
-const brief = draftSummary("brief", "Brief", { context_changed: true });
+const brief = draftSummary("brief", "Brief", {
+  freshness: { stale: true, severity: "minor", changed_count: 1 },
+});
 
 /** Open the solution's Drafts tab as `me` and wait for the first draft's viewer. */
 async function openDrafts(world: SolutionWorld, me = adminMe) {
@@ -123,7 +125,8 @@ describe("Draft viewer", () => {
         .getByText(/Last updated/)
         .querySelector("time"),
     ).toHaveAttribute("datetime", brief.latest.created_at);
-    expect(within(draft).getByText("Context changed since this draft")).toBeInTheDocument();
+    // The header badge and the freshness panel's status line both say it.
+    await waitFor(() => expect(within(draft).getAllByText("Needs update · Minor")).toHaveLength(2));
 
     // Markdown through the safe renderer: raw HTML stays text.
     expect(within(draft).getByRole("heading", { name: "Brief", level: 1 })).toBeInTheDocument();
@@ -171,7 +174,7 @@ describe("Draft viewer", () => {
     expect(await within(draft).findByText("Grounding: OK")).toBeInTheDocument();
     expect(within(draft).getByText("Brand: OK")).toBeInTheDocument();
     expect(within(draft).getByText("No missing inputs")).toBeInTheDocument();
-    expect(within(draft).queryByText("Context changed since this draft")).not.toBeInTheDocument();
+    expect(within(draft).queryByText("Needs update · Minor")).not.toBeInTheDocument();
   });
 
   it("shows a deck draft as text with its structure check", async () => {
@@ -256,7 +259,9 @@ describe("Draft viewer", () => {
     );
     const tabs = screen.getByRole("tablist", { name: "Drafts" });
     expect(within(tabs).getByRole("tab", { name: /Brief/, selected: true })).toBeInTheDocument();
-    expect(within(tabs).getByRole("tab", { name: "Brief (context changed)" })).toBeInTheDocument();
+    expect(
+      within(tabs).getByRole("tab", { name: "Brief (Needs update · Minor)" }),
+    ).toBeInTheDocument();
 
     await user.click(within(tabs).getByRole("tab", { name: "Deep dive" }));
     expect(await screen.findByRole("article", { name: "Deep dive" })).toBeInTheDocument();

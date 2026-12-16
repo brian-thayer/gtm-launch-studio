@@ -91,7 +91,7 @@ export function ImportsTab({ launchId }: { launchId: string }) {
             open && (
               <TableRow key={`${record.id}-changes`}>
                 <TableCell colSpan={5} className="whitespace-normal">
-                  <ChangeReport launchId={launchId} importId={record.id} />
+                  <ChangeReport launchId={launchId} importId={record.id} impact />
                 </TableCell>
               </TableRow>
             ),

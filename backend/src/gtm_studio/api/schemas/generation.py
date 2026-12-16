@@ -131,9 +131,6 @@ class VersionSummaryResponse(_FromDomain):
         description="Whether what the draft was written from has changed in a way that touches it, and how "
         "much. Advice: it starts nothing."
     )
-    context_changed: bool = Field(
-        description="Alias of `freshness.stale`, kept for one step. It starts nothing."
-    )
     checks: ChecksResponse
     missing_inputs: int
     review_state: ReviewState = Field(description="Where this version stands with its reviewers.")

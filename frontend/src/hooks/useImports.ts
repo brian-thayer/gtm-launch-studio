@@ -5,10 +5,14 @@ import { launchKey } from "@/hooks/useLaunches";
 // Under the launch's own key, so the launches' prefix invalidation after an import refreshes them too.
 const importsKey = (launchId: string) => [...launchKey(launchId), "imports"];
 
-/** `GET /api/launches/{id}/imports`: the launch's Aha! imports, newest first. An unknown launch gets a 404. */
-export function useLaunchImports(launchId: string) {
+/**
+ * `GET /api/launches/{id}/imports`: the launch's Aha! imports, newest first. An unknown launch gets a 404.
+ * `enabled: false` reads nothing (the draft viewer names an import only when a fact changed through one).
+ */
+export function useLaunchImports(launchId: string, { enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: importsKey(launchId),
+    enabled,
     queryFn: async () =>
       unwrap(
         await api.GET("/api/launches/{launch_id}/imports", {

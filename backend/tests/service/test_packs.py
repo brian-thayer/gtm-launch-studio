@@ -212,11 +212,11 @@ def test_a_draft_says_when_the_context_has_changed_since(
     pmm: Actor,
 ) -> None:
     solution = draft(["brief"])
-    assert [a.context_changed for a in packs.gather(solution.id).assets] == [False]
+    assert [a.freshness.stale for a in packs.gather(solution.id).assets] == [False]
 
     # Measured, not the whole snapshot (S37): a fact the draft did not cite changes nothing ...
     ContextService(uow_factory, catalog=catalog).add_note(pmm, solution.id, "A new fact.", "More")
-    assert [a.context_changed for a in packs.gather(solution.id).assets] == [False]
+    assert [a.freshness.stale for a in packs.gather(solution.id).assets] == [False]
 
     # ... and a fact it cited does, with its severity beside the flag.
     with uow_factory() as uow:
@@ -225,7 +225,7 @@ def test_a_draft_says_when_the_context_has_changed_since(
             solution.id, "note.1", source_id=source.id, label="What changes", value="Agents can pause a call."
         )
     (asset,) = packs.gather(solution.id).assets
-    assert (asset.context_changed, asset.freshness.stale, asset.freshness.severity) == (True, True, "minor")
+    assert (asset.freshness.stale, asset.freshness.severity) == (True, "minor")
 
 
 def test_gathering_writes_nothing_and_starts_nothing(

@@ -2,8 +2,7 @@
 
 Each version carries its review (S36): ready for review, approved or changes requested, with who decided and
 when. ``freshness`` (S37) says whether what a version was written from has changed in a way that touches it,
-how severe, and whether a person chose to wait; ``context_changed`` is kept as an alias of ``freshness.stale``
-for one step. Both are advice and never enqueue anything (invariant 2).
+how severe, and whether a person chose to wait. Both are advice and never enqueue anything (invariant 2).
 
 An asset also says who may review it (``approver_roles``, with labels) and whether the person asking has a
 decision open on it (``can_review``, S38b), so the viewer never compares roles itself.
@@ -45,11 +44,6 @@ class VersionSummary:
     checks: ChecksSummary
     missing_inputs: int
     review: ReviewStamp = field(default_factory=ReviewStamp)
-
-    @property
-    def context_changed(self) -> bool:
-        """Alias of ``freshness.stale``, kept for one step (S38c removes it)."""
-        return self.freshness.stale
 
     @property
     def review_state(self) -> ReviewState:

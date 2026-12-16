@@ -297,7 +297,7 @@ def test_an_optional_asset_can_be_drafted_only_after_the_opt_in(services: Servic
 def test_a_changed_plan_changes_the_context_hint_and_nothing_more(
     uow_factory: UnitOfWorkFactory, services: Services, pmm: Actor
 ) -> None:
-    """A new trigger fact is new context, so a draft made before it shows `context_changed` (a hint)."""
+    """A new trigger fact is new context, so a draft made before it shows as stale (a hint)."""
     solution = _make_solution(services, pmm)
     before = services.context.current_snapshot_hash(solution.id)
 

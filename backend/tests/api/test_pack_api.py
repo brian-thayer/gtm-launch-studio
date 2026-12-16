@@ -137,7 +137,7 @@ def test_the_manifest_ties_each_file_to_its_draft_snapshot_catalog_and_call(
     assert brief["catalog_version_hash"] == detail["catalog_version_hash"] == manifest["catalog_version_hash"]
     assert brief["files"] == ["internal/brief.md"] and brief["primary_format"] == "md"
     assert (brief["name"], brief["audience"], brief["gate"]) == ("Brief", "internal", "gate_one")
-    assert (brief["tier"], brief["tier_label"], brief["context_changed"]) == ("tier_big", "Big", False)
+    assert (brief["tier"], brief["tier_label"], brief["freshness"]["stale"]) == ("tier_big", "Big", False)
     assert brief["model"] == "mock" and len(brief["prompt_hash"]) == 64 and brief["snapshot_id"]
     assert brief["checks"]["grounding_ok"] is True
     assert manifest["generated_at"] and brief["generated_at"]

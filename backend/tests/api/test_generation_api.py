@@ -231,7 +231,7 @@ def test_a_draft_is_readable_with_its_claims_manifest_and_checks(
     assert [asset["asset_key"] for asset in listing] == ["brief", "classify", "deep_dive"]
     brief = listing[0]
     assert (brief["name"], brief["audience"], brief["version_count"]) == ("Brief", "internal", 1)
-    assert brief["latest"]["version"] == 1 and brief["latest"]["context_changed"] is False
+    assert brief["latest"]["version"] == 1 and brief["latest"]["freshness"]["stale"] is False
     assert brief["latest"]["checks"]["grounding_ok"] is True and brief["tier_recommendation"] is None
     assert detail["asset"]["asset_key"] == "brief" and detail["older_versions"] == []
     assert detail["rendered_md"].startswith("# ")
@@ -271,7 +271,7 @@ def test_changed_context_is_a_hint_and_starts_nothing(
     jobs_before = _job_count(migrated_engine)
 
     assert {
-        a["latest"]["context_changed"] for a in pmm.get(f"/api/solutions/{solution_id}/assets").json()
+        a["latest"]["freshness"]["stale"] for a in pmm.get(f"/api/solutions/{solution_id}/assets").json()
     } == {False}
     assert (
         pmm.post(f"/api/solutions/{solution_id}/notes", json={"text": "New information."}).status_code == 201
@@ -290,9 +290,9 @@ def test_changed_context_is_a_hint_and_starts_nothing(
         "deep_dive": (True, "major"),
     }
     assert {
-        a["asset_key"]: a["latest"]["context_changed"]
+        a["asset_key"]: a["latest"]["freshness"]["stale"]
         for a in pmm.get(f"/api/solutions/{solution_id}/assets").json()
-    } == {"brief": True, "classify": False, "deep_dive": True}  # the alias of freshness.stale
+    } == {"brief": True, "classify": False, "deep_dive": True}
     assert _job_count(migrated_engine) == jobs_before  # no job appeared
     assert _work(settings, times=2).calls == []  # and the worker has nothing to draft
 

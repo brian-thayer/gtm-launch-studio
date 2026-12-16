@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse, type HttpHandler } from "msw";
 import { describe, expect, it } from "vitest";
 import { importRecord, launchFixture, launchSolution, priyaMe } from "@/test/fixtures";
@@ -145,5 +145,82 @@ describe("ImportsTab", () => {
     const table = await screen.findByRole("table", { name: "Solutions in this launch" });
     expect(within(table).getByRole("row", { name: /Widget launch/ })).toHaveTextContent("SOL-77");
     expect(within(table).getByRole("row", { name: /By hand/ })).toHaveTextContent("(None)");
+  });
+});
+
+describe("ImportsTab: impact on drafts", () => {
+  /** An import's report with the solution that was updated opened: "Scheduled report email" (sol-2). */
+  async function openUpdated(options: Parameters<typeof openLaunch>[1] = {}) {
+    const rendered = openLaunch(IMPORTS_PATH, options);
+    await rendered.user.click(await screen.findByRole("button", { name: /^Show changes for/ }));
+    const report = await screen.findByRole("list", { name: "Solutions in this import" });
+    const updated = within(report).getByText("Scheduled report email").closest("details")!;
+    await rendered.user.click(within(updated).getByText("Scheduled report email"));
+    return { ...rendered, report, updated };
+  }
+
+  it("lists the drafts the import made stale, with severity, where review stands and what changed", async () => {
+    const { updated } = await openUpdated();
+
+    // The count is in the solution's line, so it can be read without opening it.
+    await waitFor(() => expect(updated).toHaveTextContent("2 drafts to update"));
+    const list = await within(updated).findByRole("list", { name: "Drafts that need an update" });
+    const [brief, deepDive] = within(list).getAllByRole("listitem") as [HTMLElement, HTMLElement];
+
+    // Each draft is a link to it, by the catalog's name.
+    expect(within(brief).getByRole("link", { name: "Brief" })).toHaveAttribute(
+      "href",
+      "/solutions/sol-2?tab=drafts&asset=brief",
+    );
+    expect(brief).toHaveTextContent("Major");
+    expect(brief).toHaveTextContent("Approved");
+    expect(brief).not.toHaveTextContent("Deferred");
+    // The facts are named the way the change report names them.
+    expect(brief).toHaveTextContent("Facts this import changed: Comments");
+
+    expect(within(deepDive).getByRole("link", { name: "Deep dive" })).toHaveAttribute(
+      "href",
+      "/solutions/sol-2?tab=drafts&asset=deep_dive",
+    );
+    expect(deepDive).toHaveTextContent("Minor");
+    expect(deepDive).toHaveTextContent("Ready for review");
+    expect(deepDive).toHaveTextContent("Deferred");
+    expect(deepDive).toHaveTextContent("Facts this import changed: Description");
+  });
+
+  it("has no impact section for a solution the import created: it had no drafts", async () => {
+    const { report } = await openUpdated();
+
+    const created = within(report).getByText("Guided setup").closest("details")!;
+    expect(created).not.toHaveTextContent("Impact on drafts");
+    expect(created).not.toHaveTextContent("to update");
+  });
+
+  it("says when the import made no draft stale", async () => {
+    const { updated } = await openUpdated({ world: importWorld({ impact: [] }) });
+
+    expect(
+      await within(updated).findByText("No draft needs an update because of this import."),
+    ).toBeInTheDocument();
+    expect(updated).not.toHaveTextContent("to update");
+    expect(within(updated).queryByRole("list", { name: "Drafts that need an update" })).toBeNull();
+  });
+
+  it("says when the impact can't be read, and still shows the fact changes", async () => {
+    const { updated } = await openUpdated({
+      extra: [
+        http.get("*/api/launches/:id/imports/:importId/impact", () =>
+          HttpResponse.json({ detail: "boom" }, { status: 500 }),
+        ),
+      ],
+    });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not load which drafts need an update. Try again.",
+    );
+    expect(within(updated).getByText("38% of the text changed")).toBeInTheDocument();
+    expect(
+      within(updated).queryByText("No draft needs an update because of this import."),
+    ).toBeNull();
   });
 });

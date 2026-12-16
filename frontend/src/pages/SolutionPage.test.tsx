@@ -584,7 +584,9 @@ describe("Drafts tab", () => {
   it("opens each draft in its own tab, labelled as not approved", async () => {
     const world = solutionWorld({
       assets: [
-        draftSummary("brief", "Brief", { context_changed: true }),
+        draftSummary("brief", "Brief", {
+          freshness: { stale: true, severity: "minor", changed_count: 1 },
+        }),
         draftSummary("classify", "Classify"),
       ],
     });
@@ -595,11 +597,12 @@ describe("Drafts tab", () => {
       within(tabs)
         .getAllByRole("tab")
         .map((tab) => tab.textContent),
-    ).toEqual(["Brief (context changed)", "Classify"]);
+    ).toEqual(["Brief (Needs update · Minor)", "Classify"]);
     const draft = await screen.findByRole("article", { name: "Brief" });
     expect(screen.getByRole("note")).toHaveTextContent("Draft, not approved");
     expect(within(draft).getByText("Version 1")).toBeInTheDocument();
-    expect(within(draft).getByText("Context changed since this draft")).toBeInTheDocument();
+    // The header badge and the freshness panel's status line both say it.
+    await waitFor(() => expect(within(draft).getAllByText("Needs update · Minor")).toHaveLength(2));
   });
 
   it("opens the draft the URL names, and keeps the pick in the URL", async () => {

@@ -6,8 +6,8 @@ import type {
   BoardCell,
   BoardColumn,
   BoardRow,
-  CellStatus,
   LaunchGenerateResult,
+  Severity,
 } from "@/api/types";
 import { BrandIcon, EmptyState } from "@/components/brand";
 import { Check } from "@/components/imports/Check";
@@ -17,10 +17,12 @@ import {
   SkippedList,
 } from "@/components/launches/DraftMissingDialog";
 import { ErrorAlert, FieldLabel, PermissionNote } from "@/components/solutions/shared";
+import { UpdateDraftsDialog, type UpdateSelection } from "@/components/launches/UpdateDraftsDialog";
 import { StatusLabel } from "@/components/StatusLabel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -29,10 +31,20 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useBoard, useDraftMissing } from "@/hooks/useBoard";
+import { useBoard, useDraftMissing, useUpdateDrafts } from "@/hooks/useBoard";
 import { can, useMe } from "@/hooks/useMe";
-import { CELL_STATUS, cellDescription, groupColumns, indexCells, isMyReview } from "@/lib/board";
+import {
+  cellDescription,
+  cellFilter,
+  cellIcon,
+  groupColumns,
+  indexCells,
+  isMyReview,
+  leavesOutDeferred,
+  type BoardFilter,
+} from "@/lib/board";
 import { errorMessage } from "@/lib/errors";
+import { cellText, isStaleCell, SEVERITIES, SEVERITY_LABEL, UPDATE_FLOORS } from "@/lib/freshness";
 import { plural } from "@/lib/text";
 import { formatDateTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -76,7 +88,7 @@ function GridCell({
   highlight: boolean;
 }) {
   if (!cell) return <TableCell className="align-top text-muted-foreground">(None)</TableCell>;
-  const { icon, iconClass } = CELL_STATUS[cell.status];
+  const { icon, iconClass } = cellIcon(cell);
   const description = cellDescription(cell);
   return (
     <TableCell className={cn("align-top", highlight && "ring-2 ring-primary/50 ring-inset")}>
@@ -90,7 +102,7 @@ function GridCell({
         aria-label={description}
         className="underline-offset-4 hover:underline"
       >
-        <StatusLabel label={cell.label} icon={icon} className={iconClass} />
+        <StatusLabel label={cellText(cell)} icon={icon} className={iconClass} />
       </Link>
     </TableCell>
   );
@@ -176,9 +188,12 @@ function StatusFilter({
   onChange,
 }: {
   board: Board;
-  value: CellStatus | null;
-  onChange: (status: CellStatus | null) => void;
+  value: BoardFilter | null;
+  onChange: (status: BoardFilter | null) => void;
 }) {
+  // A draft a person chose to wait on keeps its status, so the API's counts include it; the chips for a stale
+  // status leave it out (it is work that waits) and "Deferred" is where it is. The API has no count for it.
+  const anyDeferred = board.cells.some((cell) => cell.deferred);
   return (
     <div role="group" aria-label="Filter by status" className="flex flex-wrap items-center gap-2">
       <Button
@@ -199,6 +214,53 @@ function StatusFilter({
           onClick={() => onChange(value === part.status ? null : part.status)}
         >
           {part.label}: {part.count}
+        </Button>
+      ))}
+      {(anyDeferred || value === "deferred") && (
+        <Button
+          size="sm"
+          variant={value === "deferred" ? "default" : "outline"}
+          aria-pressed={value === "deferred"}
+          onClick={() => onChange(value === "deferred" ? null : "deferred")}
+        >
+          Deferred
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The severity filter: shown once a draft is stale. A severity is the API's word for how out of date a draft
+ * is; choosing one keeps the solutions that have a stale cell at it. With no status chosen it means the work to
+ * do, so a deferred draft is left out; with "Deferred" it narrows the deferred ones.
+ */
+function SeverityFilter({
+  value,
+  onChange,
+}: {
+  value: Severity | null;
+  onChange: (severity: Severity | null) => void;
+}) {
+  return (
+    <div role="group" aria-label="Filter by severity" className="flex flex-wrap items-center gap-2">
+      <Button
+        size="sm"
+        variant={value === null ? "default" : "outline"}
+        aria-pressed={value === null}
+        onClick={() => onChange(null)}
+      >
+        Any severity
+      </Button>
+      {SEVERITIES.map((severity) => (
+        <Button
+          key={severity}
+          size="sm"
+          variant={value === severity ? "default" : "outline"}
+          aria-pressed={value === severity}
+          onClick={() => onChange(value === severity ? null : severity)}
+        >
+          {SEVERITY_LABEL[severity]}
         </Button>
       ))}
     </div>
@@ -236,14 +298,15 @@ function ReviewFilter({
 function BoardGrid({
   board,
   rows,
-  filter,
+  matches,
   mine,
   picked,
   onPick,
 }: {
   board: Board;
   rows: BoardRow[];
-  filter: CellStatus | null;
+  /** The status and severity filters as a test of one cell (`null`: none is on). Matching cells are marked. */
+  matches: ((cell: BoardCell) => boolean) | null;
   /** The "Ready for my review" filter is on: those cells are marked. */
   mine: boolean;
   picked: Set<string>;
@@ -336,7 +399,7 @@ function BoardGrid({
                   cell={cell}
                   column={column}
                   highlight={
-                    (filter !== null && cell?.status === filter) ||
+                    (matches !== null && cell !== undefined && matches(cell)) ||
                     (mine && cell !== undefined && isMyReview(cell))
                   }
                 />
@@ -358,17 +421,24 @@ function BoardGrid({
 
 /**
  * The launch's solutions by assets, as the API computed it: a status for every asset a solution's plan asks
- * for ("(None)" where the plan has none), filters by status and name, and "Draft missing assets" for the
- * solutions and assets ticked (all when none are). That action first asks the API to count, then confirms.
- * Nothing here decides a status or a count. While a cell is drafting, `useBoard` reads the board again.
+ * for ("(None)" where the plan has none), filters by status, severity and name, and two launch-wide actions for
+ * the solutions and assets ticked (all when none are): "Draft missing assets" and, once a draft is stale,
+ * "Update drafts" (S37: the stale drafts at or above a severity, written again from what changed). Each first
+ * asks the API to count, then confirms. Nothing here decides a status, a severity or a count. While a cell is
+ * drafting, `useBoard` reads the board again.
  */
 export function BoardTab({ launchId }: { launchId: string }) {
   const { data: me } = useMe();
   const canGenerate = can(me, "asset:generate");
   const board = useBoard(launchId);
   const count = useDraftMissing(launchId);
-  const [filter, setFilter] = useState<CellStatus | null>(null);
+  const update = useUpdateDrafts(launchId);
+  const [filter, setFilter] = useState<BoardFilter | null>(null);
+  const [severity, setSeverity] = useState<Severity | null>(null);
   const [mine, setMine] = useState(false);
+  // "Update drafts" starts on the drafts that moved most, and leaves out the ones a person chose to wait on.
+  const [floor, setFloor] = useState<Severity>(UPDATE_FLOORS[0]!.value);
+  const [withDeferred, setWithDeferred] = useState(false);
   const [search, setSearch] = useState("");
   const [pickedRows, setPickedRows] = useState<Set<string>>(new Set());
   const [pickedAssets, setPickedAssets] = useState<Set<string>>(new Set());
@@ -382,7 +452,12 @@ export function BoardTab({ launchId }: { launchId: string }) {
     /** The API's `review_first`: a big launch, so the next batch should wait for a look at this one. */
     review?: boolean;
   } | null>(null);
+  const [askedUpdate, setAskedUpdate] = useState<{
+    preview: LaunchGenerateResult;
+    selection: UpdateSelection;
+  } | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
+  const updateOpener = useRef<HTMLButtonElement>(null);
 
   if (board.isPending) return <p role="status">Loading board...</p>;
   if (board.isError) return <ErrorAlert>{errorMessage(board.error, "load the board")}</ErrorAlert>;
@@ -402,15 +477,18 @@ export function BoardTab({ launchId }: { launchId: string }) {
   const needle = search.trim().toLowerCase();
   const cellsOf = (row: BoardRow) =>
     data.cells.filter((cell) => cell.solution_id === row.solution_id);
-  const statusOf = (row: BoardRow) => new Set(cellsOf(row).map((c) => c.status));
+  const matches = cellFilter(filter, severity);
   const shown = data.rows.filter(
     (row) =>
       (!needle ||
         row.name.toLowerCase().includes(needle) ||
         (row.aha_reference ?? "").toLowerCase().includes(needle)) &&
-      (filter === null || statusOf(row).has(filter)) &&
+      (matches === null || cellsOf(row).some(matches)) &&
       (!mine || cellsOf(row).some(isMyReview)),
   );
+  const anyStale = data.cells.some(isStaleCell);
+  const anyDeferred = data.cells.some((cell) => cell.deferred);
+  const hidesDeferred = leavesOutDeferred(filter, severity);
 
   const solutionIds = data.rows.map((row) => row.solution_id).filter((id) => pickedRows.has(id));
   const assetKeys = data.columns.map((c) => c.asset_key).filter((key) => pickedAssets.has(key));
@@ -440,6 +518,28 @@ export function BoardTab({ launchId }: { launchId: string }) {
     );
   };
 
+  const askUpdate = () => {
+    setOutcome(null);
+    const selection: UpdateSelection = {
+      ...request,
+      minSeverity: floor,
+      includeDeferred: withDeferred,
+    };
+    update.mutate(
+      { ...selection, dryRun: true },
+      {
+        onSuccess: (preview) =>
+          preview.total > 0
+            ? setAskedUpdate({ preview, selection })
+            : setOutcome({
+                message:
+                  "Nothing to update. No draft in this selection needs an update at the severity you chose.",
+                skipped: preview.skipped,
+              }),
+      },
+    );
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
@@ -453,8 +553,16 @@ export function BoardTab({ launchId }: { launchId: string }) {
           />
         </div>
         <StatusFilter board={data} value={filter} onChange={setFilter} />
+        {(anyStale || severity !== null) && (
+          <SeverityFilter value={severity} onChange={setSeverity} />
+        )}
         <ReviewFilter board={data} on={mine} onChange={setMine} />
       </div>
+      {hidesDeferred && anyDeferred && (
+        <p className="text-sm text-muted-foreground">
+          Drafts you deferred are not shown in this view. Select Deferred to see them.
+        </p>
+      )}
 
       <div className="flex flex-wrap items-start gap-3">
         <AssetPicker columns={data.columns} picked={pickedAssets} onChange={setPickedAssets} />
@@ -475,12 +583,58 @@ export function BoardTab({ launchId }: { launchId: string }) {
           </p>
         </div>
       </div>
+      {anyStale && (
+        <div
+          role="group"
+          aria-labelledby="board-update-label"
+          className="flex flex-wrap items-end gap-3 rounded-md border p-3"
+        >
+          <p id="board-update-label" className="w-full text-sm font-medium">
+            Update drafts
+          </p>
+          <div className="space-y-1">
+            <FieldLabel htmlFor="board-update-floor">Severity to update</FieldLabel>
+            <Select
+              id="board-update-floor"
+              className="w-56"
+              value={floor}
+              onChange={(event) => setFloor(event.target.value as Severity)}
+            >
+              {UPDATE_FLOORS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <Check checked={withDeferred} onChange={setWithDeferred}>
+            Include deferred drafts
+          </Check>
+          <div className="space-y-1">
+            <Button
+              ref={updateOpener}
+              disabled={!canGenerate || update.isPending}
+              aria-describedby={canGenerate ? "board-update-help" : GENERATE_NOTE_ID}
+              onClick={askUpdate}
+            >
+              {update.isPending ? "Counting updates..." : "Update drafts"}
+            </Button>
+            <p id="board-update-help" className="text-xs text-muted-foreground">
+              For the solutions and assets selected above, or the whole launch when none is. You see
+              the count first. A new version starts as ready for review, even for an approved draft.
+            </p>
+          </div>
+        </div>
+      )}
       {!canGenerate && (
         <PermissionNote id={GENERATE_NOTE_ID}>
           You can read this board but not generate drafts. Contact your administrator to get access.
         </PermissionNote>
       )}
       {count.isError && <ErrorAlert>{errorMessage(count.error, "count the drafts")}</ErrorAlert>}
+      {update.isError && !askedUpdate && (
+        <ErrorAlert>{errorMessage(update.error, "count the updates")}</ErrorAlert>
+      )}
       <div role="status" className="space-y-1 text-sm">
         {outcome && (
           <>
@@ -500,7 +654,7 @@ export function BoardTab({ launchId }: { launchId: string }) {
       <BoardGrid
         board={data}
         rows={shown}
-        filter={filter}
+        matches={matches}
         mine={mine}
         picked={pickedRows}
         onPick={setPickedRows}
@@ -526,6 +680,28 @@ export function BoardTab({ launchId }: { launchId: string }) {
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           opener.current?.focus();
+        }}
+      />
+
+      <UpdateDraftsDialog
+        launchId={launchId}
+        preview={askedUpdate?.preview ?? null}
+        selection={askedUpdate?.selection ?? { minSeverity: floor, includeDeferred: withDeferred }}
+        names={names}
+        onClose={() => setAskedUpdate(null)}
+        onQueued={(result) => {
+          setAskedUpdate(null);
+          setOutcome({
+            message: `Queued ${plural(result.total, "draft update")} for ${plural(
+              Object.keys(result.counts_by_solution).length,
+              "solution",
+            )}.`,
+            skipped: result.skipped,
+          });
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          updateOpener.current?.focus();
         }}
       />
     </div>

@@ -9,8 +9,10 @@ import type {
   AssetSummary,
   AuthOptions,
   Board,
+  BoardCell,
   Branding,
   Fact,
+  Freshness,
   ImportRecord,
   Job,
   Launch,
@@ -26,8 +28,10 @@ import type {
   ReviewAction,
   ReviewEntry,
   ReviewState,
+  Severity,
   Solution,
   SolutionChanges,
+  SolutionImpact,
   UserEntry,
 } from "@/api/types";
 import {
@@ -44,6 +48,8 @@ import {
   emptyBoard,
   emptyBranding,
   emptyReadiness,
+  freshnessOf,
+  importImpact,
   importRecord,
   launchBoard,
   launchChanges,
@@ -192,6 +198,11 @@ export interface SolutionWorld {
   reviews?: Record<string, ReviewEntry[]>;
   /** Who a posted decision is by. Left out, it is Priya (`priyaMe`). */
   reviewer?: Me;
+  /**
+   * `GET /api/asset-versions/{id}/freshness`, by version ID. A draft listed in `assets` with no entry is up to
+   * date. A keep or a deferral posted changes it (and the draft's own summary) the way the API does.
+   */
+  freshness?: Record<string, Freshness>;
 }
 
 /** Where a decision leaves a draft: the API's transition table, as test data. */
@@ -267,6 +278,24 @@ export function solutionWorld(overrides: Partial<SolutionWorld> = {}): SolutionW
 export function solutionHandlers(world: SolutionWorld, calls: Call[] = []): HttpHandler[] {
   const base = "*/api/solutions/:id";
   const record = recorder(calls);
+  // A keep or a deferral changes the draft's own freshness summary too, which the list and the badge read.
+  const settle = (summary: AssetSummary, next: Freshness) => {
+    world.freshness = { ...world.freshness, [summary.latest.id]: next };
+    const latest = {
+      ...summary.latest,
+      freshness: {
+        stale: next.stale,
+        severity: next.severity,
+        changed_count: next.changed_count,
+        cited_total: next.cited_total,
+        deferred: next.deferred,
+      },
+    };
+    const updated: AssetSummary = { ...summary, latest };
+    world.assets = world.assets.map((asset) => (asset === summary ? updated : asset));
+    const detail = world.details[summary.asset_key];
+    if (detail) world.details[summary.asset_key] = { ...detail, asset: updated };
+  };
   return [
     http.get("*/api/solutions", () => HttpResponse.json([world.solution])),
     http.post("*/api/solutions", async ({ request }) => {
@@ -340,6 +369,66 @@ export function solutionHandlers(world: SolutionWorld, calls: Call[] = []): Http
         decided_by: { id: person.id, display_name: person.display_name },
         decided_at: DECIDED_AT,
       });
+    }),
+    http.get("*/api/asset-versions/:versionId/freshness", ({ params }) => {
+      const summary = world.assets.find((asset) => asset.latest.id === params.versionId);
+      if (!summary) return HttpResponse.json({ detail: "no such draft" }, { status: 404 });
+      return HttpResponse.json(world.freshness?.[summary.latest.id] ?? freshnessOf(summary));
+    }),
+    // A keep answers the way the API does: 403 for someone who can't keep it (`can_keep` is the test's data), 422
+    // for a blank reason. It makes the draft up to date and leaves its review state alone.
+    http.post("*/api/asset-versions/:versionId/keep", async ({ request, params }) => {
+      const body = (await record(request)) as { reason?: string | null };
+      const summary = world.assets.find((asset) => asset.latest.id === params.versionId);
+      if (!summary) return HttpResponse.json({ detail: "no such draft" }, { status: 404 });
+      const current = world.freshness?.[summary.latest.id] ?? freshnessOf(summary);
+      if (!current.can_keep) {
+        return HttpResponse.json(
+          { detail: "only Product marketing can keep this draft as it is" },
+          { status: 403 },
+        );
+      }
+      if (!body.reason?.trim())
+        return HttpResponse.json({ detail: "a reason is required" }, { status: 422 });
+      const person = world.reviewer ?? priyaMe;
+      const entry = {
+        kind: "keep" as const,
+        reason: body.reason,
+        at: DECIDED_AT,
+        by: { id: person.id, display_name: person.display_name },
+      };
+      settle(summary, {
+        ...current,
+        stale: false,
+        severity: null,
+        stale_since: null,
+        changed: [],
+        removed: [],
+        added_required: [],
+        tier_changed: false,
+        changed_count: 0,
+        can_keep: false,
+        history: [...current.history, entry],
+      });
+      return HttpResponse.json(entry);
+    }),
+    http.post("*/api/asset-versions/:versionId/defer", async ({ request, params }) => {
+      const body = (await record(request)) as { reason?: string | null };
+      const summary = world.assets.find((asset) => asset.latest.id === params.versionId);
+      if (!summary) return HttpResponse.json({ detail: "no such draft" }, { status: 404 });
+      const current = world.freshness?.[summary.latest.id] ?? freshnessOf(summary);
+      if (!current.stale) {
+        return HttpResponse.json({ detail: "the draft is up to date" }, { status: 409 });
+      }
+      const person = world.reviewer ?? priyaMe;
+      const entry = {
+        kind: "defer" as const,
+        reason: body.reason ?? "",
+        at: DECIDED_AT,
+        by: { id: person.id, display_name: person.display_name },
+      };
+      settle(summary, { ...current, deferred: true, history: [...current.history, entry] });
+      return HttpResponse.json(entry);
     }),
     http.post(`${base}/notes`, async ({ request }) => {
       await record(request);
@@ -420,6 +509,9 @@ export function ahaHandlers(calls: Call[] = []): HttpHandler[] {
     }),
   ];
 }
+
+/** How bad each severity is, for a test's `min_severity`: the API's order, written down as test data. */
+const SEVERITY_RANK: Record<Severity, number> = { minor: 0, moderate: 1, major: 2 };
 
 /** What the launch endpoints answer. A test changes it (or a handler does) to move the state forward. */
 export interface LaunchWorld {
@@ -613,10 +705,17 @@ export function launchHandlers(world: LaunchWorld, calls: Call[] = []): HttpHand
       const id = String(params.id);
       const board = world.boards[id];
       if (!board) return gone();
-      // Only a cell that is still to draft, for the solutions and assets named (all when none are).
+      // Scope `missing`: a cell that is still to draft. Scope `needs_update`: a stale cell at `min_severity` or
+      // worse, a deferred one only when asked. Either way for the solutions and assets named (all when none are).
+      const staleCell = (cell: BoardCell) =>
+        (cell.status === "needs_update" || cell.status === "approved_needs_update") &&
+        (!cell.deferred || body.include_deferred) &&
+        (!body.min_severity ||
+          (cell.severity !== null &&
+            SEVERITY_RANK[cell.severity] >= SEVERITY_RANK[body.min_severity]));
       const wanted = board.cells.filter(
         (cell) =>
-          cell.status === "to_draft" &&
+          (body.scope === "needs_update" ? staleCell(cell) : cell.status === "to_draft") &&
           (!body.solution_ids || body.solution_ids.includes(cell.solution_id)) &&
           (!body.asset_keys || body.asset_keys.includes(cell.asset_key)),
       );
@@ -654,7 +753,14 @@ export function launchHandlers(world: LaunchWorld, calls: Call[] = []): HttpHand
         board,
         board.cells.map((cell) =>
           wanted.includes(cell)
-            ? { ...cell, status: "drafting", label: "Drafting", job_status: "queued" }
+            ? {
+                ...cell,
+                status: "drafting",
+                label: "Drafting",
+                job_status: "queued",
+                severity: null,
+                deferred: false,
+              }
             : cell,
         ),
       );
@@ -699,6 +805,8 @@ export interface ImportWorld {
   imports: ImportRecord[];
   /** `GET /api/launches/:id/imports/:importId/changes`, for any launch. */
   changes: SolutionChanges[];
+  /** `GET /api/launches/:id/imports/:importId/impact`, for any launch. */
+  impact: SolutionImpact[];
 }
 
 export function importWorld(overrides: Partial<ImportWorld> = {}): ImportWorld {
@@ -707,6 +815,7 @@ export function importWorld(overrides: Partial<ImportWorld> = {}): ImportWorld {
     result: launchImported,
     imports: [importRecord],
     changes: launchChanges,
+    impact: importImpact,
     ...overrides,
   };
 }
@@ -757,5 +866,6 @@ export function importHandlers(world: ImportWorld, calls: Call[] = []): HttpHand
     http.get("*/api/launches/:id/imports/:importId/changes", () =>
       HttpResponse.json(world.changes),
     ),
+    http.get("*/api/launches/:id/imports/:importId/impact", () => HttpResponse.json(world.impact)),
   ];
 }

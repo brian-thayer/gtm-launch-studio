@@ -222,7 +222,6 @@ def test_the_manifest_gives_each_assets_provenance_and_what_is_missing() -> None
             "generated_at": "2026-12-08T09:00:00+00:00",
             "model": "model-x",
             "prompt_hash": "p" * 64,
-            "context_changed": False,
             "freshness": {
                 "stale": False,
                 "severity": None,

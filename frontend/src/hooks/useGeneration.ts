@@ -22,7 +22,7 @@ export function usePlan(id: string) {
   });
 }
 
-/** Each asset that has a draft: its latest version, whether the context changed since, and the tier recommendation. */
+/** Each asset that has a draft: its latest version, its freshness (stale, how severe), and the tier recommendation. */
 export function useAssets(id: string) {
   return useQuery({
     queryKey: solutionKey(id, "assets"),
@@ -67,6 +67,26 @@ export function useAsset(id: string, assetKey: string) {
       unwrap(
         await api.GET("/api/solutions/{solution_id}/assets/{asset_key}", {
           params: { path: { solution_id: id, asset_key: assetKey } },
+        }),
+      ),
+  });
+}
+
+/**
+ * One version's Markdown, as the server stores it (`render?format=md` is the draft's `rendered_md` as it is),
+ * for the version compare. Fetched only once a version is picked (`versionId` is null until then). A version
+ * never changes, so it is never stale. The caller offers a compare only for an asset whose formats include `md`.
+ */
+export function useVersionMarkdown(versionId: string | null) {
+  return useQuery({
+    queryKey: ["drafts", versionId, "markdown"],
+    enabled: versionId !== null,
+    staleTime: Infinity,
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/drafts/{version_id}/render", {
+          params: { path: { version_id: versionId ?? "" }, query: { format: "md" } },
+          parseAs: "text",
         }),
       ),
   });

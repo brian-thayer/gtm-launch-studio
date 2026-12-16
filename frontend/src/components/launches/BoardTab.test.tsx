@@ -700,3 +700,257 @@ describe("BoardTab: stale drafts", () => {
     expect(screen.getByRole("button", { name: "Approved: 0" })).toBeDisabled();
   });
 });
+
+// ---- S38c: severity, deferral and "Update drafts" -----------------------------------------------------------------
+
+describe("BoardTab: freshness", () => {
+  // Alpha one: a moderate stale brief, a major stale approval and a minor stale battlecard. Alpha two: a minor
+  // stale brief that a person deferred, and a draft that is current. Beta three: nothing drafted.
+  const freshBoard = withCells(launchBoard, [
+    boardCell(ALPHA_ONE, "brief", "needs_update", {
+      version: 1,
+      version_id: "version-1",
+      severity: "moderate",
+      stale_since: "2026-12-14T09:00:00Z",
+    }),
+    boardCell(ALPHA_ONE, "datasheet", "approved_needs_update", {
+      version: 1,
+      version_id: "version-2",
+      severity: "major",
+      stale_since: "2026-12-14T09:00:00Z",
+    }),
+    boardCell(ALPHA_ONE, "battlecard", "needs_update", {
+      version: 1,
+      version_id: "version-3",
+      severity: "minor",
+    }),
+    boardCell(ALPHA_TWO, "brief", "needs_update", {
+      version: 1,
+      version_id: "version-4",
+      severity: "minor",
+      deferred: true,
+      stale_since: "2026-12-14T09:00:00Z",
+      last_change_by: { id: priyaMe.id, display_name: priyaMe.display_name },
+    }),
+    boardCell(ALPHA_TWO, "battlecard", "ready_for_review"),
+    boardCell(BETA_THREE, "brief", "to_draft"),
+  ]);
+  const freshWorld = (overrides: Partial<LaunchWorld> = {}) =>
+    launchWorld({ boards: { [launchFixture.id]: freshBoard }, ...overrides });
+  const shownRows = (table: HTMLElement) =>
+    within(table)
+      .getAllByRole("rowheader")
+      .map((header) => header.textContent);
+
+  it("adds the severity to a stale cell, and says Deferred for one a person chose to wait on", async () => {
+    openBoard({ world: freshWorld() });
+    const table = await board();
+
+    const alphaOne = rowOf(table, "Alpha one");
+    expect(within(alphaOne).getByText("Needs update · Moderate")).toBeVisible();
+    expect(within(alphaOne).getByText("Approved, needs update · Major")).toBeVisible();
+    expect(within(alphaOne).getByText("Needs update · Minor")).toBeVisible();
+    // Deferred keeps the severity: the update is waiting, not gone.
+    const deferred = within(rowOf(table, "Alpha two")).getByText("Deferred · Minor");
+    // The full account is in the name a screen reader reads and in the tooltip.
+    const link = deferred.closest("a")!;
+    expect(link).toHaveAccessibleName(/^Needs update, minor, deferred, changed by Priya/);
+    expect(link).toHaveAttribute("title", expect.stringMatching(/^Needs update, minor, deferred/));
+  });
+
+  it("leaves a deferred draft out of a stale status, says so, and shows it under Deferred", async () => {
+    const { user } = openBoard({ world: freshWorld() });
+    const table = await board();
+    // The API's count is for every draft with that status, a deferred one included.
+    expect(screen.getByRole("button", { name: "Needs update: 3" })).toBeEnabled();
+
+    await user.click(screen.getByRole("button", { name: "Needs update: 3" }));
+    expect(shownRows(table)).toEqual([expect.stringContaining("Alpha one")]);
+    expect(
+      screen.getByText(
+        "Drafts you deferred are not shown in this view. Select Deferred to see them.",
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Deferred" }));
+    expect(screen.getByRole("button", { name: "Deferred" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(shownRows(table)).toEqual([expect.stringContaining("Alpha two")]);
+    expect(screen.queryByText(/Drafts you deferred are not shown/)).toBeNull();
+  });
+
+  it("has no Deferred chip while no draft is deferred", async () => {
+    const stale = withCells(launchBoard, [
+      boardCell(ALPHA_ONE, "brief", "needs_update", { severity: "minor" }),
+    ]);
+    openBoard({ world: launchWorld({ boards: { [launchFixture.id]: stale } }) });
+    await board();
+
+    expect(screen.getByRole("button", { name: "Needs update: 1" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Deferred" })).toBeNull();
+  });
+
+  it("filters by severity: the work to do, so a deferred draft is left out", async () => {
+    const { user } = openBoard({ world: freshWorld() });
+    const table = await board();
+    const group = screen.getByRole("group", { name: "Filter by severity" });
+
+    await user.click(within(group).getByRole("button", { name: "Major" }));
+    expect(within(group).getByRole("button", { name: "Major" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(shownRows(table)).toEqual([expect.stringContaining("Alpha one")]);
+
+    // Alpha two's minor draft is deferred, so Minor alone doesn't bring its solution in...
+    await user.click(within(group).getByRole("button", { name: "Minor" }));
+    expect(shownRows(table)).toEqual([expect.stringContaining("Alpha one")]);
+    expect(screen.getByText(/Drafts you deferred are not shown in this view/)).toBeInTheDocument();
+    // ...but Deferred and Minor together do.
+    await user.click(screen.getByRole("button", { name: "Deferred" }));
+    expect(shownRows(table)).toEqual([expect.stringContaining("Alpha two")]);
+
+    await user.click(within(group).getByRole("button", { name: "Any severity" }));
+    await user.click(screen.getByRole("button", { name: "Deferred" }));
+    expect(shownRows(table)).toHaveLength(3);
+  });
+
+  it("offers a severity filter and Update drafts only once a draft is stale", async () => {
+    openBoard();
+    await board();
+
+    expect(screen.queryByRole("group", { name: "Filter by severity" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Update drafts" })).toBeNull();
+  });
+});
+
+describe("BoardTab: Update drafts", () => {
+  const staleBoard = withCells(launchBoard, [
+    boardCell(ALPHA_ONE, "brief", "needs_update", { severity: "moderate" }),
+    boardCell(ALPHA_ONE, "datasheet", "approved_needs_update", { severity: "major" }),
+    boardCell(ALPHA_ONE, "battlecard", "needs_update", { severity: "minor" }),
+    boardCell(ALPHA_TWO, "brief", "needs_update", { severity: "minor", deferred: true }),
+    boardCell(ALPHA_TWO, "battlecard", "ready_for_review"),
+    boardCell(BETA_THREE, "brief", "to_draft"),
+  ]);
+  const staleWorld = (overrides: Partial<LaunchWorld> = {}) =>
+    launchWorld({ boards: { [launchFixture.id]: staleBoard }, ...overrides });
+  const asked = (calls: Call[]) => generateCalls(calls).map((call) => call.body);
+
+  it("starts on the drafts that moved most and leaves out the deferred ones", async () => {
+    openBoard({ world: staleWorld() });
+    await board();
+
+    const group = screen.getByRole("group", { name: "Update drafts" });
+    expect(within(group).getByLabelText("Severity to update")).toHaveValue("moderate");
+    expect(
+      within(group).getByRole("option", { name: "Moderate and major", selected: true }),
+    ).toBeInTheDocument();
+    expect(
+      within(group).getByRole("checkbox", { name: "Include deferred drafts" }),
+    ).not.toBeChecked();
+  });
+
+  it("counts first, then queues only what the dry run counted, and only after confirming", async () => {
+    const { user, calls, world } = openBoard({ world: staleWorld() });
+    const table = await board();
+
+    await user.click(screen.getByRole("button", { name: "Update drafts" }));
+
+    // Moderate and major, not deferred: Alpha one's Brief and Datasheet.
+    const dialog = await screen.findByRole("dialog", { name: "Update 2 drafts for 1 solution?" });
+    expect(asked(calls)).toEqual([
+      {
+        scope: "needs_update",
+        min_severity: "moderate",
+        include_deferred: false,
+        solution_ids: null,
+        asset_keys: null,
+        dry_run: true,
+      },
+    ]);
+    // The dry run changed nothing.
+    expect(world.boards[launchFixture.id]).toBe(staleBoard);
+    expect(dialog).toHaveTextContent("so an approved draft needs approving again");
+
+    await user.click(within(dialog).getByRole("button", { name: "Update 2 drafts" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(asked(calls)).toHaveLength(2);
+    expect(asked(calls)[1]).toMatchObject({ dry_run: false, min_severity: "moderate" });
+    expect(await screen.findByText("Queued 2 draft updates for 1 solution.")).toBeInTheDocument();
+    // The board is read again: those two are being written, the minor one and the deferred one were left alone.
+    const alphaOne = rowOf(table, "Alpha one");
+    await waitFor(() => expect(within(alphaOne).getAllByText("Drafting")).toHaveLength(2));
+    expect(within(alphaOne).getByText("Needs update · Minor")).toBeVisible();
+    expect(within(rowOf(table, "Alpha two")).getByText("Deferred · Minor")).toBeVisible();
+    // Focus returns to the button that opened the dialog.
+    expect(screen.getByRole("button", { name: "Update drafts" })).toHaveFocus();
+  });
+
+  it("counts every stale draft, deferred ones too, when asked", async () => {
+    const { user, calls } = openBoard({ world: staleWorld() });
+    await board();
+
+    await user.selectOptions(screen.getByLabelText("Severity to update"), "minor");
+    await user.click(screen.getByRole("checkbox", { name: "Include deferred drafts" }));
+    await user.click(screen.getByRole("button", { name: "Update drafts" }));
+
+    await screen.findByRole("dialog", { name: "Update 4 drafts for 2 solutions?" });
+    expect(asked(calls)[0]).toMatchObject({ min_severity: "minor", include_deferred: true });
+  });
+
+  it("sends only the ticked solutions and assets", async () => {
+    const { user, calls } = openBoard({ world: staleWorld() });
+    const table = await board();
+
+    await user.selectOptions(screen.getByLabelText("Severity to update"), "minor");
+    await user.click(screen.getByRole("checkbox", { name: "Include deferred drafts" }));
+    await user.click(within(table).getByRole("checkbox", { name: "Select Alpha two" }));
+    await user.click(screen.getByRole("button", { name: "Update drafts" }));
+
+    await screen.findByRole("dialog", { name: "Update 1 draft for 1 solution?" });
+    expect(asked(calls)[0]).toMatchObject({ solution_ids: [ALPHA_TWO], asset_keys: null });
+  });
+
+  it("says so, and opens no dialog, when nothing needs an update at that severity", async () => {
+    const { user } = openBoard({ world: staleWorld() });
+    const table = await board();
+
+    await user.selectOptions(screen.getByLabelText("Severity to update"), "major");
+    await user.click(within(table).getByRole("checkbox", { name: "Select Alpha two" }));
+    await user.click(screen.getByRole("button", { name: "Update drafts" }));
+
+    expect(
+      await screen.findByText(
+        "Nothing to update. No draft in this selection needs an update at the severity you chose.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("can't confirm a count over the limit", async () => {
+    const { user, calls } = openBoard({ world: staleWorld({ generateCap: 1 }) });
+    await board();
+
+    await user.click(screen.getByRole("button", { name: "Update drafts" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Update 2 drafts for 1 solution?" });
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "2 drafts is more than one request can queue. The limit is 1. Select fewer solutions or assets, then try again.",
+    );
+    expect(within(dialog).getByRole("button", { name: "Update 2 drafts" })).toBeDisabled();
+    expect(asked(calls)).toHaveLength(1);
+  });
+
+  it("is off, with a note, for someone who can read the board but not generate", async () => {
+    openBoard({ me: meWith("solution:read"), world: staleWorld() });
+    await board();
+
+    const button = screen.getByRole("button", { name: "Update drafts" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription(/You can read this board but not generate drafts/);
+  });
+});

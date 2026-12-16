@@ -51,11 +51,6 @@ class PackAsset:
     review: ReviewStamp | None = None  # the latest version's review; None is a draft nobody has reviewed
 
     @property
-    def context_changed(self) -> bool:
-        """Alias of ``freshness.stale``, kept for one step (S38c removes it)."""
-        return self.freshness.stale
-
-    @property
     def status(self) -> str:
         """``draft_not_approved``, ``approved`` or ``changes_requested``."""
         return status_of(self.review)

@@ -103,7 +103,7 @@ test("a reviewer asks for changes, regenerates and approves, and the board and d
 
   // She regenerates: the new version starts again as not approved, and the history keeps the request.
   await page.getByRole("button", { name: "Regenerate draft" }).click();
-  await expect(page.getByText("Version 2")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("Version 2", { exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("note")).toContainText("Draft, not approved");
   await expect(review.getByRole("button", { name: "Approve draft" })).toBeEnabled();
   await expect(review.getByRole("list", { name: "Review history" })).toContainText(

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, unwrap } from "@/api/client";
-import type { Board } from "@/api/types";
+import type { Board, Severity } from "@/api/types";
 import { JOBS_POLL_MS } from "@/lib/polling";
 import { LAUNCHES_KEY, launchKey, useRefreshLaunches } from "./useLaunches";
 import { SOLUTIONS_KEY } from "./useSolutions";
@@ -79,6 +79,52 @@ export function useDraftMissing(launchId: string) {
         }),
       ),
     // A dry run changes nothing, so only the real request makes the launch's queries stale.
+    onSuccess: (_result, request) => (request.dryRun ? undefined : refresh({ solutions: true })),
+  });
+}
+
+export interface UpdateDraftsRequest {
+  /** Only these solutions. Left out: every solution of the launch. */
+  solutionIds?: string[];
+  /** Only these assets. Left out: every stale one. */
+  assetKeys?: string[];
+  /** Only drafts at this severity or worse. The API decides what "or worse" covers. */
+  minSeverity: Severity;
+  /** Also the drafts a person chose to wait on. Left out of an update by default. */
+  includeDeferred: boolean;
+  /** Count the drafts and queue nothing. */
+  dryRun: boolean;
+}
+
+/**
+ * `POST /api/launches/{id}/generate` with `scope: "needs_update"` (`asset:generate`): the stale drafts, drafted
+ * again from what changed. Like `useDraftMissing`, a dry run answers 200 with the count and writes nothing, and
+ * only the real request (202) queues jobs and makes the launch's queries stale. The same per-request limit
+ * applies (a 422 that names it). It is the only way this page starts a draft: a change of facts never does.
+ */
+export function useUpdateDrafts(launchId: string) {
+  const refresh = useRefreshLaunches();
+  return useMutation({
+    mutationFn: async ({
+      solutionIds,
+      assetKeys,
+      minSeverity,
+      includeDeferred,
+      dryRun,
+    }: UpdateDraftsRequest) =>
+      unwrap(
+        await api.POST("/api/launches/{launch_id}/generate", {
+          params: { path: { launch_id: launchId } },
+          body: {
+            scope: "needs_update",
+            min_severity: minSeverity,
+            include_deferred: includeDeferred,
+            solution_ids: solutionIds ?? null,
+            asset_keys: assetKeys ?? null,
+            dry_run: dryRun,
+          },
+        }),
+      ),
     onSuccess: (_result, request) => (request.dryRun ? undefined : refresh({ solutions: true })),
   });
 }

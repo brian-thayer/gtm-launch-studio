@@ -3565,11 +3565,6 @@ export interface components {
         VersionSummaryResponse: {
             checks: components["schemas"]["ChecksResponse"];
             /**
-             * Context Changed
-             * @description Alias of `freshness.stale`, kept for one step. It starts nothing.
-             */
-            context_changed: boolean;
-            /**
              * Created At
              * Format: date-time
              */

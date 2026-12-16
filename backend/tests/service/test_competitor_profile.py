@@ -337,20 +337,20 @@ def test_editing_the_profile_marks_a_draft_as_changed_and_queues_nothing(
         uow_factory, catalog, FreshnessService(uow_factory, catalog, context, freshness_rules)
     )
     (summary,) = drafts.list_assets(solution.id)
-    assert summary.latest.context_changed is False
+    assert summary.latest.freshness.stale is False
 
     # The mock writer cites the first two facts of the context: the note and Acme's strengths. Beta's source
     # is a fact the draft never cited, so editing it changes nothing (S37).
     _edit_profile(root, "Customer interview", "Customer call")
     catalog.reload(pmm)
     (summary,) = drafts.list_assets(solution.id)
-    assert summary.latest.context_changed is False
+    assert summary.latest.freshness.stale is False
 
     _edit_profile(root, "Analyst report", "Analyst note")
     catalog.reload(pmm)
 
     (summary,) = drafts.list_assets(solution.id)
-    assert summary.latest.context_changed is True
+    assert summary.latest.freshness.stale is True
     assert (summary.latest.freshness.severity, summary.latest.freshness.changed_count) == ("minor", 1)
     assert len(llm.calls) == 1
     with uow_factory() as uow:
