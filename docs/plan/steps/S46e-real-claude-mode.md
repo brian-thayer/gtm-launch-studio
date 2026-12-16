@@ -1,0 +1,68 @@
+# S46e: Real Claude mode: one switch, a preflight, and the UI says when a call costs money
+
+Status: todo
+Milestone: ML
+Depends on: S46a
+Human in the loop: yes (the free parts need nobody; checking the real path needs the user's AWS sign-in and their explicit say-so for one small real call, invariant 8)
+Size budget: about 600-800 changed lines plus tests. Two sessions if needed: split at the API (backend, script and docs first, then the UI).
+
+## Goal
+Switching the whole stack (API and worker) to the real model with the user's working AWS credentials is one explicit action with a free preflight. Whenever the app would start model calls, the UI says whether they are mock or real, and in real mode what they cost. The default stays mock.
+
+## Why it matters
+Checkpoint L2 needed hand-set environment variables (`GTM_LLM_PROVIDER`, `GTM_ALLOW_BEDROCK`, and `GTM_MODELS_PATH` for the account's private routes file) in whichever shell started a process, the shared `config/models.yaml` 403'd for the user's role, and nothing in the app said which mode drafts would run in. The user asked for the app to be "wired up correctly" for real credentials and for the UI to "make it clear when generating documents would trigger a real call".
+
+## Read first
+- `docs/adr/0007-*.md` and `backend/CLAUDE.md` ("LLM layer", "Which AWS permission a route needs").
+- `README.md` (the `GTM_LLM_PROVIDER`, `GTM_ALLOW_BEDROCK`, `GTM_AWS_REGION` and `GTM_MODELS_PATH` rows), `docs/running-the-app.md`, `scripts/dev.ps1`, `scripts/smoke_bedrock.py`.
+- `backend/src/gtm_studio/adapters/llm/__init__.py` (`build_llm_client`), `bedrock.py`, `routes.py`; `worker/runner.py` (`run_worker`, `build_job_runner`); `services/jobs.py`; `render/pack.py` or `services/packs.py` (`_public_model`, which masks an account ID in a model ARN).
+- Frontend: `components/solutions/PlanTab.tsx` (Generate), `components/launches/BoardTab.tsx`, `DraftMissingDialog.tsx`, `UpdateDraftsDialog.tsx`, `components/drafts/DraftViewer.tsx` (Regenerate), `components/AppLayout.tsx`, `hooks/useGeneration.ts`.
+
+## Create / modify
+**Backend**
+- **The worker reports its own mode.** The worker is a separate process, so the API's settings can disagree with it, and a badge built from them could say "mock" while the worker spends money. A `worker_heartbeats` table (migration, portable types): `worker_id`, `started_at`, `last_seen_at`, `provider` (`mock` or `bedrock`) and `model_label` (the `writer` route's model, with any account ID masked as the pack does). `run_worker` writes its row when it starts and at most every 10 seconds after, in its own small unit of work (no audit event: it is operational, not a change to anyone's data). A row not seen for 30 seconds is not running.
+- `WorkerStatusService.current()` answers `mode` (`mock`, `bedrock`, `none` for no live worker, `mixed` when live workers disagree), `model_label` and `last_seen_at`.
+- `GET /api/llm/status` (tag `llm`, any signed-in person). Its schema never depends on settings.
+- **Where a draft came from.** `AssetSummary` and `VersionSummary` gain `written_by` (`{kind: "mock" | "model", label}`), read from the version's `llm_calls` row, so a mock draft and a real one can be told apart in the viewer. Today only the pack manifest has the model.
+- **A plainer failure when AWS sign-in is missing or expired.** A botocore credential error (no credentials, expired token, SSO token expired) becomes an `LLMProviderError` whose message says "AWS sign-in is missing or has expired: run `aws sso login`, then try again". Still no request data or secrets in it.
+- **`uv run gtm bedrock check [--call]`.** Free by default: it builds the client the way the worker does (so `GTM_ALLOW_BEDROCK` and the routes file are checked), prints the provider, each route's model label (account IDs masked), the client type and region, and whether the credentials resolve (`sts get-caller-identity`, printing the role's name only, never the account). With `--call` and `GTM_ALLOW_BEDROCK=1` it makes the one tiny smoke call. Exit 0 on success and 1 on a failed check; it says which setting to change. The AWS code lives under `adapters/llm/` (the SDK contract).
+
+**Script and docs**
+- `scripts/dev.ps1 -Llm bedrock` (default `mock`; `-Models <path>` optional). It sets `GTM_LLM_PROVIDER=bedrock` and `GTM_ALLOW_BEDROCK=1` for the API and the worker windows and, when `-Models` is given or `storage/models.local.yaml` exists, `GTM_MODELS_PATH`; runs `gtm bedrock check` first and stops with its message when it fails; prints "REAL MODE: drafting calls Claude on Amazon Bedrock and costs money"; names the worker window `gtm-worker (REAL)`. `-Stop` is unchanged. Say plainly in the docs that `aws sso login` comes first.
+- `README.md` and `docs/running-the-app.md` get a "Use real Claude" section (sign in, start in real mode, check, go back to mock). `backend/CLAUDE.md` and `frontend/CLAUDE.md` follow.
+
+**Frontend**
+- `useLlmStatus` (refetch every 15 seconds and on window focus) feeds a status line in the app shell, always visible: "Drafts: mock model (placeholder text, free)", "Drafts: Claude on Amazon Bedrock, {model} (costs money)", "No worker is running: drafts wait in the queue" or "Workers disagree: check the worker windows". An icon and words, never colour alone.
+- Every action that queues model calls says what will happen. In real mode it asks first and names the number: the Plan tab's Generate ("Draft 14 assets with Claude? This makes 14 calls to Amazon Bedrock and costs money."), the dialogs of "Draft missing assets" and "Update drafts" (their button reads "Draft 23 assets with Claude"), and the viewer's Regenerate. In mock mode each says "Mock mode: drafts are placeholder text" and asks for nothing extra. With no worker, each says the drafts will wait.
+- The draft viewer says who wrote the version: "Written by {model}" or "Mock draft: placeholder text, not written by a model".
+
+## Interfaces and contracts
+- `GET /api/llm/status`: `{mode: "mock" | "bedrock" | "none" | "mixed", model_label: string | null, last_seen_at: string | null}`.
+- `written_by: {kind, label}` on the asset and version summaries.
+- Migration: `worker_heartbeats`. Default behaviour is unchanged: with no setting the provider is mock and nothing real is called.
+
+## Acceptance criteria
+- [ ] With the default settings the shell line says mock and every generate action says drafts are placeholder text.
+- [ ] With the worker started in real mode, the shell line names the model and every generate action asks first and names the number of calls. This holds even when the API process itself was started without the setting.
+- [ ] With no worker running, the UI says drafts will wait.
+- [ ] A draft written by the mock says so in the viewer, and one written by a model names it.
+- [ ] `gtm bedrock check` succeeds with working credentials and says which setting is wrong otherwise; it makes no model call unless `--call`.
+- [ ] `scripts/dev.ps1 -Llm bedrock` refuses to start when the check fails, and the real-mode banner and window title appear when it starts. `-Llm mock` (or nothing) starts as before.
+- [ ] An expired AWS sign-in fails a job with the plain message and no secret in it.
+- [ ] No test makes a real call (invariant 8). The one real call the user may approve is `gtm bedrock check --call`.
+
+## Verification
+```bash
+cd backend && uv run pytest -q && uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run lint-imports
+uv run gtm openapi > ../frontend/openapi.json && cd ../frontend && npm run gen:api
+npm run test && npm run lint && npm run typecheck && npm run format:check && npm run e2e
+```
+Then by hand, with the user: `aws sso login`, `powershell -File scripts/dev.ps1 -Llm bedrock`, read the banner and the shell line, and (with their say-so) `uv run gtm bedrock check --call`. Check the ports first (the e2e adopts an API already on 8000 and writes into its database).
+
+## Out of scope
+- Dollar cost, price tables and budget caps (S29b). The UI says a call costs money, not how much.
+- Changing the model or the routes, or editing `config/models.yaml` (the account's private routes file stays git-ignored).
+- Switching mode from inside the app, or storing credentials anywhere.
+- Moving the e2e off the mock.
+
+## Notes

@@ -106,9 +106,15 @@ The dashboard lists the user's launches with aggregate readiness. Every signed-i
 | S38b | Review in the app: approve, request changes, reopen, "Ready for my review" (moved from M5) | done | S36, S27f | |
 | S37 | Freshness: impact and severity, Keep current draft, Defer, Update with what changed (moved from M5) | done | S36, S17c | **set the severity thresholds** (the card's defaults are in; tune `config/freshness.yaml`) |
 | S38c | Freshness in the app: severity on the board, import impact, keep, defer, selective update | done | S37, S38b | |
-| S46a | Team launch demo story, seed and multi-user e2e (**checkpoint L2**) | done (2026-12-16; **the user's walk-through of the seeded story is open**, and the optional real Bedrock run is not done: see the card's Notes) | S38c | **review; approve an optional small real Bedrock run** |
+| S46a | Team launch demo story, seed and multi-user e2e (**checkpoint L2**) | done (2026-12-16; checkpoint L2 walked through, the real Bedrock run done (22 drafts, all ok); feedback became S46b to S46d, see the card) | S38c | |
+| S46b | Orientation from checkpoint L2: who approves what on the board, a way back from a solution to its launch, and the file type of every asset | todo | S46a, S46f | |
+| S46c | Board layout design: mockups, no code (from checkpoint L2: too much horizontal scrolling) | todo | S46a | **pick a board layout** |
+| S46d | Board layout build | todo (card written after S46c) | S46c, S46b | |
+| S46e | Real Claude mode: one switch, a preflight, and the UI says when a call costs money (from checkpoint L2) | todo | S46a | **an AWS sign-in and the user's say-so for one small real call** |
+| S46f | Two approver roles: PMM and Enablement, plus admin (ADR-0012, the user's mapping of 2026-12-16) | todo | S46a | |
+| S46g | Drop the `viewer` system role (user's decision, 2026-12-16; read the card's consequences) | todo | S46f | |
 
-**ML order:** S16b → S27b → S17b → S17c → S27d → S32c → S27f (checkpoint L1) → S16c → S36 → S38b → S37 → S38c → S46a (checkpoint L2). Each backend step is followed by its frontend step, so every slice can be seen working. Not in ML: per-asset assignment, "since your last visit", co-approvers, trigger switches, gate decisions (S18) and judges (S35). Catalog work (`/add-asset-type` for the 17 undefined types) can run in parallel at any time; the planner lists an undefined type as "not defined yet".
+**ML order:** S16b → S27b → S17b → S17c → S27d → S32c → S27f (checkpoint L1) → S16c → S36 → S38b → S37 → S38c → S46a (checkpoint L2) → S46f (two roles) → S46b → S46c (the user picks a layout) → S46d, with S46g (drop viewer) any time after S46f and S46e (real Claude mode) any time after S46a. Each backend step is followed by its frontend step, so every slice can be seen working. Not in ML: per-asset assignment, "since your last visit", co-approvers, trigger switches, gate decisions (S18) and judges (S35). Catalog work (`/add-asset-type` for the 17 undefined types) can run in parallel at any time; the planner lists an undefined type as "not defined yet".
 
 ## M3: Progressive product context (outline; the MV steps were carded on 2026-11-30; the rest are written at the M2 review)
 Status of each step: **MV** = built in the generate-first slice, trimmed (see its card); **deferred** = waits behind MV.
