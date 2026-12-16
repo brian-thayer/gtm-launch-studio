@@ -106,7 +106,7 @@ The dashboard lists the user's launches with aggregate readiness. Every signed-i
 | S38b | Review in the app: approve, request changes, reopen, "Ready for my review" (moved from M5) | done | S36, S27f | |
 | S37 | Freshness: impact and severity, Keep current draft, Defer, Update with what changed (moved from M5) | done | S36, S17c | **set the severity thresholds** (the card's defaults are in; tune `config/freshness.yaml`) |
 | S38c | Freshness in the app: severity on the board, import impact, keep, defer, selective update | done | S37, S38b | |
-| S46a | Team launch demo story, seed and multi-user e2e (**checkpoint L2**) | todo | S38c | **review; approve an optional small real Bedrock run** |
+| S46a | Team launch demo story, seed and multi-user e2e (**checkpoint L2**) | done (2026-12-16; **the user's walk-through of the seeded story is open**, and the optional real Bedrock run is not done: see the card's Notes) | S38c | **review; approve an optional small real Bedrock run** |
 
 **ML order:** S16b → S27b → S17b → S17c → S27d → S32c → S27f (checkpoint L1) → S16c → S36 → S38b → S37 → S38c → S46a (checkpoint L2). Each backend step is followed by its frontend step, so every slice can be seen working. Not in ML: per-asset assignment, "since your last visit", co-approvers, trigger switches, gate decisions (S18) and judges (S35). Catalog work (`/add-asset-type` for the 17 undefined types) can run in parallel at any time; the planner lists an undefined type as "not defined yet".
 

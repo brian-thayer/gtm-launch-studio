@@ -2,7 +2,7 @@
 
 Give it product context and it drafts the GTM assets that each solution's **tier** calls for, in your brand and voice, with every claim cited to a fact.
 
-**Status: technical proof of concept, not production ready.** The generate-first slice (milestone MV, ADR-0007) is built: context in, a plan by tier, drafts by Claude on AWS Bedrock, deterministic checks, and downloads in final formats. **Nothing is judged by an LLM yet.** A person holding an asset's approver role can approve a draft or ask for changes through the API (S36; the screens for it are S38b), so a draft is labeled "Draft, not approved" until someone approves it. It runs on one Windows machine. To see what hosted, multi-user use still needs, read [docs/production-readiness.md](docs/production-readiness.md). Plans and status are in [docs/plan/ROADMAP.md](docs/plan/ROADMAP.md) and [docs/plan/STRATEGY.md](docs/plan/STRATEGY.md).
+**Status: technical proof of concept, not production ready.** The generate-first slice (milestone MV, ADR-0007) is built: context in, a plan by tier, drafts by Claude on AWS Bedrock, deterministic checks, and downloads in final formats. So is milestone ML (ADR-0010): a team imports one Aha! export as a **launch**, drafts for its solutions, reviews them by role, and handles what changes when the export comes back. **Nothing is judged by an LLM yet.** A draft is labeled "Draft, not approved" until a person holding the asset's approver role approves it in the draft viewer. It runs on one Windows machine. To see what hosted, multi-user use still needs, read [docs/production-readiness.md](docs/production-readiness.md). Plans and status are in [docs/plan/ROADMAP.md](docs/plan/ROADMAP.md) and [docs/plan/STRATEGY.md](docs/plan/STRATEGY.md).
 
 ## What it does today
 
@@ -13,6 +13,10 @@ Give it product context and it drafts the GTM assets that each solution's **tier
 5. **Check.** Deterministic checks run on every draft: grounding (each cited fact ID exists in the snapshot, and no claim is uncited), structure, brand terms and US spelling, visuals and slide count. The draft viewer shows the citations and every finding.
 6. **Download.** One draft as Markdown, JSON, HTML, DOCX, PPTX or PDF, with on-brand charts and diagrams. The PDF is printed by headless Edge. You can also download an **asset pack**: a zip grouped by audience, with a manifest of each file's provenance.
 
+7. **Launches.** A team imports one Aha! export whose rows name a launch (ADR-0010). A wizard groups the rows by launch name, sends each group to an existing launch, a new launch or Skip (a backlog value such as `Parking lot` is skipped by default, and a name that breaks the naming pattern earns a warning), and makes each row a solution matched by its Aha! Solution ID and reference #. Every signed-in person sees and works on every launch (ADR-0011): the launch's team, its owners and members, feeds approver coverage and decides who manages the launch. The **launch board** shows solutions by assets with one status per cell, and "Draft missing assets" queues a batch (at most 25 jobs) after a count and a confirmation.
+8. **Review.** In the draft viewer, a person who holds the asset's approver role approves, asks for changes (with a comment, which the next draft is written with) or reopens an approval. An administrator without the role can't. Only the tier decider's approver role sets a tier. "Ready for my review" on the board and the dashboard counts what is waiting for you.
+9. **Freshness.** A draft is stale only when a fact it cited changed or went, a fact its asset asks for arrived, or the tier changed. Each import reports which drafts it made stale and how much (minor, moderate or major, from `config/freshness.yaml`; the severity is advice). For a stale draft a person can **keep** it (an approval stays), **defer** the update, or **update** it, one draft at a time or launch-wide by severity, and the new draft is written with what changed. Nothing is drafted again by itself.
+
 Every state-changing request needs a signed-in user with the right permission and writes an audit event in the same transaction. The Activity page shows them.
 
 ### Planned, not built yet
@@ -20,14 +24,12 @@ Every state-changing request needs a signed-in user with the right permission an
 | Capability | Step |
 |---|---|
 | Rubric judges (an LLM panel) and auto-revision | S35 |
-| Review and approval in the app (approve, request changes, reopen, "Ready for my review") | S38b |
 | Co-approvers, edit capture | backlog |
-| Approved gate decisions as a generation trigger | S16b, S18 |
-| Freshness: stale drafts and a redlined update when facts change. Today a draft only shows a "context changed" hint, which triggers nothing | S37 |
+| Approved gate decisions as a generation trigger | S18 |
 | LLM fact extraction from documents, context gaps and follow-up questions, corrections | S22–S24 |
-| Aha! PDF import, the live Aha! API, multi-row import, saved column mappings | S20, S25, S17b, S19 |
+| Aha! PDF import, the live Aha! API, saved column mappings | S20, S25, S19 |
 | Knowledge base | S26 |
-| Releases and release packs; narrated launch videos with captions | S41, S42 |
+| Launch roll-up assets and release packs; narrated launch videos with captions | S41, S42 |
 | Gold examples in the prompt (the slot exists, the catalog has none yet) | S14 |
 | Dollar cost and budget caps (tokens are logged today) | S29b |
 | Metrics and evals | S44, S45 |
@@ -41,13 +43,16 @@ Every state-changing request needs a signed-in user with the right permission an
 | Audit log | Built | Append-only table, in the same transaction as each change |
 | GTM catalog | Built | 7 lifecycle gates, 3 tiers, 16 asset types, brand, spelling list, theme, icons, deck template. Validated at load, reloadable by an admin, read-only in the app |
 | Solutions and context | Built | Notes, documents, a one-row Aha! CSV/XLSX import, facts and snapshots. Every signed-in reader sees every solution |
+| Launches | Built | Create and manage launches, a launch's team, Aha! launch names, a naming check that only warns, and the import wizard with its history and a change report for each import. Every signed-in person works on every launch |
+| Launch board | Built | Solutions by assets with a status per cell, filters, "Draft missing assets" with a cap of 25 per request, and readiness on the dashboard |
 | Planner | Built | Core, triggered and optional assets by tier. Gate timing and due dates are not used yet |
 | Jobs and worker | Built | Database queue, one worker process, the UI polls for progress |
 | Drafting | Built | Bedrock or `MockLLM`, 4 draft families. `internal_launch_video` can't be drafted yet |
 | Checks | Partial | Deterministic only. No LLM judges |
 | Renderers and packs | Built | md, json, html, docx, pptx and pdf. At most 2 PDF prints at once per API process |
-| Review and approval | Partial | The API approves, asks for changes and reopens by the asset's approver role, and only `product` sets a tier. No screen yet (S38b), so the viewer still reads "Draft, not approved" |
-| Freshness | Partial | A "context changed" hint only |
+| Review and approval | Built | Approve, request changes and reopen in the draft viewer, by the asset's approver role only, and only `product` sets a tier in the real catalog. Co-approvers and claim-triggered reviewers are not built: an asset has any-one-of approvers |
+| Freshness | Built | Measured staleness with a severity, the impact of each import, keep, defer and update, and a line-by-line compare of two versions. Severity thresholds are config to tune |
+| Demo data | Built | `gtm seed demo-launch` makes a team launch from `fixtures/demo/aha/aha_launch_v1.xlsx`; `aha_launch_v2.xlsx` is the export that comes back |
 | Cost control | Partial | Tokens logged per call, `max_tokens` and context-size caps. No dollar budget |
 | Video | Not built | Needs a Windows worker (SAPI) |
 
@@ -68,7 +73,7 @@ More: [docs/architecture.md](docs/architecture.md), [docs/hosting.md](docs/hosti
 | `backend/` | FastAPI and Python 3.12 (uv): domain, services, adapters, renderers, API, worker, CLI |
 | `frontend/` | React, Vite and TypeScript, with Playwright end-to-end specs |
 | `gtm_catalog/` | Your GTM framework as reviewed files: brand, lifecycle, tiers, asset types, competitor profile, source material |
-| `config/` | App configuration: model routes, the writer's standing prompt, Aha! column aliases, demo users, the OIDC group-to-role map |
+| `config/` | App configuration: model routes, the writer's standing prompt, Aha! column aliases, demo users, the demo launch's story, the OIDC group-to-role map |
 | `fixtures/demo/` | Synthetic demo data, including a demo catalog. Never mix it with real catalog material |
 | `scripts/` | `dev.ps1` (run everything), the Bedrock smoke run, and the deck-template builder |
 | `docs/` | Architecture, hosting, production readiness, UI content rules, ADRs, and `plan/` (strategy, roadmap, step cards, progress log) |
@@ -76,7 +81,7 @@ More: [docs/architecture.md](docs/architecture.md), [docs/hosting.md](docs/hosti
 
 ## Building it with Claude Code
 
-Work proceeds through small **step cards** in `docs/plan/steps/`. The roadmap shows which step is next. At the time of writing, the user's review of the checkpoint 3 packs (S43) is open, and the judges (S35) and the review screens (S38b) come next.
+Work proceeds through small **step cards** in `docs/plan/steps/`. The roadmap shows which step is next. At the time of writing, the user's review of the checkpoint 3 packs (S43) and walk-through of the seeded team launch (checkpoint L2, S46a) are open, and the judges (S35) come next.
 
 - **Planning and milestone reviews:** an Opus session, running `/review-milestone M#`.
 - **Implementation:** a fresh Sonnet session per step (`claude --model sonnet`), running `/implement-step S##`.
@@ -96,11 +101,14 @@ uv run uvicorn gtm_studio.api.app:create_app --factory --reload --port 8000
 # then open http://127.0.0.1:8000/api/health and http://127.0.0.1:8000/api/docs
 uv run gtm --help                         # version, openapi, db, seed, worker, catalog, solution
 uv run gtm db upgrade && uv run gtm seed dev-users   # migrate, then create the demo users (safe to repeat)
+uv run gtm seed demo-launch [--draft]     # the demo team launch (safe to repeat); --draft only queues drafts
 uv run gtm worker                         # drafts the jobs that Generate queues; restart it after a catalog change
 uv run gtm catalog validate               # check the catalog (--path ../fixtures/demo/catalog for the demo one)
 ```
 
 Drafting needs the worker running beside the API. With the default `GTM_LLM_PROVIDER=mock`, drafts come from `MockLLM` and cost nothing.
+
+**A demo team launch.** `gtm seed demo-launch` imports `fixtures/demo/aha/aha_launch_v1.xlsx` as Priya (a dev user, `config/demo_launch.yaml`): three launches (`R1.2027`, `R2.2027` and `WF-R-5 2027 R!`, a name that breaks the naming pattern), six solutions, the `Parking lot` rows skipped, Pat, Peyton and Sasha on each launch's team, and tiers 3, 2 and 1 on three solutions. Run it after `gtm seed dev-users`, against the catalog the API and worker use (`GTM_CATALOG_DIR`). It drafts nothing, and it calls no model even with `--draft`, which only queues the jobs for a worker to write (`gtm worker`, on `MockLLM` unless you set the provider). It refuses `GTM_ENV=production`, and running it again changes nothing. To see freshness, import `aha_launch_v2.xlsx` from the launch page: one small edit, one removed cited fact, a changed reference # and one solution that moves launch. `uv run python ../fixtures/demo/aha/make_launch_samples.py` rebuilds both files.
 
 Configuration comes from `GTM_*` environment variables, or from a git-ignored `backend/.env`. Every setting is optional:
 

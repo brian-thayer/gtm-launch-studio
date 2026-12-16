@@ -20,6 +20,21 @@ To use a different catalog folder:
 powershell -File scripts/dev.ps1 -Catalog fixtures/demo/catalog
 ```
 
+## Set up the demo team launch
+
+With the stack running (the script has already seeded the demo users), from `backend/`:
+
+```bash
+uv run gtm seed demo-launch           # three launches, six solutions, a team and three tiers
+uv run gtm seed demo-launch --draft   # the same, and queue the drafts for the three solutions that have a tier
+```
+
+It is safe to run again. `--draft` only queues jobs: the worker window writes them, with `MockLLM` unless you have set `GTM_LLM_PROVIDER`. Then sign in as Priya (the importer), Pat (product) or Val (a viewer) and open a launch from the home page.
+
+Two things to know when you play the story's second half. `--draft` queues one job set per solution that has a tier, so on the real catalog it is about 22 jobs (the launch-wide cap of 25 applies to "Draft missing assets", not to the seed). And after you import `fixtures/demo/aha/aha_launch_v2.xlsx`, running the seed again imports v1 over it: a row matches its solution by Aha! Solution ID, so DEMO-103A goes back to DEMO-103, and the solution that moved is left where it is, because a move needs a person to confirm it.
+
+To see what a change in Aha! does, open launch `R1.2027`, select **Import from Aha!** and choose `fixtures/demo/aha/aha_launch_v2.xlsx`: tick **Move to this launch** for Bulk edit, and read the result on the launch's Imports tab. The seed and the API must use the same catalog folder, and the real catalog has different asset types and approvers than the demo one.
+
 ## Stop everything
 
 ```powershell

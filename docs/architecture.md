@@ -28,9 +28,17 @@ The layering rules are enforced by three `import-linter` contracts in `backend/p
 - `User`, `Role`, `UserRole`.
 - `AuditEvent`, `LlmCall`.
 - `Catalog` (in memory, with a version hash; roles synced to the DB).
-- `Solution`, `Release`, `ContextSource`, `Fact`, `FactVersion`, `ContextSnapshot`, `GateDecision`.
-- `Asset` (solution or release × asset type), `AssetVersion` (content JSON, snapshot ID, manifest, catalog version, model usage), `JudgeResult`, `Review`.
+- `Launch` (with its members and Aha! launch names), `Solution`, `ContextSource`, `Fact`, `FactVersion`, `ContextSnapshot`, `AhaImport` (what each import changed). `GateDecision` is not built yet.
+- `Asset` (solution × asset type), `AssetVersion` (content JSON, snapshot ID, manifest, catalog version, model usage), `AssetReview` and `AssetDeferral` (append-only decisions), `JudgeResult` (not built yet).
 - `Job`.
+
+## Launches, review and freshness (milestone ML)
+- **A launch** ([ADR-0010](adr/0010-launches.md)) is a named container of solutions with a team (owners and members) and Aha! launch names. It is open to every signed-in person ([ADR-0011](adr/0011-open-launches.md)): roles decide what a person may change, and the team feeds approver coverage and decides who manages the launch. A solution in no launch is open too.
+- **One import, many solutions.** The launch preview groups an export's rows by launch name, and the launch import writes the chosen rows in one transaction. A row is matched to a solution by its Aha! Solution ID, never by name. Each import leaves an `aha_imports` record, so every fact version traces to an import and a person, and a fact that a re-imported row no longer carries is retired by a tombstone version.
+- **The board is a read model** (`BoardService`): solutions by planned assets, with a status per cell taken from the plan, the latest draft, its review state, its job and its freshness, in a fixed number of queries. It writes nothing. Launch-wide generate is the only action on it, behind a count, a cap and an explicit request (invariant 2).
+- **Review** (`ReviewService`): append-only `asset_reviews`, the transition table in `domain/review.py`, and approval only by a holder of the asset's approver role, checked in the service (invariant 4). A new draft always starts unapproved.
+- **Freshness** (`FreshnessService`): a draft is stale when a fact it cited changed or went, a fact its asset asks for arrived, or its tier changed. The severity comes from `config/freshness.yaml` and is advice. Keep and defer are append-only rows, and an update is a request that queues a job. A stale draft waits for a person, and an approval survives a keep.
+- **Demo data.** `gtm seed demo-launch` calls the same services as the API, as real dev users named in `config/demo_launch.yaml`, so every change it makes is audited with an actor.
 
 ## Claude on Bedrock
 See the root `CLAUDE.md` § "Claude on Bedrock". Model routes live in `config/models.yaml`, e.g. `foundation` / `writer` / `judge` / `extract` / `smoke` → model ID or ARN, effort and `max_tokens`. The default for every route is Opus 5.5. Prices are in `config/pricing.yaml`.

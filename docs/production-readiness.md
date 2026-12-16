@@ -1,33 +1,34 @@
 # Production readiness
 
-What GTM Launch Studio still needs before hosted, multi-user internal use. This is for Engineering, who would harden it. Reviewed against the code on 10 Dec 2026, after S43b.
+What GTM Launch Studio still needs before hosted, multi-user internal use. This is for Engineering, who would harden it. Reviewed against the code on 16 Dec 2026, after S38c.
 
 The app is a technical proof of concept. The generate-first slice (milestone MV) works end to end on one Windows machine: context, a plan by tier, Bedrock drafts, deterministic checks, and downloads. What's built is listed in the [README](../README.md#capability-status). This page lists only what is missing.
 
-Milestone ML (added 10 Dec 2026, [ADR-0010](adr/0010-launches.md)) schedules several items below: per-solution ownership through launch membership (S16b), the review state machine and approver-only tier setting (S36, S38b), freshness (S37, S38c) and fact retirement (S17c).
+Milestone ML (10 to 16 Dec 2026, [ADR-0010](adr/0010-launches.md) and [ADR-0011](adr/0011-open-launches.md)) built several items that were open here: the review state machine and approver-only tier setting (S36, S38b), freshness (S37, S38c) and fact retirement (S17c). It also added launch teams (S16b), but ADR-0011 made every launch open to every signed-in person, so ownership is still an open question (section 2).
 
 Each item gives a **step** (a card in [plan/steps/](plan/steps/) or a row in [plan/ROADMAP.md](plan/ROADMAP.md)), or **unscheduled** when no step owns it yet. Items marked **blocker** must be done before anyone outside the build team uses the app.
 
 ## 1. Governance: the product's core promise
 
-The product promises drafts that are judged and then approved by someone holding the right role. Approval is built in the API (S36): invariant 4 is enforced in the service layer. Judges are not, and no screen approves yet (S38b).
+The product promises drafts that are judged and then approved by someone holding the right role. Approval is built (S36 in the API, S38b in the draft viewer): invariant 4 is enforced in the service layer. Judges are not.
 
 | Item | Blocker | Step |
 |---|---|---|
 | ~~Review state machine: request changes, approve, and approval by the gate's approver role only, enforced in the service layer~~ Built in S36 (2026-12-15): `POST /api/asset-versions/{id}/review`, append-only `asset_reviews`, an audit event per decision | | S36 (done) |
-| Approve and redline in the draft viewer, plus edit capture | yes | S38b, S38c (ML) |
+| ~~Approve, request changes and reopen in the draft viewer, and a compare of two versions~~ Built in S38b and S38c (2026-12-15 and 2026-12-16) | | S38b, S38c (done) |
+| Edit capture: what a reviewer changes by hand, kept as eval data | | backlog |
 | Co-approvers for mixed assets, and reviewers added when an asset makes a claim of their kind (Legal, Security, Finance and so on) | yes | S36, backlog |
 | ~~Tier setting limited to the tier decider's approver roles~~ Built in S36 (2026-12-15): in the real catalog only `product` sets a tier, in the API and in the Aha! import | | S36 (done) |
 | Gate decisions and releases as data, and an approved gate decision as the generation trigger. Today only an explicit user action triggers generation | | S16b, S18 |
 | Rubric judges (an LLM panel) and auto-revision. Today only deterministic checks run | | S35 |
-| Freshness: snapshot diff, stale drafts, regenerate with a diff. Today only a "context changed" hint | | S37 (ML) |
+| ~~Freshness: stale drafts measured from the facts a draft cited, a severity, keep and defer, and regenerate with what changed~~ Built in S37 and S38c (2026-12-16). The severity thresholds in `config/freshness.yaml` are the card's defaults, for the team to tune | | S37, S38c (done) |
 
 ## 2. Security and identity
 
 | Item | Blocker | Step |
 |---|---|---|
 | Run the OIDC flow against the real identity provider (Entra ID or Okta). It is tested only against `FakeIdp` | yes | backlog (S09 follow-up) |
-| Per-solution ownership and sharing. Today every signed-in reader sees every solution, and anyone with `context:write` can edit any of them | yes | S16b (ML), for solutions in a launch |
+| Ownership and sharing. Launches are open to every signed-in person by design (ADR-0011): the launch team gates only who manages a launch (rename, archive, the team, moving solutions) and feeds approver coverage, so anyone with `context:write` can still change any solution. Decide before hosting whether that is acceptable, or add an ownership rule | yes | unscheduled (decision) |
 | Threat model (prompt injection through uploads, personal data in examples, who may approve) and `docs/security.md`. [architecture.md](architecture.md) already links the missing file | yes | S47 |
 | Final security review of the whole app | yes | S47 |
 | Rate limiting. The app has none and relies on the reverse proxy, which must rate-limit sign-in | yes | S47 |
@@ -71,7 +72,7 @@ The product promises drafts that are judged and then approved by someone holding
 
 | Item | Step |
 |---|---|
-| Facts can't be retired. A cell that grows or shrinks between two Aha! imports can leave old and new text current for one column | S17c (ML) |
+| ~~Facts can't be retired~~ Built in S17c (2026-12-11): a re-imported row retires the `aha.*` facts it no longer carries, so a cell that grows or shrinks leaves exactly the current pieces | S17c (done) |
 | An unmapped `office.layouts` key with a corporate deck template can still fail a download with a 422 | backlog (S40c) |
 | `e2e/auth.spec.ts` is flaky under load | backlog (S43) |
 | S40f leftovers: two UK spellings left in the catalog, a bare stem can match a real word, and the Brand tab doesn't show the spelling list | backlog (S40f) |

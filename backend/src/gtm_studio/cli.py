@@ -9,6 +9,7 @@ from typing import Annotated
 import typer
 
 from gtm_studio import __version__
+from gtm_studio.adapters.demo import build_demo_seeder, load_demo_story
 from gtm_studio.adapters.llm import build_llm_client
 from gtm_studio.adapters.llm.prompts import load_writer_policy
 from gtm_studio.adapters.llm.routes import load_model_routes
@@ -39,7 +40,7 @@ from gtm_studio.services.generation import (
 from gtm_studio.services.identity import IdentityService, SeedError
 from gtm_studio.services.llm import LlmService
 from gtm_studio.services.ports import UnitOfWorkFactory
-from gtm_studio.settings import Settings
+from gtm_studio.settings import REPO_ROOT, Settings
 from gtm_studio.worker.runner import run_worker
 
 app = typer.Typer(name="gtm", help="GTM Launch Studio.", no_args_is_help=True, add_completion=False)
@@ -162,6 +163,68 @@ def _warn_about_undeclared_roles(catalog_dir: Path, seeded_roles: set[str]) -> N
             f"{', '.join(undeclared)}",
             err=True,
         )
+
+
+DEMO_EXPORT = REPO_ROOT / "fixtures" / "demo" / "aha" / "aha_launch_v1.xlsx"
+
+
+@seed_app.command("demo-launch")
+def seed_demo_launch(
+    draft: Annotated[
+        bool,
+        typer.Option(
+            "--draft",
+            help="Also queue the missing drafts for the solutions that get a tier. A worker writes them: "
+            "`gtm worker` (MockLLM unless GTM_LLM_PROVIDER says otherwise).",
+        ),
+    ] = False,
+    file: Annotated[
+        Path | None,
+        typer.Option(
+            "--file", help="The Aha! export to import. Default: fixtures/demo/aha/aha_launch_v1.xlsx."
+        ),
+    ] = None,
+) -> None:
+    """Seed the demo team launch (idempotent): import the demo export as its importer, add the team to each
+    launch and set three tiers (config/demo_launch.yaml). Run `gtm seed dev-users` first.
+
+    It drafts nothing, and calls no model even with --draft, which only queues the jobs. Loading the catalog
+    syncs the roles table to it, as the API does at start-up, so use the API's GTM_CATALOG_DIR.
+    """
+    settings = Settings()
+    if settings.env == "production":
+        raise _fail("refusing to seed the demo launch when GTM_ENV=production")
+    _require_migrated(settings)
+    source = file or DEMO_EXPORT
+    try:
+        data = source.read_bytes()
+    except OSError as exc:
+        raise _fail(f"can't read {source} ({type(exc).__name__})") from exc
+    engine = make_engine(settings)
+    try:
+        uow_factory: UnitOfWorkFactory = partial(SqlUnitOfWork, make_session_factory(engine))
+        catalog = CatalogService(FileCatalogSource(settings.catalog_dir), uow_factory)
+        catalog.load_initial()
+        if catalog.state != "ok":
+            raise _fail(f"no catalog at {settings.catalog_dir}")
+        story = load_demo_story(settings.config_dir / "demo_launch.yaml")
+        seeded = build_demo_seeder(settings, uow_factory, catalog).seed(story, source.name, data, draft=draft)
+    except CatalogStartupError as exc:
+        raise _fail(f"{exc}\nrun `gtm catalog validate`") from exc
+    except DomainError as exc:
+        raise _fail(f"seeding failed: {exc.detail}") from exc
+    finally:
+        engine.dispose()
+    typer.echo(
+        f"demo launch: {seeded.launches_created} launches created, {seeded.solutions_imported} solutions in "
+        f"{len(seeded.launches)} launches ({', '.join(seeded.launches)}), "
+        f"{seeded.rows_skipped} rows skipped, "
+        f"{seeded.members_added} team members added, {seeded.tiers_set} tiers set"
+    )
+    if draft:
+        typer.echo(f"queued {seeded.jobs_queued} drafts: run `gtm worker` to write them")
+    for warning in seeded.warnings:
+        typer.echo(f"warning: {warning}", err=True)
 
 
 def _table(rows: list[list[str]]) -> list[str]:
