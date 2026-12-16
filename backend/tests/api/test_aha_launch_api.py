@@ -146,24 +146,24 @@ def test_importing_the_same_file_again_changes_nothing_and_says_so(login_as: Log
 def test_someone_off_the_launchs_team_imports_into_it_and_only_an_unknown_launch_is_404(
     login_as: LoginAs,
 ) -> None:
-    pmm, product = login_as("pmm"), login_as("product")
+    pmm, peyton = login_as("pmm"), login_as("enablement")
     blob_key = preview(pmm).json()["blob_key"]
     launch_id = do_import(pmm, blob_key, [create_group("R1.2027")], [{"index": 0}]).json()[
         "launches_created"
     ][0]["launch_id"]
-    theirs = preview(product).json()["blob_key"]
+    theirs = preview(peyton).json()["blob_key"]
 
     response = do_import(
-        product, theirs, [{"aha_value": "R1.2027", "target": {"launch_id": launch_id}}], [{"index": 0}]
+        peyton, theirs, [{"aha_value": "R1.2027", "target": {"launch_id": launch_id}}], [{"index": 0}]
     )
 
     assert response.status_code == 200, response.text
     assert [u["unchanged"] for u in response.json()["solutions_updated"]] == [True]
-    assert preview(product, launch_id=launch_id).status_code == 200
+    assert preview(peyton, launch_id=launch_id).status_code == 200
     missing = "99999999-9999-4999-8999-999999999999"
-    assert preview(product, launch_id=missing).status_code == 404
+    assert preview(peyton, launch_id=missing).status_code == 404
     unknown = do_import(
-        product, theirs, [{"aha_value": "R1.2027", "target": {"launch_id": missing}}], [{"index": 0}]
+        peyton, theirs, [{"aha_value": "R1.2027", "target": {"launch_id": missing}}], [{"index": 0}]
     )
     assert unknown.status_code == 404
 
@@ -171,7 +171,7 @@ def test_someone_off_the_launchs_team_imports_into_it_and_only_an_unknown_launch
 def test_a_second_person_importing_the_same_file_joins_the_first_persons_launch(login_as: LoginAs) -> None:
     """Checkpoint L1: Peyton imports R1.2027, then Priya imports the same export. She sees Peyton's launch,
     her rows match its solutions, no row is blocked and no second launch is made."""
-    peyton, priya = login_as("product_enablement"), login_as("pmm")
+    peyton, priya = login_as("enablement"), login_as("pmm")
     first = do_import(
         peyton,
         preview(peyton).json()["blob_key"],
@@ -224,10 +224,10 @@ def test_a_near_match_needs_a_choice_and_creates_nothing_by_default(login_as: Lo
 
 
 def test_another_persons_blob_key_is_404(login_as: LoginAs) -> None:
-    pmm, product = login_as("pmm"), login_as("product")
+    pmm, peyton = login_as("pmm"), login_as("enablement")
     blob_key = preview(pmm).json()["blob_key"]
 
-    assert do_import(product, blob_key, [], []).status_code == 404
+    assert do_import(peyton, blob_key, [], []).status_code == 404
 
 
 def test_a_request_that_names_a_missing_sheet_or_row_is_422(login_as: LoginAs) -> None:

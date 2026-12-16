@@ -229,14 +229,14 @@ def test_include_and_exclude_choose_the_columns(login_as: LoginAs) -> None:
 
 
 def test_another_persons_blob_key_is_404_and_creates_nothing(login_as: LoginAs) -> None:
-    pmm, product = login_as("pmm"), login_as("product")
+    pmm, peyton = login_as("pmm"), login_as("enablement")
     blob_key = preview(pmm).json()["blob_key"]
 
-    response = do_import(product, blob_key)
+    response = do_import(peyton, blob_key)
 
     assert response.status_code == 404
     assert response.json() == {"detail": "no such upload"}
-    assert product.get("/api/solutions").json() == []
+    assert peyton.get("/api/solutions").json() == []
 
 
 @pytest.mark.parametrize(

@@ -1,5 +1,5 @@
 """``BoardService`` and ``ActivityService.for_launch`` on a migrated database (S32c, ADR-0010), on a copy of
-``catalog_min`` whose approver roles are ``pmm`` (gate one) and ``product_enablement`` (gate two), so the dev
+``catalog_min`` whose approver roles are ``pmm`` (gate one) and ``enablement`` (gate two), so the dev
 users can hold them. Tiers: ``tier_big`` plans ``brief``, ``classify`` and ``deep_dive``; ``tier_small`` plans
 ``brief`` and ``classify``; with no tier only ``classify`` is planned. The trigger ``needs_setup`` adds
 ``setup_guide``; ``extra_note`` is optional at ``tier_big``.
@@ -9,7 +9,7 @@ read with a fixed number of queries; reading writes nothing; and a launch-wide g
 capped, scoped, audited once, and never discards the other solutions' drafts when one is refused."""
 
 import dataclasses
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -57,9 +57,7 @@ from gtm_studio.worker.runner import run_worker
 ADMIN_ID = "00000000-0000-4000-8000-000000000001"
 VIEWER_ID = "00000000-0000-4000-8000-000000000002"
 PMM_ID = "00000000-0000-4000-8000-000000000003"
-PRODUCT_ID = "00000000-0000-4000-8000-000000000004"
-PEYTON_ID = "00000000-0000-4000-8000-000000000009"  # product_enablement
-CS_ID = "00000000-0000-4000-8000-000000000005"
+PEYTON_ID = "00000000-0000-4000-8000-000000000009"  # enablement
 NEEDS_SETUP = "facts.needs_setup"
 BIG = ["brief", "classify", "deep_dive"]
 SMALL = ["brief", "classify"]
@@ -84,18 +82,14 @@ def pmm(uow_factory: UnitOfWorkFactory, seeded: SeedSummary) -> Actor:
 
 
 @pytest.fixture
-def product(uow_factory: UnitOfWorkFactory, seeded: SeedSummary) -> Actor:
-    return _actor(uow_factory, PRODUCT_ID)
+def casey(add_person: Callable[..., Actor]) -> Actor:
+    """A second PMM, on no team: the dev file has one person per role (ADR-0012)."""
+    return add_person("Casey Colleague", "pmm")
 
 
 @pytest.fixture
 def peyton(uow_factory: UnitOfWorkFactory, seeded: SeedSummary) -> Actor:
     return _actor(uow_factory, PEYTON_ID)
-
-
-@pytest.fixture
-def cs(uow_factory: UnitOfWorkFactory, seeded: SeedSummary) -> Actor:
-    return _actor(uow_factory, CS_ID)
 
 
 @pytest.fixture
@@ -432,11 +426,11 @@ def test_a_row_carries_the_aha_ids_and_the_last_import(world: World, pmm: Actor)
 
 # ------------------------------------------------------------------ approver coverage
 def test_an_asset_nobody_in_the_launch_can_approve_is_not_covered(
-    world: World, pmm: Actor, product: Actor, peyton: Actor
+    world: World, pmm: Actor, casey: Actor, peyton: Actor
 ) -> None:
     launch = world.launch(pmm)
     world.solution(pmm, launch, "Recording pause")
-    world.launches.add_member(pmm, launch.id, product.id, "member")
+    world.launches.add_member(pmm, launch.id, casey.id, "member")
 
     board = world.board.board(pmm, launch.id)
 
@@ -444,10 +438,8 @@ def test_an_asset_nobody_in_the_launch_can_approve_is_not_covered(
     assert [c.asset_key for c in board.coverage] == BIG
     assert coverage["brief"].covered is True  # Priya holds pmm
     assert [(r.key, r.label) for r in coverage["brief"].roles] == [("pmm", "Product marketing")]
-    assert coverage["deep_dive"].covered is False  # only product_enablement approves gate two
-    assert [(r.key, r.label) for r in coverage["deep_dive"].roles] == [
-        ("product_enablement", "Product enablement")
-    ]
+    assert coverage["deep_dive"].covered is False  # only enablement approves gate two (a second PMM doesn't)
+    assert [(r.key, r.label) for r in coverage["deep_dive"].roles] == [("enablement", "Enablement")]
 
     world.launches.add_member(pmm, launch.id, peyton.id, "member")
     assert {c.asset_key: c.covered for c in world.board.board(pmm, launch.id).coverage} == dict.fromkeys(
@@ -482,12 +474,12 @@ def test_an_admin_member_approves_no_gate(world: World, pmm: Actor, admin: Actor
 
 # ------------------------------------------------------------------ access
 def test_anyone_reads_the_board_of_any_launch_and_only_an_unknown_one_is_not_found(
-    world: World, pmm: Actor, product: Actor
+    world: World, pmm: Actor, casey: Actor
 ) -> None:
     launch = world.launch(pmm)
     world.solution(pmm, launch, "Recording pause")
 
-    assert len(world.board.board(product, launch.id).rows) == 1  # product is not on the launch's team
+    assert len(world.board.board(casey, launch.id).rows) == 1  # casey is not on the launch's team
     with pytest.raises(NotFoundError):
         world.board.board(pmm, "99999999-9999-4999-8999-999999999999")
 
@@ -545,13 +537,13 @@ def test_reading_the_board_and_the_summaries_writes_nothing(
 
 # ------------------------------------------------------------------ summaries
 def test_summaries_count_every_launch_asked_for_and_leave_out_an_unknown_one(
-    world: World, pmm: Actor, product: Actor, admin: Actor
+    world: World, pmm: Actor, casey: Actor, admin: Actor
 ) -> None:
     mine = world.launch(pmm, "R1.2027")
-    theirs = world.launch(product, "R2.2027")
+    theirs = world.launch(casey, "R2.2027")
     world.solution(pmm, mine, "One", "tier_small")
     world.solution(pmm, mine, "Two", "tier_big")
-    world.solution(product, theirs, "Three", "tier_small")
+    world.solution(casey, theirs, "Three", "tier_small")
     empty = world.launch(pmm, "R3.2027")
 
     result = world.board.summaries(
@@ -594,11 +586,11 @@ def _statements(engine: Engine) -> Iterator[list[str]]:
 
 
 def test_the_board_runs_the_same_queries_for_3_solutions_as_for_12(
-    world: World, pmm: Actor, product: Actor, migrated_engine: Engine
+    world: World, pmm: Actor, casey: Actor, migrated_engine: Engine
 ) -> None:
     small = world.launch(pmm, "R1.2027")
     large = world.launch(pmm, "R2.2027")
-    world.launches.add_member(pmm, large.id, product.id, "member")  # more members: still the same queries
+    world.launches.add_member(pmm, large.id, casey.id, "member")  # more members: still the same queries
     tiers = ["tier_big", "tier_small", None]
     for launch, size in ((small, 3), (large, 12)):
         for n in range(size):
@@ -933,30 +925,30 @@ def test_an_unknown_launch_cannot_be_generated_or_counted(
 
 
 def test_someone_off_the_team_generates_in_a_launch_with_the_permission(
-    world: World, pmm: Actor, product: Actor, migrated_engine: Engine
+    world: World, pmm: Actor, casey: Actor, migrated_engine: Engine
 ) -> None:
     launch = world.launch(pmm)
     world.solution(pmm, launch, "Recording pause", "tier_small")
 
-    dry = world.board.generate(product, launch.id, GenerateRequest(dry_run=True))
-    real = world.board.generate(product, launch.id, GenerateRequest())
+    dry = world.board.generate(casey, launch.id, GenerateRequest(dry_run=True))
+    real = world.board.generate(casey, launch.id, GenerateRequest())
 
     assert dry.total == real.total == 2
     assert _count(migrated_engine, Job) == 2
 
 
 def test_a_member_may_generate_in_a_launch_they_do_not_own(
-    world: World, pmm: Actor, product: Actor, migrated_engine: Engine
+    world: World, pmm: Actor, casey: Actor, migrated_engine: Engine
 ) -> None:
     launch = world.launch(pmm)
     world.solution(pmm, launch, "Recording pause", "tier_small")
-    world.launches.add_member(pmm, launch.id, product.id, "member")
+    world.launches.add_member(pmm, launch.id, casey.id, "member")
 
-    result = world.board.generate(product, launch.id, GenerateRequest())
+    result = world.board.generate(casey, launch.id, GenerateRequest())
 
     assert result.total == 2
     with Session(migrated_engine) as session:
-        assert set(session.scalars(select(Job.created_by_user_id))) == {PRODUCT_ID}
+        assert set(session.scalars(select(Job.created_by_user_id))) == {casey.id}
 
 
 # ------------------------------------------------------------------ the launch's activity
@@ -965,12 +957,12 @@ def _events_of(world: World, actor: Actor, launch: Launch, **kwargs: Any) -> lis
 
 
 def test_the_activity_covers_the_launch_and_its_solutions_and_nothing_else(
-    world: World, pmm: Actor, product: Actor
+    world: World, pmm: Actor, casey: Actor
 ) -> None:
     launch = world.launch(pmm, "R1.2027")
     mine = world.solution(pmm, launch, "In the launch")
-    elsewhere = world.launch(product, "R2.2027")
-    other = world.solution(product, elsewhere, "Elsewhere")
+    elsewhere = world.launch(casey, "R2.2027")
+    other = world.solution(casey, elsewhere, "Elsewhere")
     loose = world.solutions.create(pmm, "In no launch")
     world.context.add_note(pmm, loose.id, "A note on a loose solution.", "Loose")
 
@@ -1041,11 +1033,11 @@ def test_the_activity_hides_addresses_unless_the_reader_holds_audit_read(
 
 
 def test_anyone_reads_a_launchs_activity_and_an_unknown_launch_is_not_found(
-    world: World, pmm: Actor, product: Actor, admin: Actor
+    world: World, pmm: Actor, casey: Actor, admin: Actor
 ) -> None:
     launch = world.launch(pmm)
 
-    assert ActivityService(world.uow_factory).for_launch(product, launch.id).items  # not on the team
+    assert ActivityService(world.uow_factory).for_launch(casey, launch.id).items  # not on the team
     with pytest.raises(NotFoundError):
         ActivityService(world.uow_factory).for_launch(pmm, "99999999-9999-4999-8999-999999999999")
     assert ActivityService(world.uow_factory).for_launch(admin, launch.id).items

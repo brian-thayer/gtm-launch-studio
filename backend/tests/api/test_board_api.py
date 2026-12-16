@@ -1,7 +1,7 @@
 """``GET /api/launches`` (readiness), ``GET /api/launches/{id}/board``, ``POST /api/launches/{id}/generate``
 and ``GET /api/launches/{id}/activity`` (S32c, ADR-0010): who may call them, a launch of 11 imported
 solutions, the dry run and the cap, and the worker drafting what was queued. The app runs on ``catalog_min``
-with approver roles the dev users hold (``pmm`` approves gate one, ``product_enablement`` gate two) and
+with approver roles the dev users hold (``pmm`` approves gate one, ``enablement`` gate two) and
 ``MockLLM`` (invariant 8)."""
 
 from collections.abc import Callable
@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from gtm_studio.adapters.llm import MockLLM
 from gtm_studio.api.app import create_app
 from gtm_studio.db.models.job import Job
+from gtm_studio.domain.identity import Actor
 from gtm_studio.services.identity import SeedSummary
 from gtm_studio.settings import Settings
 from gtm_studio.worker.runner import run_worker
@@ -127,13 +128,13 @@ def test_an_unknown_launch_is_a_404_for_all_three(login_as: LoginAs) -> None:
 def test_someone_off_the_team_reads_the_board_and_activity_and_drafts_with_the_permission(
     login_as: LoginAs, migrated_engine: Engine
 ) -> None:
-    pmm, product = login_as("pmm"), login_as("product")  # product is not on the launch's team
+    pmm, peyton = login_as("pmm"), login_as("enablement")  # Peyton is not on the launch's team
     launch_id = _import_launch(pmm, 3)
 
-    board = product.get(f"/api/launches/{launch_id}/board")
-    activity = product.get(f"/api/launches/{launch_id}/activity")
-    dry = _generate(product, launch_id, dry_run=True)
-    real = _generate(product, launch_id)
+    board = peyton.get(f"/api/launches/{launch_id}/board")
+    activity = peyton.get(f"/api/launches/{launch_id}/activity")
+    dry = _generate(peyton, launch_id, dry_run=True)
+    real = _generate(peyton, launch_id)
 
     assert [board.status_code, activity.status_code, dry.status_code, real.status_code] == [
         200,
@@ -143,7 +144,7 @@ def test_someone_off_the_team_reads_the_board_and_activity_and_drafts_with_the_p
     ]
     assert real.json()["total"] == dry.json()["total"]
     assert _job_count(migrated_engine) == real.json()["total"]
-    assert [launch["id"] for launch in product.get("/api/launches").json()] == [launch_id]
+    assert [launch["id"] for launch in peyton.get("/api/launches").json()] == [launch_id]
 
 
 def test_an_unknown_launch_is_404_for_the_board_generate_and_activity(login_as: LoginAs) -> None:
@@ -240,12 +241,14 @@ def test_the_board_of_eleven_imported_solutions_at_mixed_tiers(login_as: LoginAs
     assert [c["asset_key"] for c in board["cells"] if c["solution_id"] == last] == ["brief", "classify"]
 
 
-def test_coverage_names_the_roles_and_whether_the_launch_has_one(login_as: LoginAs) -> None:
-    pmm, product, peyton = login_as("pmm"), login_as("product"), login_as("product_enablement")
+def test_coverage_names_the_roles_and_whether_the_launch_has_one(
+    login_as: LoginAs, add_person: Callable[..., Actor]
+) -> None:
+    pmm, peyton = login_as("pmm"), login_as("enablement")
+    casey = add_person("Casey Colleague", "pmm")  # a second PMM: on the team, but gate two isn't hers
     launch_id = _import_launch(pmm, 2)
     _set_tiers(pmm, _solution_ids(pmm, launch_id))
-    product_id = product.get("/api/auth/me").json()["id"]
-    assert pmm.post(f"/api/launches/{launch_id}/members", json={"user_id": product_id}).status_code == 201
+    assert pmm.post(f"/api/launches/{launch_id}/members", json={"user_id": casey.id}).status_code == 201
 
     coverage = {c["asset_key"]: c for c in pmm.get(f"/api/launches/{launch_id}/board").json()["coverage"]}
 
@@ -255,9 +258,7 @@ def test_coverage_names_the_roles_and_whether_the_launch_has_one(login_as: Login
         "covered": True,
     }
     assert coverage["deep_dive"]["covered"] is False
-    assert coverage["deep_dive"]["approver_roles"] == [
-        {"key": "product_enablement", "label": "Product enablement"}
-    ]
+    assert coverage["deep_dive"]["approver_roles"] == [{"key": "enablement", "label": "Enablement"}]
     peyton_id = peyton.get("/api/auth/me").json()["id"]
     assert pmm.post(f"/api/launches/{launch_id}/members", json={"user_id": peyton_id}).status_code == 201
     after = {
@@ -492,7 +493,7 @@ def test_the_launch_activity_has_the_launch_and_its_solutions_newest_first(login
     launch_id = _import_launch(pmm, 2)
     _set_tiers(pmm, _solution_ids(pmm, launch_id))
     _generate(pmm, launch_id)
-    stranger = login_as("product")
+    stranger = login_as("enablement")
     other = _import_launch(stranger, 1, "R2.2027", 100)
 
     page = pmm.get(f"/api/launches/{launch_id}/activity").json()

@@ -60,7 +60,7 @@ from gtm_studio.settings import REPO_ROOT, Settings
 
 FIXTURES = Path(__file__).parent.parent / "fixtures" / "aha"
 PMM_ID = "00000000-0000-4000-8000-000000000003"
-PRODUCT_ID = "00000000-0000-4000-8000-000000000004"
+PEYTON_ID = "00000000-0000-4000-8000-000000000009"
 VIEWER_ID = "00000000-0000-4000-8000-000000000002"
 ADMIN_ID = "00000000-0000-4000-8000-000000000001"
 NAMING = load_launch_naming(REPO_ROOT / "config" / "launch_naming.yaml")
@@ -140,7 +140,7 @@ def pmm(uow_factory: UnitOfWorkFactory, seeded: SeedSummary) -> Actor:
 
 @pytest.fixture
 def other(uow_factory: UnitOfWorkFactory, seeded: SeedSummary) -> Actor:
-    return _actor(uow_factory, PRODUCT_ID)
+    return _actor(uow_factory, PEYTON_ID)
 
 
 @pytest.fixture
@@ -782,9 +782,7 @@ def test_a_person_who_may_not_set_tiers_imports_the_rows_and_each_tier_is_left_w
 
     assert not done.tiers_set
     assert [(t.index, t.tier_key) for t in done.tiers_not_applied] == [(0, "tier_big"), (1, "tier_small")]
-    assert all(
-        "Product marketing" in t.reason and "Product manager" in t.reason for t in done.tiers_not_applied
-    )
+    assert all("Product marketing" in t.reason and "Enablement" in t.reason for t in done.tiers_not_applied)
     assert {t.solution_id for t in done.tiers_not_applied} == {
         s.id for s in stored(uow_factory).values() if s.name in ("Solution 1", "Solution 2")
     }

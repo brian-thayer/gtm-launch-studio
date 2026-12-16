@@ -35,7 +35,7 @@ def test_seed_demo_launch_is_idempotent(migrated_engine: Engine, db_session: Ses
     assert first.exit_code == 0, first.output
     assert (
         "demo launch: 3 launches created, 6 solutions in 3 launches (Demo pilot 2099, R1.2099, R2.2099), "
-        "2 rows skipped, 9 team members added, 3 tiers set"
+        "2 rows skipped, 3 team members added, 3 tiers set"
     ) in first.output
     assert "queued" not in first.output
     assert _jobs(db_session) == 0  # it drafts nothing by default

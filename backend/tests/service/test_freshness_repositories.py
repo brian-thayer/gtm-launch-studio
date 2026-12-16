@@ -23,7 +23,7 @@ from gtm_studio.settings import Settings
 from gtm_studio.worker.runner import run_worker
 
 PMM_ID = "00000000-0000-4000-8000-000000000003"
-PRODUCT_ID = "00000000-0000-4000-8000-000000000004"
+PEYTON_ID = "00000000-0000-4000-8000-000000000009"
 T0 = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
 
 
@@ -165,7 +165,7 @@ def test_removals_say_how_a_fact_left_and_who_did_it(
     sid = _solution(uow_factory, catalog, context, pmm, "One")
     extra = context.add_note(pmm, sid, "Another.", "Another")
     with uow_factory() as uow:
-        source = uow.context.add_source(sid, "aha_file", "export.csv", PRODUCT_ID, at=T0, import_id=None)
+        source = uow.context.add_source(sid, "aha_file", "export.csv", PEYTON_ID, at=T0, import_id=None)
         uow.context.add_fact_version(sid, "aha.x", source_id=source.id, label="X", value="x")
         uow.context.retire_fact(sid, "aha.x", source_id=source.id)
     context.remove_source(pmm, sid, extra.source.id)
@@ -174,7 +174,7 @@ def test_removals_say_how_a_fact_left_and_who_did_it(
         found = uow.context.removals([sid], ["aha.x", "note.2", "note.1"])
 
     assert set(found) == {(sid, "aha.x"), (sid, "note.2")}  # note.1 is still current
-    assert found[(sid, "aha.x")].origin.user_id == PRODUCT_ID  # the tombstone's source
+    assert found[(sid, "aha.x")].origin.user_id == PEYTON_ID  # the tombstone's source
     assert found[(sid, "note.2")].origin.user_id == PMM_ID  # who removed the last source
     assert found[(sid, "note.2")].origin.at is not None
     with uow_factory() as uow:
@@ -218,7 +218,7 @@ def test_a_keep_is_stored_with_its_baseline_and_never_counts_as_the_review_state
             version_id,
             Decision.KEEP_CURRENT,
             "Wording only.",
-            PRODUCT_ID,
+            PEYTON_ID,
             at=T0 + timedelta(seconds=1),
             baseline_snapshot_id=snapshot.id,
             baseline_tier_key="tier_small",
@@ -249,7 +249,7 @@ def test_deferrals_are_numbered_per_version_and_the_latest_one_wins(
     other = _version(uow_factory, catalog, context, settings, pmm, "Other")
     with uow_factory() as uow:
         first = uow.deferrals.add(one, "fp-1", "Later.", PMM_ID, at=T0)
-        second = uow.deferrals.add(one, "fp-2", "", PRODUCT_ID, at=T0 + timedelta(seconds=1))
+        second = uow.deferrals.add(one, "fp-2", "", PEYTON_ID, at=T0 + timedelta(seconds=1))
         elsewhere = uow.deferrals.add(other, "fp-9", "", PMM_ID, at=T0)
 
     with uow_factory() as uow:
@@ -261,5 +261,5 @@ def test_deferrals_are_numbered_per_version_and_the_latest_one_wins(
     assert {vid: d.fingerprint for vid, d in latest.items()} == {one: "fp-2", other: "fp-9"}
     assert [(d.seq, d.reason, d.deferred_by_user_id) for d in history] == [
         (1, "Later.", PMM_ID),
-        (2, "", PRODUCT_ID),
+        (2, "", PEYTON_ID),
     ]

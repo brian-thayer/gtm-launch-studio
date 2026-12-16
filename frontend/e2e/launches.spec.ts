@@ -24,21 +24,23 @@ test("an owner creates a launch and adds a member; a person off the team can sti
   await expect(page.getByRole("heading", { level: 1, name: launchName })).toBeVisible();
   const launchUrl = page.url();
 
-  // She adds Pat as a member, picking the name from the search.
+  // She adds Peyton as a member, picking the name from the search.
   await page.getByRole("tab", { name: "Team" }).click();
-  await page.getByRole("combobox", { name: "Select a person" }).fill("Pat");
-  await page.getByRole("option", { name: /Pat Product/ }).click();
+  await page.getByRole("combobox", { name: "Select a person" }).fill("Peyton");
+  await page.getByRole("option", { name: /Peyton Enablement/ }).click();
   await page.getByRole("button", { name: "Add member" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Pat Product added" })).toBeVisible();
-  await expect(page.getByRole("table", { name: "Members" })).toContainText("Pat Product");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Peyton Enablement added" }),
+  ).toBeVisible();
+  await expect(page.getByRole("table", { name: "Members" })).toContainText("Peyton Enablement");
   await logOut(page, "Priya Marketing");
 
-  // Pat sees the launch on the dashboard and opens it. A member can't change who is in it.
-  await logInAs(page, "Pat Product");
+  // Peyton sees the launch on the dashboard and opens it. A member can't change who is in it.
+  await logInAs(page, "Peyton Enablement");
   await page.getByRole("link", { name: launchName }).click();
   await expect(page.getByRole("heading", { level: 1, name: launchName })).toBeVisible();
   await expect(page.getByRole("button", { name: "Rename launch" })).toBeDisabled();
-  await logOut(page, "Pat Product");
+  await logOut(page, "Peyton Enablement");
 
   // Val isn't on the team and can only read: the launch is on the dashboard and opens, but can't be changed.
   await logInAs(page, "Val Viewer");

@@ -27,7 +27,7 @@ This folder is the single source of truth for brand, lifecycle gates, launch tie
 ## Authoring rules
 1. **Never invent brand rules, tiers, claims or legal language.** Everything must trace to a file in `sources/` or to an explicit user answer. Mark anything inferred with `# TODO(confirm): ...` and list it for the user.
 2. Keep the user's own terminology for gates, tiers and asset names. Use `snake_case` keys and human labels.
-3. Approver role keys are snake_case and never `admin` or `viewer` (the validator refuses them).
+3. Approver role keys are snake_case and never `admin` or `viewer` (the validator refuses them). Since ADR-0012 (2026-12-16) the real catalog declares two: `pmm` (Product Marketing (PMM)) and `enablement`, and `config/dev_users.yaml` holds one dev user for each. A function that is not one of them (Product, Support, CS, Legal and the rest) is not a role in the app.
 4. Gold examples must be **redacted**: no real customer names unless the user says they're public, no personal data, no confidential numbers. Replace them with `[Customer A]`, `[X%]` and similar placeholders.
 5. A prompt describes *what good looks like*, not the product facts. Facts come from the context snapshot at runtime.
 6. Run `gtm catalog validate` after every change, then show the user a summary of what changed and every TODO.

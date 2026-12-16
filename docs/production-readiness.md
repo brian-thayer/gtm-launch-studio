@@ -18,7 +18,7 @@ The product promises drafts that are judged and then approved by someone holding
 | ~~Approve, request changes and reopen in the draft viewer, and a compare of two versions~~ Built in S38b and S38c (2026-12-15 and 2026-12-16) | | S38b, S38c (done) |
 | Edit capture: what a reviewer changes by hand, kept as eval data | | backlog |
 | Co-approvers for mixed assets, and reviewers added when an asset makes a claim of their kind (Legal, Security, Finance and so on) | yes | S36, backlog |
-| ~~Tier setting limited to the tier decider's approver roles~~ Built in S36 (2026-12-15): in the real catalog only `product` sets a tier, in the API and in the Aha! import | | S36 (done) |
+| ~~Tier setting limited to the tier decider's approver roles~~ Built in S36 (2026-12-15): in the real catalog only a PMM sets a tier (ADR-0012, S46f: it was `product` before), in the API and in the Aha! import | | S36 (done) |
 | Gate decisions and releases as data, and an approved gate decision as the generation trigger. Today only an explicit user action triggers generation | | S16b, S18 |
 | Rubric judges (an LLM panel) and auto-revision. Today only deterministic checks run | | S35 |
 | ~~Freshness: stale drafts measured from the facts a draft cited, a severity, keep and defer, and regenerate with what changed~~ Built in S37 and S38c (2026-12-16). The severity thresholds in `config/freshness.yaml` are the card's defaults, for the team to tune | | S37, S38c (done) |

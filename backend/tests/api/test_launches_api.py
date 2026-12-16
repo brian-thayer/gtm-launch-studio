@@ -10,12 +10,19 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from gtm_studio.domain.identity import Actor
 from gtm_studio.settings import Settings
 
 CSRF = {"X-Requested-With": "gtm-studio"}
 MISSING_ID = "99999999-9999-4999-8999-999999999999"
-PRODUCT_ID = "00000000-0000-4000-8000-000000000004"
+PEYTON_ID = "00000000-0000-4000-8000-000000000009"
 LoginAs = Callable[..., TestClient]
+
+
+@pytest.fixture
+def casey(add_person: Callable[..., Actor]) -> Actor:
+    """A third writer who is on no team: the dev file has one person per working role (ADR-0012)."""
+    return add_person("Casey Colleague", "enablement")
 
 
 def _create(client: TestClient, name: str = "R1.2027", **extra: Any) -> dict[str, Any]:
@@ -151,7 +158,7 @@ def test_a_bad_body_is_a_422(login_as: LoginAs) -> None:
 def test_the_list_shows_every_launch_newest_first_and_hides_archived_ones_unless_asked(
     login_as: LoginAs,
 ) -> None:
-    pmm, product = login_as("pmm"), login_as("product")
+    pmm, peyton = login_as("pmm"), login_as("enablement")
     old = _create(pmm, "R1.2027")["launch"]
     new = _create(pmm, "R2.2027")["launch"]
     gone = _create(pmm, "R3.2027")["launch"]
@@ -164,17 +171,17 @@ def test_the_list_shows_every_launch_newest_first_and_hides_archived_ones_unless
         gone["id"],
     }
     # Open to everyone (ADR-0011): a person who isn't on any team lists the same launches.
-    assert [item["id"] for item in product.get("/api/launches").json()] == [new["id"], old["id"]]
+    assert [item["id"] for item in peyton.get("/api/launches").json()] == [new["id"], old["id"]]
 
 
-def test_everyone_reads_a_launch_and_only_an_unknown_one_is_a_404(login_as: LoginAs) -> None:
-    pmm, admin, cs = login_as("pmm"), login_as("admin"), login_as("cs")
+def test_everyone_reads_a_launch_and_only_an_unknown_one_is_a_404(login_as: LoginAs, casey: Actor) -> None:
+    pmm, admin, casey_client = login_as("pmm"), login_as("admin"), login_as(user_id=casey.id)
     launch = _create(pmm)["launch"]
 
-    for person in (pmm, admin, cs):  # cs is not on the launch's team
+    for person in (pmm, admin, casey_client):  # Casey is not on the launch's team
         assert [item["id"] for item in person.get("/api/launches").json()] == [launch["id"]]
         assert person.get(f"/api/launches/{launch['id']}").status_code == 200
-    assert cs.get(f"/api/launches/{MISSING_ID}").status_code == 404
+    assert casey_client.get(f"/api/launches/{MISSING_ID}").status_code == 404
 
 
 # ------------------------------------------------------------------ rename and archive
@@ -193,20 +200,27 @@ def test_an_owner_renames_a_launch_and_gets_the_warnings_for_the_new_name(login_
     ]
 
 
-def test_only_an_owner_or_an_admin_renames_or_archives(login_as: LoginAs) -> None:
-    pmm, product, cs, admin = login_as("pmm"), login_as("product"), login_as("cs"), login_as("admin")
+def test_only_an_owner_or_an_admin_renames_or_archives(login_as: LoginAs, casey: Actor) -> None:
+    pmm, peyton, casey_client, admin = (
+        login_as("pmm"),
+        login_as("enablement"),
+        login_as(user_id=casey.id),
+        login_as("admin"),
+    )
     launch = _create(pmm)["launch"]
-    product_id = product.get("/api/auth/me").json()["id"]
-    pmm.post(f"/api/launches/{launch['id']}/members", json={"user_id": product_id})
+    peyton_id = peyton.get("/api/auth/me").json()["id"]
+    pmm.post(f"/api/launches/{launch['id']}/members", json={"user_id": peyton_id})
     path = f"/api/launches/{launch['id']}"
     before = pmm.get(path).json()
 
-    assert product.patch(path, json={"name": "R2.2027"}).status_code == 403  # a member, not an owner
-    assert product.post(f"{path}/archive").status_code == 403
-    assert cs.patch(path, json={"name": "R2.2027"}).status_code == 403  # off the team: open, not managed
-    assert cs.post(f"{path}/archive").status_code == 403
-    cs_id = cs.get("/api/auth/me").json()["id"]
-    assert cs.post(f"{path}/members", json={"user_id": cs_id}).status_code == 403
+    assert peyton.patch(path, json={"name": "R2.2027"}).status_code == 403  # a member, not an owner
+    assert peyton.post(f"{path}/archive").status_code == 403
+    assert (
+        casey_client.patch(path, json={"name": "R2.2027"}).status_code == 403
+    )  # off the team: open, not managed
+    assert casey_client.post(f"{path}/archive").status_code == 403
+    casey_id = casey_client.get("/api/auth/me").json()["id"]
+    assert casey_client.post(f"{path}/members", json={"user_id": casey_id}).status_code == 403
     assert pmm.get(path).json() == before  # the refused attempts changed nothing: name, archive state, team
     assert admin.patch(path, json={"name": "R2.2027"}).status_code == 200
     assert admin.post(f"{path}/archive").status_code == 200
@@ -214,20 +228,20 @@ def test_only_an_owner_or_an_admin_renames_or_archives(login_as: LoginAs) -> Non
 
 # ------------------------------------------------------------------ members
 def test_adding_changing_and_removing_a_member(login_as: LoginAs) -> None:
-    pmm, product, admin = login_as("pmm"), login_as("product"), login_as("admin")
+    pmm, peyton, admin = login_as("pmm"), login_as("enablement"), login_as("admin")
     launch = _create(pmm)["launch"]
     me = pmm.get("/api/auth/me").json()["id"]
     path = f"/api/launches/{launch['id']}/members"
 
-    added = pmm.post(path, json={"user_id": PRODUCT_ID})  # the role defaults to member
+    added = pmm.post(path, json={"user_id": PEYTON_ID})  # the role defaults to member
     assert added.status_code == 201
     assert (added.json()["id"], added.json()["display_name"], added.json()["role"]) == (
-        PRODUCT_ID,
-        "Pat Product",
+        PEYTON_ID,
+        "Peyton Enablement",
         "member",
     )
-    assert product.get(f"/api/launches/{launch['id']}").status_code == 200
-    assert pmm.post(path, json={"user_id": PRODUCT_ID, "role": "owner"}).json()["role"] == "owner"
+    assert peyton.get(f"/api/launches/{launch['id']}").status_code == 200
+    assert pmm.post(path, json={"user_id": PEYTON_ID, "role": "owner"}).json()["role"] == "owner"
     assert pmm.delete(f"{path}/{me}").status_code == 204  # another owner remains, so an owner can leave
     assert pmm.get(f"/api/launches/{launch['id']}").status_code == 200  # off the team, still open
     assert pmm.patch(f"/api/launches/{launch['id']}", json={"name": "R9.2027"}).status_code == 403
@@ -260,8 +274,8 @@ def test_a_bad_member_request_is_a_422_or_a_404(login_as: LoginAs) -> None:
     path = f"/api/launches/{launch['id']}/members"
 
     assert pmm.post(path, json={"user_id": MISSING_ID}).status_code == 422  # no such user
-    assert pmm.post(path, json={"user_id": PRODUCT_ID, "role": "boss"}).status_code == 422
-    assert pmm.delete(f"{path}/{PRODUCT_ID}").status_code == 404  # never was a member
+    assert pmm.post(path, json={"user_id": PEYTON_ID, "role": "boss"}).status_code == 422
+    assert pmm.delete(f"{path}/{PEYTON_ID}").status_code == 404  # never was a member
 
 
 # ------------------------------------------------------------------ aliases
@@ -325,14 +339,16 @@ def test_a_new_solution_in_no_launch_has_a_null_launch_id(login_as: LoginAs) -> 
     assert pmm.post("/api/solutions", json={"name": "Open"}).json()["launch_id"] is None
 
 
-def test_a_move_needs_a_real_launch_and_manage_rights(login_as: LoginAs) -> None:
-    pmm, cs = login_as("pmm"), login_as("cs")
+def test_a_move_needs_a_real_launch_and_manage_rights(login_as: LoginAs, casey: Actor) -> None:
+    pmm, casey_client = login_as("pmm"), login_as(user_id=casey.id)
     launch = _create(pmm)["launch"]
     open_solution = pmm.post("/api/solutions", json={"name": "Open"}).json()
     path = f"/api/solutions/{open_solution['id']}/launch"
 
     assert pmm.put(path, json={"launch_id": MISSING_ID}).status_code == 404
-    assert cs.put(path, json={"launch_id": launch["id"]}).status_code == 403  # cs doesn't own the launch
+    assert (
+        casey_client.put(path, json={"launch_id": launch["id"]}).status_code == 403
+    )  # Casey doesn't own the launch
     assert pmm.put(path, json={"launch_id": launch["id"]}).status_code == 200
     assert pmm.put(f"/api/solutions/{MISSING_ID}/launch", json={"launch_id": None}).status_code == 404
 
@@ -341,21 +357,23 @@ def test_a_move_needs_a_real_launch_and_manage_rights(login_as: LoginAs) -> None
 def test_the_user_search_gives_names_and_role_labels_but_no_email_to_a_non_admin(login_as: LoginAs) -> None:
     pmm = login_as("pmm")
 
-    found = pmm.get("/api/users", params={"q": "pat"}).json()
+    found = pmm.get("/api/users", params={"q": "peyton"}).json()
 
-    assert [(u["id"], u["display_name"], u["email"]) for u in found] == [(PRODUCT_ID, "Pat Product", None)]
+    assert [(u["id"], u["display_name"], u["email"]) for u in found] == [
+        (PEYTON_ID, "Peyton Enablement", None)
+    ]
     assert found[0]["role_labels"] and all(isinstance(label, str) for label in found[0]["role_labels"])
 
 
 def test_an_admin_sees_the_email_and_may_search_by_it(login_as: LoginAs) -> None:
     admin, pmm = login_as("admin"), login_as("pmm")
 
-    by_email = admin.get("/api/users", params={"q": "pat.product@"}).json()
+    by_email = admin.get("/api/users", params={"q": "peyton.enablement@"}).json()
 
     assert [(u["display_name"], u["email"]) for u in by_email] == [
-        ("Pat Product", "pat.product@example.test")
+        ("Peyton Enablement", "peyton.enablement@example.test")
     ]
-    assert pmm.get("/api/users", params={"q": "pat.product@"}).json() == []  # no address oracle
+    assert pmm.get("/api/users", params={"q": "peyton.enablement@"}).json() == []  # no address oracle
 
 
 def test_the_user_search_is_ordered_limited_and_validated(login_as: LoginAs) -> None:
@@ -382,12 +400,12 @@ def test_an_inactive_user_is_not_found(login_as: LoginAs, settings: Settings) ->
     engine = make_engine(settings)
     try:
         with Session(engine) as session:
-            session.execute(update(User).where(User.id == PRODUCT_ID).values(is_active=False))
+            session.execute(update(User).where(User.id == PEYTON_ID).values(is_active=False))
             session.commit()
     finally:
         engine.dispose()
 
-    assert pmm.get("/api/users", params={"q": "pat"}).json() == []
+    assert pmm.get("/api/users", params={"q": "peyton"}).json() == []
 
 
 # ------------------------------------------------------------------ the naming file

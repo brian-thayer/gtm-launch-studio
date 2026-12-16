@@ -11,7 +11,7 @@ import {
   launchFixture,
   launchSolution,
   meWith,
-  patMe,
+  peytonMe,
   priyaMe,
   withCells,
 } from "@/test/fixtures";
@@ -556,21 +556,21 @@ describe("BoardTab: Draft missing assets", () => {
 // The review states (S36 sent them, S38b shows them): the API's `can_review` says which drafts are the signed-in
 // person's to decide, and `summary.ready_for_my_review` counts them.
 describe("BoardTab: review", () => {
-  const patRef = { id: patMe.id, display_name: patMe.display_name };
+  const peytonRef = { id: peytonMe.id, display_name: peytonMe.display_name };
   /** Alpha one: a draft for the person to review and an approval. Alpha two: one sent back, one for someone else. */
   const reviewBoard = withCells(launchBoard, [
     boardCell(ALPHA_ONE, "brief", "ready_for_review", { can_review: true }),
     boardCell(ALPHA_ONE, "battlecard", "approved", {
       version: 1,
       version_id: "version-approved",
-      reviewed_by: patRef,
+      reviewed_by: peytonRef,
       reviewed_at: "2026-12-12T11:00:00Z",
       can_review: true,
     }),
     boardCell(ALPHA_TWO, "brief", "changes_requested", {
       version: 1,
       version_id: "version-sent-back",
-      reviewed_by: patRef,
+      reviewed_by: peytonRef,
       reviewed_at: "2026-12-12T11:00:00Z",
     }),
     boardCell(ALPHA_TWO, "battlecard", "ready_for_review"),
@@ -609,7 +609,7 @@ describe("BoardTab: review", () => {
   });
 
   it("is off when nothing is waiting for the person", async () => {
-    openBoard({ me: patMe });
+    openBoard({ me: peytonMe });
     await board();
 
     // The fixture board has two ready drafts, and `can_review` is false on both.
@@ -632,14 +632,17 @@ describe("BoardTab: review", () => {
     const table = await board();
 
     const approved = within(rowOf(table, "Alpha one")).getByRole("link", { name: /^Approved/ });
-    expect(approved).toHaveAttribute("title", expect.stringMatching(/^Approved, by Pat Product, /));
+    expect(approved).toHaveAttribute(
+      "title",
+      expect.stringMatching(/^Approved, by Peyton Enablement, /),
+    );
     expect(approved).toHaveAttribute("href", `/solutions/${ALPHA_ONE}?tab=drafts&asset=battlecard`);
     const sentBack = within(rowOf(table, "Alpha two")).getByRole("link", {
       name: /^Changes requested/,
     });
     expect(sentBack).toHaveAttribute(
       "title",
-      expect.stringMatching(/^Changes requested, by Pat Product, /),
+      expect.stringMatching(/^Changes requested, by Peyton Enablement, /),
     );
     // A draft nobody has decided on still names who wrote it.
     expect(

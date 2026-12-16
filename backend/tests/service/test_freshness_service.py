@@ -1,6 +1,6 @@
 """``FreshnessService`` and what it feeds, on a migrated database (S37, ADR-0003, ADR-0010), on a copy of
 ``catalog_min`` whose approver roles are ``pmm`` (gate one: ``brief``, ``classify``) and
-``product_enablement`` (gate two: ``deep_dive``). Every asset asks for ``facts.summary``. ``tier_big`` plans
+``enablement`` (gate two: ``deep_dive``). Every asset asks for ``facts.summary``. ``tier_big`` plans
 all three assets, ``tier_small`` plans ``brief`` and ``classify``. The mock writer cites the first facts of
 the context, so a solution with one note has a draft that cites exactly ``note.1``.
 
@@ -73,8 +73,7 @@ from gtm_studio.worker.runner import run_worker
 ADMIN_ID = "00000000-0000-4000-8000-000000000001"
 VIEWER_ID = "00000000-0000-4000-8000-000000000002"
 PMM_ID = "00000000-0000-4000-8000-000000000003"
-PRODUCT_ID = "00000000-0000-4000-8000-000000000004"
-PEYTON_ID = "00000000-0000-4000-8000-000000000009"  # product_enablement: gate two
+PEYTON_ID = "00000000-0000-4000-8000-000000000009"  # enablement: gate two
 NAMING = load_launch_naming(REPO_ROOT / "config" / "launch_naming.yaml")
 
 NOTE = "Recording pause lets agents pause a recording and resume it later in the same call."
@@ -96,11 +95,6 @@ def _actor(uow_factory: UnitOfWorkFactory, user_id: str) -> Actor:
 @pytest.fixture
 def pmm(uow_factory: UnitOfWorkFactory, seeded: SeedSummary) -> Actor:
     return _actor(uow_factory, PMM_ID)
-
-
-@pytest.fixture
-def product(uow_factory: UnitOfWorkFactory, seeded: SeedSummary) -> Actor:
-    return _actor(uow_factory, PRODUCT_ID)
 
 
 @pytest.fixture
@@ -158,7 +152,7 @@ class World:
         assert version is not None
         return cited_keypaths([(entry[0], entry[1]) for entry in version.manifest])
 
-    def edit(self, solution: Solution, keypath: str, value: str, *, user_id: str = PRODUCT_ID) -> None:
+    def edit(self, solution: Solution, keypath: str, value: str, *, user_id: str = PEYTON_ID) -> None:
         """A person supplies a new value for a fact (as an import would)."""
         with self.uow_factory() as uow:
             fact = next(f for f in uow.context.current_facts(solution.id) if f.keypath == keypath)
@@ -178,7 +172,7 @@ class World:
         """A new fact filed under ``facts.summary``, the key every asset asks for."""
         with self.uow_factory() as uow:
             source = uow.context.add_source(
-                solution.id, "aha_file", "export.csv", PRODUCT_ID, at=datetime.now(UTC)
+                solution.id, "aha_file", "export.csv", PEYTON_ID, at=datetime.now(UTC)
             )
             uow.context.add_fact_version(
                 solution.id,
@@ -250,7 +244,7 @@ def test_a_new_draft_is_fresh_and_a_small_edit_to_a_cited_fact_makes_it_minor(
     assert found.summary == FreshnessSummary(True, "minor", 1, 1, False)
     (delta,) = found.freshness.changed
     assert (delta.change.old, delta.change.new) == (NOTE, EDITED)
-    assert found.last_change_by_user_id == PRODUCT_ID
+    assert found.last_change_by_user_id == PEYTON_ID
 
 
 def test_rewriting_a_cited_fact_is_moderate_and_removing_its_source_is_major(
@@ -386,7 +380,7 @@ def _import(aha: AhaImportService, actor: Actor, data: bytes, group: GroupChoice
 
 
 def test_re_importing_a_changed_export_marks_the_draft_stale_names_who_and_queues_nothing(
-    world: World, pmm: Actor, product: Actor, db_session: Session, uow_factory: UnitOfWorkFactory
+    world: World, pmm: Actor, peyton: Actor, db_session: Session, uow_factory: UnitOfWorkFactory
 ) -> None:
     """The safety rule (invariant 2) on the real path: a changed Aha! export is a raw field change."""
     aha = _aha(world)
@@ -403,7 +397,7 @@ def test_re_importing_a_changed_export_marks_the_draft_stale_names_who_and_queue
 
     second = _import(
         aha,
-        product,
+        peyton,
         _csv("Pause and resume a recording, and mark the pause in the transcript."),
         GroupChoice(R1, GroupTarget("launch", launch_id=launch_id)),
     )
@@ -413,9 +407,9 @@ def test_re_importing_a_changed_export_marks_the_draft_stale_names_who_and_queue
     full = world.freshness.for_version(pmm, version)
     assert (full.measured.stale, full.is_latest) == (True, True)
     (delta,) = [d for d in full.measured.freshness.changed if d.change.keypath == "aha.description"]
-    assert (delta.origin.user_id, delta.origin.import_id) == (PRODUCT_ID, second.import_id)
+    assert (delta.origin.user_id, delta.origin.import_id) == (PEYTON_ID, second.import_id)
     assert delta.origin.at is not None and delta.change.old != delta.change.new
-    assert full.names[PRODUCT_ID] == product.display_name
+    assert full.names[PEYTON_ID] == peyton.display_name
     # And nothing was queued: no job, no generation event, no new draft.
     assert (_count(db_session, Job), len(_events(db_session, AuditAction.GENERATION_REQUESTED))) == (
         jobs,
@@ -642,7 +636,7 @@ def test_a_defer_reason_is_optional_and_capped_and_the_version_must_be_the_newes
 
 # --------------------------------------------------------------------------------------- the board
 def test_the_board_marks_stale_cells_counts_only_approved_ones_as_done_and_a_keep_makes_it_done_again(
-    world: World, pmm: Actor, product: Actor
+    world: World, pmm: Actor, peyton: Actor
 ) -> None:
     launch = world.launches.create(pmm, "R1.2027")[0]
     approved, waiting = (world.in_launch(pmm, launch, name) for name in ("Approved one", "Waiting one"))
@@ -657,8 +651,8 @@ def test_the_board_marks_stale_cells_counts_only_approved_ones_as_done_and_a_kee
         CellStatus.APPROVED,
         CellStatus.READY_FOR_REVIEW,
     )
-    world.edit(approved, "note.1", EDITED, user_id=PRODUCT_ID)
-    world.edit(waiting, "note.1", EDITED, user_id=PRODUCT_ID)
+    world.edit(approved, "note.1", EDITED, user_id=PEYTON_ID)
+    world.edit(waiting, "note.1", EDITED, user_id=PEYTON_ID)
 
     board = world.board.board(pmm, launch.id)
     by_solution = cells()
@@ -666,7 +660,7 @@ def test_the_board_marks_stale_cells_counts_only_approved_ones_as_done_and_a_kee
     assert by_solution[waiting.id].cell.status is CellStatus.NEEDS_UPDATE
     stale = by_solution[waiting.id]
     assert (stale.cell.severity, stale.cell.deferred) == ("minor", False)
-    assert stale.cell.stale_since is not None and stale.last_change_by_name == product.display_name
+    assert stale.cell.stale_since is not None and stale.last_change_by_name == peyton.display_name
     counts = {c.status: c.count for c in board.summary.counts_by_status}
     assert (counts[CellStatus.NEEDS_UPDATE], counts[CellStatus.APPROVED_NEEDS_UPDATE]) == (1, 1)
     assert board.summary.done == 0  # approved-but-stale is not done

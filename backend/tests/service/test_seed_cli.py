@@ -74,17 +74,44 @@ def test_seed_dev_users_reports_a_bad_file_without_a_traceback(
 
 
 def test_seeding_warns_about_roles_the_catalog_does_not_declare(
-    migrated_engine: Engine, catalog_min_dir: Path, monkeypatch: pytest.MonkeyPatch
+    migrated_engine: Engine, catalog_min_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv(
-        "GTM_CATALOG_DIR", str(catalog_min_dir)
-    )  # declares role_a, role_b, pmm and product only
-    result = runner.invoke(app, ["seed", "dev-users"])
+    """The dev file's two roles are declared by every catalog since ADR-0012, so the warning is tested with a
+    file of its own: one user with a declared role and one with a role no catalog declares."""
+    users = [
+        {
+            "id": "55555555-5555-4555-8555-555555555555",
+            "email": "p@example.test",
+            "display_name": "P",
+            "roles": ["pmm"],
+        },
+        {
+            "id": "66666666-6666-4666-8666-666666666666",
+            "email": "l@example.test",
+            "display_name": "L",
+            "roles": ["legal"],
+        },
+        {
+            "id": "77777777-7777-4777-8777-777777777777",
+            "email": "a@example.test",
+            "display_name": "A",
+            "roles": ["admin"],
+        },
+    ]
+    path = tmp_path / "users.yaml"
+    path.write_text(yaml.safe_dump({"users": users}), encoding="utf-8")
+    monkeypatch.setenv("GTM_CATALOG_DIR", str(catalog_min_dir))  # declares role_a, role_b, pmm and enablement
+
+    result = runner.invoke(app, ["seed", "dev-users", "--path", str(path)])
+
     assert result.exit_code == 0, result.output  # a warning, never a failure
     assert "warning: the catalog at" in result.output
-    undeclared = sorted(set(APPROVER_ROLES) - {"pmm", "product"})  # catalog_min declares these two (S36)
-    assert ", ".join(undeclared) in result.output
-    assert "admin" not in result.output.split("declare these seeded roles:")[1]  # system roles always fine
+    warning = result.output.split("declare these seeded roles:")[1]
+    assert warning.strip().splitlines()[0] == "legal"  # pmm is declared, admin is a system role
+
+
+def test_the_dev_file_declares_only_roles_the_real_catalog_has() -> None:
+    assert {"pmm", "enablement"} == APPROVER_ROLES
 
 
 def test_seeding_is_quiet_when_the_real_catalog_declares_every_role(

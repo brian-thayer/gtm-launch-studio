@@ -22,7 +22,8 @@ required_context: [solution.description, solution.what_changes, solution.custome
 #   claims, demos, release/launch training".
 # User decision, 2026-12-04 (S13e): Product Enablement is the accountable approver. Sales Enablement owns sales training and the table asks
 #   for both reviews on mixed assets, which the catalog can't express (S11's co-approver follow-up).
-approver_roles: [product_enablement]
+# User decision, 2026-12-16 (ADR-0012): Product Enablement and Sales Enablement became one role, `enablement`.
+approver_roles: [enablement]
 effort: medium
 # User decision, 2026-12-04 (S13e): at most 1,500 words and, as a PPTX, at most 10 slides. The sources give no length; the figures were
 #   proposed in the question (words) or set by the user (slides). The prompt repeats them, because prompt assembly does not read `length`

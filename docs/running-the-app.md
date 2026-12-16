@@ -29,7 +29,7 @@ uv run gtm seed demo-launch           # three launches, six solutions, a team an
 uv run gtm seed demo-launch --draft   # the same, and queue the drafts for the three solutions that have a tier
 ```
 
-It is safe to run again. `--draft` only queues jobs: the worker window writes them, with `MockLLM` unless you have set `GTM_LLM_PROVIDER`. Then sign in as Priya (the importer), Pat (product) or Val (a viewer) and open a launch from the home page.
+It is safe to run again. `--draft` only queues jobs: the worker window writes them, with `MockLLM` unless you have set `GTM_LLM_PROVIDER`. Then sign in as Priya (PMM, the importer), Peyton (Enablement) or Val (a viewer) and open a launch from the home page. The demo users are Avery (administrator), Priya (PMM), Peyton (Enablement) and Val (viewer); a database seeded before ADR-0012 had one user per role of the old 14-role catalog, and `gtm seed dev-users` deactivates the ones the file no longer lists (that is part of what `scripts/dev.ps1` runs, so they stop appearing on the login page).
 
 Two things to know when you play the story's second half. `--draft` queues one job set per solution that has a tier, so on the real catalog it is about 22 jobs (the launch-wide cap of 25 applies to "Draft missing assets", not to the seed). And after you import `fixtures/demo/aha/aha_launch_v2.xlsx`, running the seed again imports v1 over it: a row matches its solution by Aha! Solution ID, so DEMO-103A goes back to DEMO-103 and the solution that moved goes back to its launch.
 

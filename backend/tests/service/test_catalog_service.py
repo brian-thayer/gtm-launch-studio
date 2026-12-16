@@ -189,7 +189,7 @@ def test_loading_syncs_the_catalogs_roles_and_audits_it_as_the_system(
         "system",
     )
     assert event.details == {
-        "created": ["role_a", "role_b", "pmm", "product"],
+        "created": ["role_a", "role_b", "pmm", "enablement"],
         "activated": [],
         "deactivated": [],
         "relabelled": [],
@@ -349,15 +349,19 @@ def test_the_sync_takes_over_a_dev_seed_role_without_touching_other_dev_roles(
 ) -> None:
     _holder(uow_factory, "role_a", role_source="dev_seed", active=True, grant_source="dev_seed")
     assert _held(uow_factory) == {"role_a"}
+    with (
+        uow_factory() as uow
+    ):  # a dev role the catalog doesn't declare (the dev file has none since ADR-0012)
+        uow.identity.ensure_role("legacy_role", label="legacy_role", source="dev_seed")
 
     _service(catalog_min_dir, uow_factory).load_initial()
 
     assert _held(uow_factory) == {"role_a"}  # the grant is the same one
     roles = _roles(uow_factory)
     assert (roles["role_a"].label, roles["role_a"].source) == ("Role A", "catalog")
-    # the dev seed also holds pmm and product, which catalog_min declares since S36: those are taken over too
-    assert _events(uow_factory)[0].details["relabelled"] == ["role_a", "pmm", "product"]
-    assert (roles["cs"].source, roles["cs"].active) == ("dev_seed", True)  # not in the catalog: left alone
+    # the dev seed also holds pmm and enablement, which catalog_min declares (S36, S46f): taken over too
+    assert _events(uow_factory)[0].details["relabelled"] == ["role_a", "pmm", "enablement"]
+    assert (roles["legacy_role"].source, roles["legacy_role"].active) == ("dev_seed", True)  # left alone
     assert (roles["admin"].source, roles["viewer"].source) == ("system", "system")
 
 

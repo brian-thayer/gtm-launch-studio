@@ -138,7 +138,7 @@ tiers:
     #   is the same asset type as "Release notes" (T2, T1), written shorter at T3.
     # Also decided in S13: tier_classification is the foundation asset that decides the tier (spec.yaml: decides:
     #   tier). The sources name no such asset. It sits in T3's core, so every tier inherits it and the planner
-    #   always has it. The Product Manager alone approves it (the G1 default). It is an internal asset, so it
+    #   always has it. The Product Manager alone approved it (the G1 default); since ADR-0012 (2026-12-16) PMM does. It is an internal asset, so it
     #   is not a customer deliverable; the proposal's rule "create an asset only when it answers a question for
     #   a defined audience" is met by the tier decision it gives the planning team.
     core:

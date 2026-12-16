@@ -121,7 +121,8 @@ def seed_dev_users(
         Path | None, typer.Option("--path", help="YAML file. Default: config/dev_users.yaml.")
     ] = None,
 ) -> None:
-    """Create the demo users and their roles (idempotent). The database must be migrated first."""
+    """Create the demo users and their roles (idempotent), and deactivate a dev user the file no longer lists.
+    The database must be migrated first."""
     settings = Settings()
     if settings.env == "production":
         typer.echo("refusing to seed dev users when GTM_ENV=production", err=True)
@@ -144,6 +145,8 @@ def seed_dev_users(
         f"dev users: {summary.users_created} created, {summary.users_updated} updated, "
         f"{summary.users_unchanged} unchanged; roles: {summary.roles_created} created"
     )
+    if summary.users_deactivated:
+        typer.echo(f"deactivated {summary.users_deactivated} dev user(s) no longer in {source.name}")
     _warn_about_undeclared_roles(settings.catalog_dir, {role for seed in seeds for role in seed.roles})
 
 

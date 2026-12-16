@@ -1,6 +1,6 @@
 # S46f: Two approver roles: PMM and Enablement (ADR-0012)
 
-Status: todo
+Status: done
 Milestone: ML
 Depends on: S46a
 Human in the loop: no (the mapping is the user's, 2026-12-16, in `docs/adr/0012-two-working-roles.md`; the gate lists are derived from it, so show them in the report)
@@ -57,3 +57,17 @@ Check the ports first (the e2e adopts an API already on 8000 and writes into its
 - Editing the source documents in `gtm_catalog/sources/`.
 
 ## Notes
+Done 2026-12-16. The gate approvers come from ADR-0012's mapping (the user's, 2026-12-16): G0, G1, G3 and G6 are `[pmm]`; G2, G4 and G5 are `[pmm, enablement]`. Asset-level approvers on the real catalog: Enablement for `sales_play`, `se_demo`, `support_impact_kb`, `cs_impact`, `enablement_snippet`, `internal_briefing_training` and `internal_launch_video`; PMM for `battlecard`, `pitch_deck`, `product_page`, `community_hub_entry` and `customer_value_positioning`; `changelog`, `release_notes` and `tier_classification` use the gate's (PMM); `onboarding_guide` uses G4's or G5's (both roles). `tier_classification` is PMM's, so only PMM sets a tier.
+
+Deviations:
+- **`--strict` can't "pass" as the acceptance criterion words it.** The real catalog already had 26 strict errors before this step (every one "no gold examples" or a missing asset folder) and the demo catalog has 11 of the same kind. The bar used was the Create section's: no new error, and the `TODO(confirm)` count unchanged (56). The strict output is identical to the baseline apart from the version hash, and plain `validate` gives 0 errors on both catalogs.
+- **Test helpers the card did not list.** The dev file now has two approvers, so a test that needs a third person (someone off a team, a second owner) could not find one. The `add_person(name, role)` fixture (conftest) makes an extra active dev-provider user, and `login_as(user_id=...)` signs in as them. `catalog_min` declares `role_a`, `role_b`, `pmm` and `enablement`. The launch access matrix makes its `role_a` and `role_b` people with `add_person`.
+- **Demo catalog:** the label of `pmm` stays "Product marketing" (not the real catalog's "Product Marketing (PMM)"), so the e2e text "Only Product marketing can approve this asset." still holds. Its solution gate (the Capability Summary and Solution messaging) is Enablement's, and `ga_readiness` is `[pmm]`.
+- **The frontend unit-test data was renamed** from Pat to Peyton (`patMe` is now `peytonMe`), and a coverage fixture uses a third role (`ops`, "Operations") so that "No member can approve Battlecard" is a state the API could really send.
+- **`gtm seed dev-users` now deactivates** a dev user the file no longer lists (as the card says). The user's next `scripts/dev.ps1` run will deactivate the old approver users in their dev database. Roles and history stay, and an OIDC user is never touched.
+- **Size:** about 77 files, 880 lines added and 670 removed, a little over the 500-700 estimate, because about 30 test files named a removed user or role.
+
+Follow-ups:
+- S46g drops `viewer`, and with it the OIDC `default_roles: [viewer]` in `config/oidc_roles.example.yaml` and `Val Viewer` in the dev file.
+- No automated test runs `gtm seed demo-launch` on the **real** catalog (the demo-catalog tests do). It was run by hand on throwaway databases: 3 launches, 6 solutions, 3 team members, 3 tiers on the first run and nothing on the second; `--draft` queued 22 drafts.
+- Three untracked scratch files for a spare-port e2e run were left in `frontend/` (`vite.s46f.config.ts`, `playwright.s46f.config.ts`, `e2e/backend.s46f.mjs`). They are not part of the step and were not committed. Delete them.

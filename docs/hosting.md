@@ -42,7 +42,7 @@ Copy `config/oidc_roles.example.yaml` to `config/oidc_roles.yaml` and edit it. T
 ```yaml
 group_to_roles:
   "3f2a9c1e-5b7d-4c8e-9a10-0d6e2b7f4a11": [pmm]      # Entra: the group's object ID
-  "gtm-product": [product]                            # Okta: the group name
+  "gtm-enablement": [enablement]                      # Okta: the group name
 default_roles: [viewer]                               # people in no mapped group
 ```
 

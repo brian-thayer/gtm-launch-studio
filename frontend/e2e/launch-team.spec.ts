@@ -19,7 +19,7 @@ import {
 // hold the seeded story (e2e adopts a running API, see e2e/backend.mjs), and the same IDs would then match it.
 //
 // The demo catalog's roles differ from the real catalog's: the GTM Brief is approved by `pmm` (Priya) only and
-// the Capability Summary by `product` (Pat). Val is a viewer who is on no team: every launch is open to every
+// the Capability Summary by `enablement` (Peyton). Val is a viewer who is on no team: every launch is open to every
 // signed-in person (ADR-0011), so Val reads the launch and can't change it. The mock model cites the first two
 // facts of a prompt, which for this file are Capabilities and Competitors, so a change to one of them is a
 // change to something every draft cited.
@@ -198,8 +198,8 @@ test("a team takes a launch from an export to approved assets and through a chan
   await expect(page.getByRole("note")).toContainText("Approved by Priya Marketing,");
   await logOut(page, "Priya Marketing");
 
-  // ---- 3. Pat can't approve the GTM Brief, only the roles named can. He approves the Capability Summary. ----
-  await logInAs(page, "Pat Product");
+  // ---- 3. Peyton can't approve the GTM Brief, only the roles named can. They approve the Capability Summary. ----
+  await logInAs(page, "Peyton Enablement");
   await openBoard(page, launchA);
   await openDraft(page, "Team two", /^Ready for review/, "GTM Brief");
   const review = page.getByRole("region", { name: "Review" });
@@ -214,8 +214,8 @@ test("a team takes a launch from an export to approved assets and through a chan
     .click();
   await expect(review.getByRole("button", { name: "Approve draft" })).toBeEnabled();
   await review.getByRole("button", { name: "Approve draft" }).click();
-  await expect(page.getByRole("note")).toContainText("Approved by Pat Product,");
-  await logOut(page, "Pat Product");
+  await expect(page.getByRole("note")).toContainText("Approved by Peyton Enablement,");
+  await logOut(page, "Peyton Enablement");
 
   // ---- 4. Val, a viewer on no team, sees the launch and who approved what, and can't change anything. ----
   await logInAs(page, "Val Viewer");
@@ -266,7 +266,7 @@ test("a team takes a launch from an export to approved assets and through a chan
   await expect(page.getByRole("row", { name: /Team four/ })).toBeVisible();
 
   // The board says so in words, and the import queued nothing. Each approval is still there, marked as needing
-  // an update: Priya's GTM Brief for Team one (minor) and Pat's Capability Summary for Team two (major).
+  // an update: Priya's GTM Brief for Team one (minor) and Peyton's Capability Summary for Team two (major).
   await page.getByRole("tab", { name: "Board" }).click();
   await expect(rowOf(page, "Team one").getByText("Approved, needs update · Minor")).toHaveCount(1);
   await expect(rowOf(page, "Team one").getByText(/^Needs update · Minor$/)).toHaveCount(1);
@@ -300,7 +300,7 @@ test("a team takes a launch from an export to approved assets and through a chan
   await expect(
     rowOf(page, "Team two").getByRole("link", { name: /^Ready for review/ }),
   ).toHaveCount(2);
-  // Team two's drafts are new versions, so Pat's approval of the old one doesn't carry over: both wait for a
+  // Team two's drafts are new versions, so Peyton's approval of the old one doesn't carry over: both wait for a
   // review. Team one's kept approval stands, and its other draft, a minor change below the floor, is left for a
   // person to decide.
   await expect(rowOf(page, "Team two").getByRole("link", { name: /^Approved/ })).toHaveCount(0);

@@ -3,7 +3,14 @@ import { http, HttpResponse, type HttpHandler } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import type { AssetSummary, Me } from "@/api/types";
 import { formatDay } from "@/lib/time";
-import { catalogWithDecider, draftSummary, job, patMe, priyaMe, viewerMe } from "@/test/fixtures";
+import {
+  catalogWithDecider,
+  draftSummary,
+  job,
+  peytonMe,
+  priyaMe,
+  viewerMe,
+} from "@/test/fixtures";
 import {
   DECIDED_AT,
   catalogHandlers,
@@ -104,9 +111,9 @@ describe("Review panel: who can decide", () => {
   });
 
   it("disables every control for a person without the approver role, and says who can", async () => {
-    // Pat holds another role: the API says `can_review` is false and names the asset's approver roles.
+    // Peyton holds another role: the API says `can_review` is false and names the asset's approver roles.
     const world = solutionWorld({ assets: [brief({ can_review: false })] });
-    const { calls, panel } = await openDrafts(world, patMe);
+    const { calls, panel } = await openDrafts(world, peytonMe);
 
     const approve = within(panel).getByRole("button", { name: "Approve draft" });
     expect(approve).toBeDisabled();
@@ -124,22 +131,22 @@ describe("Review panel: who can decide", () => {
   it("names every approver role from the API, however many there are", async () => {
     const roles = [
       PMM,
-      { key: "product", label: "Product" },
-      { key: "cs", label: "Customer Success" },
+      { key: "enablement", label: "Enablement" },
+      { key: "ops", label: "Operations" },
     ];
     const world = solutionWorld({ assets: [brief({ can_review: false, approver_roles: roles })] });
-    const { panel } = await openDrafts(world, patMe);
+    const { panel } = await openDrafts(world, peytonMe);
 
     expect(
       within(panel).getByText(
-        "Only Product Marketing (PMM), Product, or Customer Success can approve this asset.",
+        "Only Product Marketing (PMM), Enablement, or Operations can approve this asset.",
       ),
     ).toBeInTheDocument();
   });
 
   it("says who can reopen an approval the person can't reopen", async () => {
     const world = solutionWorld({ assets: [approvedBrief({ can_review: false })] });
-    const { panel } = await openDrafts(world, patMe);
+    const { panel } = await openDrafts(world, peytonMe);
 
     const reopen = within(panel).getByRole("button", { name: "Reopen approval" });
     expect(reopen).toBeDisabled();

@@ -70,7 +70,7 @@ def test_both_endpoints_need_a_session(client: TestClient) -> None:
 def test_anyone_reads_the_launchs_imports_and_changes_and_an_unknown_launch_is_404(
     login_as: LoginAs,
 ) -> None:
-    pmm, off_team, viewer = login_as("pmm"), login_as("product"), login_as("viewer")
+    pmm, off_team, viewer = login_as("pmm"), login_as("enablement"), login_as("viewer")
     launch_id, import_id = first_import(pmm, row(1))
 
     for client in (pmm, off_team, viewer):  # open to every signed-in person (ADR-0011)

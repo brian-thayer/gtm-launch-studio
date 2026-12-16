@@ -3,7 +3,7 @@ import { logInAs, logOut } from "./helpers";
 
 // Freshness in the app (S38c, ADR-0010) on the e2e backend: the API and the worker, the mock LLM and the demo
 // catalog. In the demo catalog the GTM Brief and the Release Digest are approved by the `pmm` role (Priya) only,
-// so Pat (`product`) can read them and defer or update them, but not keep them as they are.
+// so Peyton (`enablement`) can read them and defer or update them, but not keep them as they are.
 //
 // Priya imports an Aha! export into a new launch, sets Tier 3, drafts the GTM Brief and the Release Digest of
 // both solutions and approves one Brief. The same export comes back with both descriptions changed. The mock
@@ -11,7 +11,7 @@ import { logInAs, logOut } from "./helpers";
 // draft is now stale and nothing is queued (invariant 2). Then:
 //   - the Imports tab lists, for each solution, the drafts that import made stale;
 //   - the board reads "Needs update" with a severity, and the approved Brief "Approved, needs update";
-//   - Pat sees Keep disabled with the roles that can; Priya keeps the approved Brief and the approval stays;
+//   - Peyton sees Keep disabled with the roles that can; Priya keeps the approved Brief and the approval stays;
 //   - she defers one update (its cell reads "Deferred" and the "Needs update" view leaves it out);
 //   - "Update drafts" over both solutions queues only what is left, and those cells return to ready for review;
 //   - the new version can be compared with the first. The mock writes the same text each time, so the compare
@@ -182,8 +182,8 @@ test("an import makes drafts stale, and a team keeps, defers and updates them wi
   await expect(page.getByRole("group", { name: "Filter by severity" })).toBeVisible();
   await logOut(page, "Priya Marketing");
 
-  // ---- Pat can read what changed and decide about the update, but can't keep a PMM draft as it is. ----
-  await logInAs(page, "Pat Product");
+  // ---- Peyton can read what changed and decide about the update, but can't keep a PMM draft as it is. ----
+  await logInAs(page, "Peyton Enablement");
   await page.getByRole("link", { name: launch }).click();
   await alphaTwo
     .getByRole("link", { name: /^Needs update/ })
@@ -203,7 +203,7 @@ test("an import makes drafts stale, and a team keeps, defers and updates them wi
     "Only Product marketing can keep this draft as it is.",
   );
   await expect(patView.getByRole("button", { name: "Defer update" })).toBeEnabled();
-  await logOut(page, "Pat Product");
+  await logOut(page, "Peyton Enablement");
 
   // ---- Priya keeps the approved Brief as it is: it is up to date again, and still approved. ----
   await logInAs(page, "Priya Marketing");

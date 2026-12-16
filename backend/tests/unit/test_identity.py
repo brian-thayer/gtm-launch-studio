@@ -35,7 +35,7 @@ def test_viewer_can_only_read() -> None:
     assert permissions_for(["viewer"]) == {Permission.SOLUTION_READ, Permission.CATALOG_READ}
 
 
-@pytest.mark.parametrize("role", ["pmm", "product", "cs", "anything_else"])
+@pytest.mark.parametrize("role", ["pmm", "enablement", "anything_else"])
 def test_any_other_role_is_an_approver_role(role: str) -> None:
     assert permissions_for([role]) == {
         Permission.SOLUTION_READ,
@@ -66,18 +66,18 @@ def test_actor_permissions_follow_its_roles() -> None:
 
 
 def test_can_approve_when_the_actor_holds_an_approver_role() -> None:
-    assert can_approve(_actor("pmm"), ["pmm", "product"])
-    assert can_approve(_actor("viewer", "cs"), {"cs"})
+    assert can_approve(_actor("pmm"), ["pmm", "enablement"])
+    assert can_approve(_actor("viewer", "enablement"), {"enablement"})
 
 
 def test_cannot_approve_without_one_of_the_roles() -> None:
-    assert not can_approve(_actor("cs"), ["pmm", "product"])
+    assert not can_approve(_actor("enablement"), ["pmm"])
     assert not can_approve(_actor("pmm"), [])
 
 
 def test_admin_without_the_role_cannot_approve() -> None:
     """Separation of duties: administering the app does not let you approve a gate's assets."""
-    assert not can_approve(_actor("admin"), ["pmm", "product"])
+    assert not can_approve(_actor("admin"), ["pmm", "enablement"])
 
 
 def test_admin_who_also_holds_the_role_can_approve() -> None:

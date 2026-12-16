@@ -51,7 +51,7 @@ from gtm_studio.settings import REPO_ROOT, Settings
 FIXTURES = Path(__file__).parent.parent / "fixtures" / "aha"
 ADMIN_ID = "00000000-0000-4000-8000-000000000001"
 PMM_ID = "00000000-0000-4000-8000-000000000003"
-PRODUCT_ID = "00000000-0000-4000-8000-000000000004"
+PEYTON_ID = "00000000-0000-4000-8000-000000000009"
 NAMING = load_launch_naming(REPO_ROOT / "config" / "launch_naming.yaml")
 CONFIG = AhaColumnsConfig(
     row_name_aliases=("Solution name",),
@@ -120,7 +120,7 @@ def admin(uow_factory: UnitOfWorkFactory, seeded: SeedSummary) -> Actor:
 
 @pytest.fixture
 def stranger(uow_factory: UnitOfWorkFactory, seeded: SeedSummary) -> Actor:
-    return _actor(uow_factory, PRODUCT_ID)
+    return _actor(uow_factory, PEYTON_ID)
 
 
 @pytest.fixture

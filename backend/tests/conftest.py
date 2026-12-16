@@ -6,6 +6,7 @@ import logging
 import os
 import re
 import shutil
+import uuid
 from collections.abc import Callable, Iterator
 from functools import partial
 from pathlib import Path
@@ -32,6 +33,7 @@ from gtm_studio.db.migrate import upgrade
 from gtm_studio.db.uow import SqlUnitOfWork
 from gtm_studio.domain.catalog import Catalog
 from gtm_studio.domain.freshness import FreshnessRules
+from gtm_studio.domain.identity import Actor, UserRecord
 from gtm_studio.render import pdf as render_pdf_module
 from gtm_studio.services.identity import IdentityService, SeedSummary
 from gtm_studio.services.ports import UnitOfWork, UnitOfWorkFactory
@@ -133,7 +135,7 @@ def no_catalog_settings(settings: Settings, tmp_path: Path) -> Settings:
 OIDC_ROLE_MAP = """\
 group_to_roles:
   pmm-group: [pmm]
-  product-group: [product]
+  enablement-group: [enablement]
   admins: [admin]
 default_roles: [viewer]
 """
@@ -272,6 +274,36 @@ def seeded(uow_factory: UnitOfWorkFactory) -> SeedSummary:
     return IdentityService(uow_factory).seed_dev_users(seeds)
 
 
+AddPerson = Callable[..., Actor]
+
+
+@pytest.fixture
+def add_person(uow_factory: UnitOfWorkFactory, seeded: SeedSummary) -> AddPerson:
+    """``add_person("Casey Colleague", "pmm")``: one more active dev-provider user holding that role, as an
+    ``Actor``. ``config/dev_users.yaml`` has one person per working role (ADR-0012, S46f), so a test that
+    needs a third approver (someone off a team, a second owner) makes one. Its email is made from the name
+    and sorts after the seeded users', so ``login_as(role)`` still finds the seeded person first."""
+
+    def make(name: str, role: str = "pmm") -> Actor:
+        slug = re.sub(r"[^a-z0-9]+", ".", name.lower()).strip(".")
+        person = UserRecord(
+            id=str(uuid.uuid4()),
+            email=f"zz.{slug}@example.test",
+            display_name=name,
+            is_active=True,
+            auth_provider="dev",
+            auth_subject=None,
+            roles=frozenset({role}),
+        )
+        with uow_factory() as uow:
+            uow.identity.ensure_role(role, label=role, source="dev_seed")
+            uow.identity.upsert_user(person)
+            uow.identity.set_roles(person.id, [role], source="dev_seed")
+        return person.to_actor()
+
+    return make
+
+
 @pytest.fixture
 def catalog_min_dir() -> Path:
     """The tiny committed catalog (neutral names). Read it; copy it with ``catalog_min_copy`` to change it."""
@@ -326,17 +358,17 @@ def profile_catalog_dir(catalog_min_copy: Path) -> Path:
 @pytest.fixture
 def dev_role_catalog_dir(catalog_min_copy: Path) -> Path:
     """A writable copy of ``catalog_min`` whose approver roles are ones the dev users hold (S32c): gate one is
-    approved by ``pmm`` and gate two by ``product_enablement`` (Priya and Peyton), so a test can ask who in a
+    approved by ``pmm`` and gate two by ``enablement`` (Priya and Peyton), so a test can ask who in a
     launch could approve what. The tier decider (gate one's ``classify``) is approved by ``pmm`` and
-    ``product``, as in ``catalog_min`` (S36). A test module uses it by shadowing ``settings`` with
+    ``enablement``, as in ``catalog_min`` (S36, S46f). A test module uses it by shadowing ``settings`` with
     ``settings.model_copy(update={"catalog_dir": dev_role_catalog_dir})``."""
     lifecycle = catalog_min_copy / "lifecycle.yaml"
     text = lifecycle.read_text(encoding="utf-8")
     for old, new in (
-        ("approver_roles: [role_a, role_b]", "approver_roles: [product_enablement]"),
+        ("approver_roles: [role_a, role_b]", "approver_roles: [enablement]"),
         ("approver_roles: [role_a]", "approver_roles: [pmm]"),
-        ("  - { key: role_a, label: Role A }\n", ""),  # pmm is declared already (and so is product)
-        ("{ key: role_b, label: Role B }", "{ key: product_enablement, label: Product enablement }"),
+        ("  - { key: role_a, label: Role A }\n", ""),  # pmm and enablement are declared already
+        ("  - { key: role_b, label: Role B }\n", ""),
     ):
         assert old in text, old
         text = text.replace(old, new)
@@ -475,16 +507,17 @@ LoginAs = Callable[..., TestClient]
 
 @pytest.fixture
 def login_as(app: FastAPI, seeded: SeedSummary) -> Iterator[LoginAs]:
-    """``login_as("pmm")``: a TestClient signed in as the first seeded user holding that role. Each call
-    gets its own cookie jar, so one test can act as several people. Pass ``csrf=False`` to leave out the
-    ``X-Requested-With`` header on every request after the login."""
+    """``login_as("pmm")``: a TestClient signed in as the first seeded user holding that role (or, with
+    ``user_id=``, as that user: a person ``add_person`` made). Each call gets its own cookie jar, so one test
+    can act as several people. Pass ``csrf=False`` to leave out the ``X-Requested-With`` header on every
+    request after the login."""
     with TestClient(app):  # runs the lifespan once, for every client below
 
-        def _login_as(role_key: str, *, csrf: bool = True) -> TestClient:
+        def _login_as(role_key: str = "", *, csrf: bool = True, user_id: str | None = None) -> TestClient:
             http = TestClient(app)
             header = {"X-Requested-With": "gtm-studio"}
             users = http.get("/api/auth/options").json()["dev_users"]
-            user = next(u for u in users if role_key in u["roles"])
+            user = next(u for u in users if (u["id"] == user_id if user_id else role_key in u["roles"]))
             response = http.post("/api/auth/dev/login", json={"user_id": user["id"]}, headers=header)
             assert response.status_code == 200, response.text
             if csrf:

@@ -31,7 +31,7 @@ def test_the_real_catalog_has_no_errors() -> None:
 
 def test_the_demo_taxonomy_has_not_leaked_into_the_real_catalog(real: Catalog) -> None:
     """The synthetic demo's keys must never end up in the user's catalog."""
-    demo_only = {"tier_1", "tier_2", "tier_3", "beta_approved", "launch_owner"}
+    demo_only = {"tier_1", "tier_2", "tier_3", "beta_approved"}
     keys = {tier.key for tier in real.tiers.tiers} | {gate.key for gate in real.lifecycle.gates}
     keys |= {role.key for role in real.lifecycle.roles}
     assert keys.isdisjoint(demo_only)

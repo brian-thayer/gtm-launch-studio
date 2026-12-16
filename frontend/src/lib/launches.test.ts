@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { launchDetailFixture, adminMe, patMe, priyaMe, viewerMe } from "@/test/fixtures";
+import { launchDetailFixture, adminMe, peytonMe, priyaMe, viewerMe } from "@/test/fixtures";
 import { canManageLaunch } from "./launches";
 
 describe("canManageLaunch", () => {
@@ -10,7 +10,7 @@ describe("canManageLaunch", () => {
   });
 
   it("is false for a member who is not an owner", () => {
-    expect(canManageLaunch(patMe, members)).toBe(false);
+    expect(canManageLaunch(peytonMe, members)).toBe(false);
   });
 
   it("is true for an administrator who is not a member", () => {
@@ -24,6 +24,6 @@ describe("canManageLaunch", () => {
   it("is false when nobody is signed in or the launch has not loaded", () => {
     expect(canManageLaunch(null, members)).toBe(false);
     expect(canManageLaunch(undefined, members)).toBe(false);
-    expect(canManageLaunch(patMe, [])).toBe(false);
+    expect(canManageLaunch(peytonMe, [])).toBe(false);
   });
 });

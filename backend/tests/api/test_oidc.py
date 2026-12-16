@@ -122,7 +122,7 @@ def idp(oidc_settings: Settings, monkeypatch: pytest.MonkeyPatch) -> FakeIdp:
 @pytest.fixture
 def browser(oidc_settings: Settings, seeded: SeedSummary, idp: FakeIdp) -> Iterator[TestClient]:
     """A browser talking to an app in OIDC mode. The dev seed stands in for a catalog that declares the
-    approver roles (pmm, product, cs)."""
+    approver roles (pmm, enablement)."""
     with TestClient(create_app(oidc_settings)) as client:
         yield client
 
@@ -195,24 +195,25 @@ def test_a_second_login_updates_the_oidc_grants_and_keeps_the_manual_ones(
     browser: TestClient, idp: FakeIdp, uow_factory: UnitOfWorkFactory
 ) -> None:
     idp.sign_in(browser)
-    with uow_factory() as uow:  # an admin gives the user `cs` by hand
+    with uow_factory() as uow:  # an admin gives the user `reporting` by hand
         user = uow.identity.get_user_by_subject("oidc", "sub-1")
         assert user is not None
-        uow.identity.sync_source_roles(user.id, ["cs"], source="dev_seed")
-    assert _roles(browser) == ["cs", "pmm"]
+        uow.identity.ensure_role("reporting", label="Reporting", source="dev_seed")
+        uow.identity.sync_source_roles(user.id, ["reporting"], source="dev_seed")
+    assert _roles(browser) == ["pmm", "reporting"]
 
-    idp.claims["groups"] = ["product-group"]
+    idp.claims["groups"] = ["enablement-group"]
     idp.sign_in(browser)
-    assert _roles(browser) == ["cs", "product"]  # pmm is gone, cs stays
+    assert _roles(browser) == ["enablement", "reporting"]  # pmm is gone, reporting stays
     synced = _events(uow_factory)[-2]
     assert (synced.action, synced.details) == (
         "user.roles_synced",
-        {"source": "oidc", "added": ["product"], "removed": ["pmm"]},
+        {"source": "oidc", "added": ["enablement"], "removed": ["pmm"]},
     )
 
     idp.claims["groups"] = []  # in no mapped group any more: the default roles
     idp.sign_in(browser)
-    assert _roles(browser) == ["cs", "viewer"]
+    assert _roles(browser) == ["reporting", "viewer"]
 
 
 def test_the_profile_follows_the_idp(
@@ -234,9 +235,9 @@ def test_a_group_claim_may_be_one_string_and_the_groups_of_one_person_add_up(
     idp.claims["groups"] = "pmm-group"
     idp.sign_in(browser)
     assert _roles(browser) == ["pmm"]
-    idp.claims["groups"] = ["pmm-group", "product-group", "unmapped"]
+    idp.claims["groups"] = ["pmm-group", "enablement-group", "unmapped"]
     idp.sign_in(browser)
-    assert _roles(browser) == ["pmm", "product"]
+    assert _roles(browser) == ["enablement", "pmm"]
 
 
 def test_an_id_token_without_groups_gets_the_default_roles_and_a_warning(

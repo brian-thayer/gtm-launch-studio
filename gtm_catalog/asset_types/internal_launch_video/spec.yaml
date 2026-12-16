@@ -15,6 +15,7 @@ required_context: [solution.customer_value, solution.capabilities, solution.demo
 # Confirmed by the user, 2026-11-30 (S13 sign-off): Product Enablement is the accountable approver. Sales Enablement owns
 #   selling practice and the table asks for both reviews on mixed assets, which the catalog can't express (see S11's
 #   follow-ups).
-approver_roles: [product_enablement]
+# User decision, 2026-12-16 (ADR-0012): Product Enablement and Sales Enablement became one role, `enablement`.
+approver_roles: [enablement]
 # TODO(confirm): no video length or scene count was given. Set one when the launch_video family is built (S34, S39).
 effort: medium

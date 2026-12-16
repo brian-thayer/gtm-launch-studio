@@ -54,9 +54,6 @@ from gtm_studio.services.solutions import SolutionService
 from gtm_studio.settings import REPO_ROOT
 
 PMM_ID = "00000000-0000-4000-8000-000000000003"
-PRODUCT_ID = (
-    "00000000-0000-4000-8000-000000000004"  # the only role that sets a tier in the real catalog (S36)
-)
 REAL = load_catalog(REPO_ROOT / "gtm_catalog")
 _DECIDER = REAL.tier_decider()
 assert _DECIDER is not None
@@ -88,13 +85,6 @@ def pmm(uow_factory: UnitOfWorkFactory, seeded: SeedSummary) -> Actor:
 
 
 @pytest.fixture
-def product(uow_factory: UnitOfWorkFactory, seeded: SeedSummary) -> Actor:
-    actor = IdentityService(uow_factory).get_actor(PRODUCT_ID)
-    assert actor is not None
-    return actor
-
-
-@pytest.fixture
 def catalog(uow_factory: UnitOfWorkFactory) -> CatalogService:
     service = CatalogService(FileCatalogSource(REPO_ROOT / "gtm_catalog"), uow_factory)
     service.load_initial()
@@ -113,7 +103,6 @@ def make_solution(
     catalog: CatalogService,
     context: ContextService,
     pmm: Actor,
-    product: Actor,
 ) -> Callable[..., Solution]:
     def make(tier_key: str | None = None) -> Solution:
         solutions = SolutionService(uow_factory, catalog)
@@ -121,7 +110,7 @@ def make_solution(
         context.add_note(pmm, solution.id, "Agents can pause and resume a call recording.", "What changes")
         context.add_note(pmm, solution.id, "Contact center supervisors in every region.", "Audience")
         if tier_key is not None:
-            solution = solutions.set_tier(product, solution.id, tier_key)
+            solution = solutions.set_tier(pmm, solution.id, tier_key)  # PMM sets tiers (ADR-0012)
         return solution
 
     return make

@@ -20,9 +20,10 @@ primary_format: docx
 required_context: [solution.what_changes, solution.target_audience, solution.customer_actions, solution.support_impact]
 # source: role table, "Support / Customer Success / Professional Services": CS impact; one accountable owner among the three.
 # User decision, 2026-12-04 (S13e): Customer Success is the accountable approver (not Support or Professional Services).
+# User decision, 2026-12-16 (ADR-0012): Customer Success became part of `enablement`.
 # TODO(confirm): S13 made support_impact_kb external, so the internal half of "support impact" (how Support handles the change, escalation)
 #   still has no asset. This one is the Customer Success side only. Is a separate internal support brief needed?
-approver_roles: [cs]
+approver_roles: [enablement]
 effort: medium
 # User decision, 2026-12-04 (S13e): at most 800 words. The sources give no length; the figure was proposed in the question and
 #   accepted. The prompt repeats it, because prompt assembly does not read `length` yet (S13e's Notes).

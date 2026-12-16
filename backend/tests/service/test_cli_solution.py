@@ -32,7 +32,6 @@ GENERIC = next(
     key for key in REAL.core_assets(SMALLEST) if REAL.asset_types[key].spec.family == "generic_doc"
 )
 PMM_ID = "00000000-0000-4000-8000-000000000003"
-PRODUCT_ID = "00000000-0000-4000-8000-000000000004"  # only the product role sets a tier in the real catalog
 
 
 @pytest.fixture(autouse=True)
@@ -55,9 +54,7 @@ def _solution(uow_factory: UnitOfWorkFactory, *, tier: str | None) -> Solution:
     )
     if not tier:
         return solution
-    decider = IdentityService(uow_factory).get_actor(PRODUCT_ID)
-    assert decider is not None
-    return solutions.set_tier(decider, solution.id, tier)
+    return solutions.set_tier(actor, solution.id, tier)  # PMM sets tiers in the real catalog (ADR-0012)
 
 
 def test_generate_drafts_stores_and_prints_then_show_lists_it(

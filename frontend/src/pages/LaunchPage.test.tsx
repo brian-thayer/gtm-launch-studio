@@ -10,7 +10,7 @@ import {
   launchFixture,
   launchSolution,
   otherLaunchFixture,
-  patMe,
+  peytonMe,
   patternWarning,
   priyaMe,
   solutionFixture,
@@ -293,7 +293,7 @@ describe("who can do what", () => {
   });
 
   it("disables the owner-only controls for a member, and points them at one note", async () => {
-    const { user } = openLaunch({ me: patMe });
+    const { user } = openLaunch({ me: peytonMe });
 
     const rename = await screen.findByRole("button", { name: "Rename launch" });
     const note = manageNote();
@@ -309,7 +309,9 @@ describe("who can do what", () => {
     expect(screen.getByRole("button", { name: "Create solution" })).toBeEnabled();
 
     await user.click(screen.getByRole("tab", { name: "Team" }));
-    expect(await screen.findByRole("button", { name: "Remove member Pat Product" })).toBeDisabled();
+    expect(
+      await screen.findByRole("button", { name: "Remove member Peyton Enablement" }),
+    ).toBeDisabled();
     expect(screen.getByRole("combobox", { name: "Select a person" })).toBeDisabled();
     expect(screen.getByRole("combobox", { name: "Role in this launch" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Add member" })).toBeDisabled();
@@ -338,12 +340,12 @@ describe("Team tab", () => {
     openTeam();
 
     const table = await screen.findByRole("table", { name: "Members" });
-    const [, priya, pat] = within(table).getAllByRole("row");
+    const [, priya, peyton] = within(table).getAllByRole("row");
     expect(priya).toHaveTextContent("Priya Marketing");
     expect(within(priya!).getByText("Owner")).toBeInTheDocument();
     expect(within(priya!).getByText("Product marketing")).toBeInTheDocument();
-    expect(pat).toHaveTextContent("Pat Product");
-    expect(within(pat!).queryByText("Owner")).not.toBeInTheDocument();
+    expect(peyton).toHaveTextContent("Peyton Enablement");
+    expect(within(peyton!).queryByText("Owner")).not.toBeInTheDocument();
   });
 
   describe("Approver coverage", () => {
@@ -355,9 +357,9 @@ describe("Team tab", () => {
       expect(within(brief).getByText("Product marketing")).toBeInTheDocument();
       expect(within(brief).getByText("A member can approve")).toBeInTheDocument();
       const datasheet = within(table).getByRole("row", { name: /Datasheet/ });
-      expect(within(datasheet).getByText("Product")).toBeInTheDocument();
+      expect(within(datasheet).getByText("Enablement")).toBeInTheDocument();
       const battlecard = within(table).getByRole("row", { name: /Battlecard/ });
-      expect(within(battlecard).getByText("Product enablement")).toBeInTheDocument();
+      expect(within(battlecard).getByText("Operations")).toBeInTheDocument();
       expect(within(battlecard).getByText("No member can approve Battlecard")).toBeInTheDocument();
       expect(within(brief).queryByText(/No member can approve/)).not.toBeInTheDocument();
     });
@@ -371,7 +373,7 @@ describe("Team tab", () => {
     });
 
     it("disables the shortcut for a member who can't add people, and says why", async () => {
-      openTeam({ me: patMe });
+      openTeam({ me: peytonMe });
 
       const button = await screen.findByRole("button", { name: "Add member for Battlecard" });
       expect(button).toBeDisabled();
@@ -394,19 +396,19 @@ describe("Team tab", () => {
       const search = await screen.findByRole("combobox", { name: "Select a person" });
 
       await user.click(search);
-      // Pat is already a member, so only Casey is offered.
+      // Peyton is already a member, so only Casey is offered.
       const list = await screen.findByRole("listbox", { name: "People" });
       expect(await within(list).findAllByRole("option")).toHaveLength(1);
       await user.type(search, "cas");
-      await user.click(await screen.findByRole("option", { name: /Casey Customer Success/ }));
-      expect(search).toHaveValue("Casey Customer Success");
+      await user.click(await screen.findByRole("option", { name: /Casey Colleague/ }));
+      expect(search).toHaveValue("Casey Colleague");
       await user.selectOptions(
         screen.getByRole("combobox", { name: "Role in this launch" }),
         "Owner",
       );
       await user.click(screen.getByRole("button", { name: "Add member" }));
 
-      expect(await screen.findByText("Casey Customer Success added")).toBeInTheDocument();
+      expect(await screen.findByText("Casey Colleague added")).toBeInTheDocument();
       expect(calls).toContainEqual({
         method: "POST",
         path: `/api/launches/${launchFixture.id}/members`,
@@ -414,7 +416,7 @@ describe("Team tab", () => {
       });
       expect(calls).toContainEqual({ method: "GET", path: "/api/users", body: { q: "cas" } });
       const table = screen.getByRole("table", { name: "Members" });
-      expect(within(table).getByText("Casey Customer Success")).toBeInTheDocument();
+      expect(within(table).getByText("Casey Colleague")).toBeInTheDocument();
       expect(screen.getByRole("combobox", { name: "Select a person" })).toHaveValue("");
       expect(screen.getByRole("button", { name: "Add member" })).toBeDisabled();
     });
@@ -426,8 +428,8 @@ describe("Team tab", () => {
             ...launchWorld().users,
             {
               id: "00000000-0000-4000-8000-000000000006",
-              display_name: "Sam Support",
-              role_labels: ["Support"],
+              display_name: "Sam Specialist",
+              role_labels: ["Enablement"],
               email: null,
             },
           ],
@@ -436,7 +438,7 @@ describe("Team tab", () => {
       const search = await screen.findByRole("combobox", { name: "Select a person" });
 
       await user.click(search);
-      await screen.findByRole("option", { name: /Sam Support/ });
+      await screen.findByRole("option", { name: /Sam Specialist/ });
       expect(search).toHaveAttribute("aria-expanded", "true");
       const [casey, sam] = screen.getAllByRole("option");
       expect(casey).toHaveAttribute("aria-selected", "true");
@@ -445,7 +447,7 @@ describe("Team tab", () => {
       expect(search).toHaveAttribute("aria-activedescendant", sam!.id);
       await user.keyboard("{Enter}");
 
-      expect(search).toHaveValue("Sam Support");
+      expect(search).toHaveValue("Sam Specialist");
       expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Add member" })).toBeEnabled();
 
@@ -486,10 +488,12 @@ describe("Team tab", () => {
     it("asks first, then removes the person and moves focus to the Members heading", async () => {
       const { user, calls } = openTeam();
 
-      await user.click(await screen.findByRole("button", { name: "Remove member Pat Product" }));
+      await user.click(
+        await screen.findByRole("button", { name: "Remove member Peyton Enablement" }),
+      );
       const dialog = await screen.findByRole("dialog", { name: "Remove member?" });
       expect(dialog).toHaveTextContent(
-        "Pat Product leaves the team of this launch. They can still open it and work on its solutions.",
+        "Peyton Enablement leaves the team of this launch. They can still open it and work on its solutions.",
       );
       expect(calls).toHaveLength(0);
       await user.click(within(dialog).getByRole("button", { name: "Remove member" }));
@@ -497,18 +501,18 @@ describe("Team tab", () => {
       expect(await screen.findByText("Member removed")).toBeInTheDocument();
       expect(calls).toContainEqual({
         method: "DELETE",
-        path: `/api/launches/${launchFixture.id}/members/${patMe.id}`,
+        path: `/api/launches/${launchFixture.id}/members/${peytonMe.id}`,
         body: undefined,
       });
       expect(
-        screen.queryByRole("button", { name: "Remove member Pat Product" }),
+        screen.queryByRole("button", { name: "Remove member Peyton Enablement" }),
       ).not.toBeInTheDocument();
       await waitFor(() => expect(screen.getByRole("heading", { name: "Members" })).toHaveFocus());
     });
 
     it("returns focus to the button that opened it when cancelled", async () => {
       const { user } = openTeam();
-      const button = await screen.findByRole("button", { name: "Remove member Pat Product" });
+      const button = await screen.findByRole("button", { name: "Remove member Peyton Enablement" });
 
       await user.click(button);
       await user.click(

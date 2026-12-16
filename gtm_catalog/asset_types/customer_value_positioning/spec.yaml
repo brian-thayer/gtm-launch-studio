@@ -14,7 +14,7 @@ primary_format: docx
 required_context: [solution.description, solution.problem_statement, solution.customer_value, solution.target_audience]
 # source: role table, "Product Marketing (PMM)": owns positioning and the value narrative; "Required when: ... customer
 #   value/positioning and launch messaging".
-# Confirmed by the user, 2026-11-30 (S13 sign-off): PMM is the accountable approver. The G1 default would be product,
-#   which the role table makes the owner of scope.
+# Confirmed by the user, 2026-11-30 (S13 sign-off): PMM is the accountable approver. The G1 default was product
+#   (the owner of scope in the role table); since 2026-12-16 (ADR-0012) the G1 default is pmm too.
 approver_roles: [pmm]
 effort: high

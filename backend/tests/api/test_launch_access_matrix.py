@@ -5,7 +5,8 @@ everyone reads every route and the person's global role decides who writes (a vi
 the team changes nothing here. Only the routes that manage a launch (rename, archive, team, Aha! names, moving
 a solution out of its launch) need an owner or an admin (403 for the rest). Two rows are decided by a role and
 not by the launch (S36): setting a tier and approving a draft are for a holder of the asset's approver role
-(on ``catalog_min``, ``pmm`` or ``product``), so an administrator and a ``cs`` writer get a 403.
+(on ``catalog_min``, ``pmm`` or ``enablement``), so an administrator and a writer who holds neither (a
+``role_a`` person, who the dev file doesn't have: ADR-0012) get a 403.
 ``test_every_solution_route_is_in_the_matrix`` fails when a route that names one of those is added without a
 row here, so the check can't be forgotten."""
 
@@ -141,14 +142,24 @@ CALLS = [
 # others are not. ``viewer_off_team`` is the same viewer, taken off the team first.
 ACTORS = {
     "owner": "pmm",
-    "member": "product",
+    "member": "enablement",
     "viewer_member": "viewer",
     "admin": "admin",
-    "off_team": "cs",
+    "off_team": "role_a",  # a writer who is no approver of classify: ``_extra_people`` makes them
     "viewer_off_team": "viewer",
 }
 VIEWERS = ("viewer_member", "viewer_off_team")
-APPROVERS = ("owner", "member")  # pmm and product: they hold the roles that set a tier and approve classify
+# pmm and enablement: they hold the roles that set a tier and approve classify
+APPROVERS = ("owner", "member")
+
+
+@pytest.fixture(autouse=True)
+def _extra_people(add_person: Callable[..., Any]) -> None:
+    """The dev file has one person per working role (ADR-0012). The matrix needs two more writers: one who is
+    on no team and is no approver of ``classify`` (``role_a``), and one to add to and take off a team
+    (``role_b``)."""
+    add_person("Casey Colleague", "role_a")
+    add_person("Dana Delegate", "role_b")
 
 
 @dataclass(frozen=True)
@@ -196,9 +207,9 @@ def _import_one_row(pmm: TestClient, launch_id: str) -> str:
 def _build_world(login_as: LoginAs, settings: Settings, *, viewer_on_team: bool = True) -> World:
     """An owner's launch with a team of two (a worker and a viewer) and one solution that has a note, a tier
     and drafts (the worker ran on ``MockLLM``). ``viewer_on_team=False`` takes the viewer off the team."""
-    pmm, product, viewer = login_as("pmm"), login_as("product"), login_as("viewer")
+    pmm, member, viewer = login_as("pmm"), login_as("enablement"), login_as("viewer")
     launch = pmm.post("/api/launches", json={"name": "R1.2027"}).json()["launch"]
-    for client in (product, viewer):
+    for client in (member, viewer):
         user_id = client.get("/api/auth/me").json()["id"]
         assert pmm.post(f"/api/launches/{launch['id']}/members", json={"user_id": user_id}).status_code == 201
         if client is viewer and not viewer_on_team:
@@ -231,7 +242,7 @@ def _build_world(login_as: LoginAs, settings: Settings, *, viewer_on_team: bool 
             "launch_id": launch["id"],
             "import_id": _import_one_row(pmm, launch["id"]),
             "alias_id": alias.json()["id"],
-            "user_id": login_as("product_enablement").get("/api/auth/me").json()["id"],  # not on the team
+            "user_id": login_as("role_b").get("/api/auth/me").json()["id"],  # not on the team
         },
     )
 
@@ -335,19 +346,19 @@ def test_the_aha_import_into_a_launchs_solution_is_open_to_anyone_who_can_import
 def test_a_job_queued_by_someone_since_taken_off_the_team_still_runs(
     login_as: LoginAs, settings: Settings, migrated_engine: Engine
 ) -> None:
-    pmm, product = login_as("pmm"), login_as("product")
+    pmm, peyton = login_as("pmm"), login_as("enablement")
     launch = pmm.post("/api/launches", json={"name": "R1.2027"}).json()["launch"]
-    product_id = product.get("/api/auth/me").json()["id"]
-    pmm.post(f"/api/launches/{launch['id']}/members", json={"user_id": product_id})
+    peyton_id = peyton.get("/api/auth/me").json()["id"]
+    pmm.post(f"/api/launches/{launch['id']}/members", json={"user_id": peyton_id})
     solution_id = pmm.post(f"/api/launches/{launch['id']}/solutions", json={"name": "S"}).json()["id"]
     pmm.post(f"/api/solutions/{solution_id}/notes", json=NOTE)
     pmm.put(f"/api/solutions/{solution_id}/tier", json={"tier_key": "tier_big"})
     assert (
-        product.post(f"/api/solutions/{solution_id}/generate", json={"asset_keys": ["brief"]}).status_code
+        peyton.post(f"/api/solutions/{solution_id}/generate", json={"asset_keys": ["brief"]}).status_code
         == 202
     )
 
-    assert pmm.delete(f"/api/launches/{launch['id']}/members/{product_id}").status_code == 204
+    assert pmm.delete(f"/api/launches/{launch['id']}/members/{peyton_id}").status_code == 204
     _work(settings, 1)
 
     with Session(migrated_engine) as session:

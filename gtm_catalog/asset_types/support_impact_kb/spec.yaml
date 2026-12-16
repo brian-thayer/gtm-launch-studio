@@ -13,7 +13,8 @@ required_context: [solution.what_changes, solution.support_impact, solution.avai
 # source: role table, "Support / Customer Success / Professional Services": KBs and support notices; "Each asset has one
 #   accountable owner among these functions."
 # Confirmed by the user, 2026-11-30 (S13 sign-off): Support is the accountable approver (not CS or Professional Services).
-approver_roles: [support]
+# User decision, 2026-12-16 (ADR-0012): Support became part of `enablement`.
+approver_roles: [enablement]
 # TODO(confirm): the internal half of "Support impact" (how Support should handle the change, escalation, internal
 #   known issues) has no asset now that this one is external. Is a separate internal support brief needed?
 effort: medium

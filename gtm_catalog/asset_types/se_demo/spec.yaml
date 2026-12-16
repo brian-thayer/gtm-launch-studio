@@ -22,7 +22,8 @@ required_context: [solution.demo_flow, solution.capabilities, solution.customer_
 #   demos, release/launch training".
 # User decision, 2026-12-04 (S13e): Product Enablement is the accountable approver. Sales Enablement owns selling practice and the table
 #   asks for both reviews on mixed assets, which the catalog can't express (S11's co-approver follow-up).
-approver_roles: [product_enablement]
+# User decision, 2026-12-16 (ADR-0012): Product Enablement and Sales Enablement became one role, `enablement`.
+approver_roles: [enablement]
 effort: medium
 # User decision, 2026-12-04 (S13e): at most 1,000 words. The sources give no length; the figure was proposed in the question and
 #   accepted. The prompt repeats it, because prompt assembly does not read `length` yet (S13e's Notes).

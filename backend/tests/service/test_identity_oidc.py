@@ -100,23 +100,28 @@ def test_sync_roles_changes_only_its_own_source_and_audits_only_a_change(
 ) -> None:
     service = IdentityService(uow_factory)
     user = service.upsert_oidc_user(subject="sub-1", email="ada@example.test", display_name="Ada")
-    with uow_factory() as uow:  # `cs` was given by hand
-        uow.identity.sync_source_roles(user.id, ["cs"], source="dev_seed")
+    with uow_factory() as uow:  # `reporting` was given by hand
+        uow.identity.ensure_role("reporting", label="Reporting", source="dev_seed")
+        uow.identity.sync_source_roles(user.id, ["reporting"], source="dev_seed")
 
     first = service.sync_roles(user.id, ["pmm", "viewer"], "oidc")
     assert (first.added, first.removed) == ({"pmm", "viewer"}, frozenset())
-    assert _grants(migrated_engine, user.id) == {"cs": "dev_seed", "pmm": "oidc", "viewer": "oidc"}
+    assert _grants(migrated_engine, user.id) == {"reporting": "dev_seed", "pmm": "oidc", "viewer": "oidc"}
 
-    second = service.sync_roles(user.id, ["product", "viewer"], "oidc")
-    assert (second.added, second.removed) == ({"product"}, {"pmm"})
-    assert _grants(migrated_engine, user.id) == {"cs": "dev_seed", "product": "oidc", "viewer": "oidc"}
+    second = service.sync_roles(user.id, ["enablement", "viewer"], "oidc")
+    assert (second.added, second.removed) == ({"enablement"}, {"pmm"})
+    assert _grants(migrated_engine, user.id) == {
+        "reporting": "dev_seed",
+        "enablement": "oidc",
+        "viewer": "oidc",
+    }
 
-    third = service.sync_roles(user.id, ["product", "viewer"], "oidc")  # nothing to do, so nothing audited
+    third = service.sync_roles(user.id, ["enablement", "viewer"], "oidc")  # nothing to do, so nothing audited
     assert (third.added, third.removed) == (frozenset(), frozenset())
     synced = [details for action, details in _events(uow_factory) if action == "user.roles_synced"]
     assert synced == [
         {"source": "oidc", "added": ["pmm", "viewer"], "removed": []},
-        {"source": "oidc", "added": ["product"], "removed": ["pmm"]},
+        {"source": "oidc", "added": ["enablement"], "removed": ["pmm"]},
     ]
 
 

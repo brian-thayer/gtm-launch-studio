@@ -3,13 +3,13 @@ import { logInAs, logOut } from "./helpers";
 
 // Review in the app (S38b, ADR-0010) on the e2e backend: the API and the worker, the mock LLM and the demo
 // catalog. In the demo catalog the GTM Brief and the Release Digest are approved by the `pmm` role (Priya) only,
-// and the Capability Summary by `product` (Pat). The demo catalog's Battlecard is approved by PMM, product and
-// support alike, so it can't show a person being refused.
+// and the Capability Summary by `enablement` (Peyton). The demo catalog's Battlecard is approved by both roles
+// alike, so it can't show a person being refused.
 //
 // Priya drafts a solution in a launch, asks for changes to the GTM Brief, regenerates it and approves the new
 // version, and the board and the dashboard follow without a reload: every step after the first page load moves
-// by links, so the query cache is the same one the decision has to refresh. Pat then sees the same launch:
-// Approve is disabled on Priya's assets with the roles that can, and enabled on his own.
+// by links, so the query cache is the same one the decision has to refresh. Peyton then sees the same launch:
+// Approve is disabled on Priya's assets with the roles that can, and enabled on their own.
 //
 // What the next draft was written with ("Reviewer feedback on the previous version") is not visible from here:
 // the worker is its own process with its own mock model. The backend tests check the prompt and that its cached
@@ -130,8 +130,8 @@ test("a reviewer asks for changes, regenerates and approves, and the board and d
   ).toHaveCount(1);
   await logOut(page, "Priya Marketing");
 
-  // Pat holds the `product` role. He sees the same launch: Priya's assets are not his to approve, his own are.
-  await logInAs(page, "Pat Product");
+  // Peyton holds the `enablement` role. They see the same launch: Priya's assets are not theirs to approve, their own are.
+  await logInAs(page, "Peyton Enablement");
   await page.getByRole("link", { name: launchName }).click();
   await board
     .getByRole("row", { name: /Review solution/ })
@@ -150,5 +150,5 @@ test("a reviewer asks for changes, regenerates and approves, and the board and d
   await drafts.getByRole("tab", { name: "Capability Summary" }).click();
   await expect(review.getByRole("button", { name: "Approve draft" })).toBeEnabled();
   await review.getByRole("button", { name: "Approve draft" }).click();
-  await expect(page.getByRole("note")).toContainText("Approved by Pat Product,");
+  await expect(page.getByRole("note")).toContainText("Approved by Peyton Enablement,");
 });

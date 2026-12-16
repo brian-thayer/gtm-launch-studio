@@ -710,12 +710,12 @@ export const priyaMe: Me = {
 };
 
 /** A second approver-role user: a plain member of the launch fixtures, not an owner. */
-export const patMe: Me = {
-  id: "00000000-0000-4000-8000-000000000004",
-  email: "pat.product@example.test",
-  display_name: "Pat Product",
-  roles: ["product"],
-  role_info: [{ key: "product", label: "Product", kind: "approver" }],
+export const peytonMe: Me = {
+  id: "00000000-0000-4000-8000-000000000009",
+  email: "peyton.enablement@example.test",
+  display_name: "Peyton Enablement",
+  roles: ["enablement"],
+  role_info: [{ key: "enablement", label: "Enablement", kind: "approver" }],
   permissions: WRITER_PERMISSIONS,
 };
 
@@ -746,7 +746,7 @@ export const patternWarning = {
   launch_id: null,
 };
 
-/** Priya owns the launch and Pat is a member. */
+/** Priya owns the launch and Peyton is a member. */
 export const launchDetailFixture: LaunchDetail = {
   launch: launchFixture,
   members: [
@@ -756,19 +756,29 @@ export const launchDetailFixture: LaunchDetail = {
       role_labels: ["Product marketing"],
       role: "owner",
     },
-    { id: patMe.id, display_name: patMe.display_name, role_labels: ["Product"], role: "member" },
+    {
+      id: peytonMe.id,
+      display_name: peytonMe.display_name,
+      role_labels: ["Enablement"],
+      role: "member",
+    },
   ],
   aliases: [{ id: "alias-1", aha_value: "R1 2027" }],
   name_warnings: [],
 };
 
-/** Two people to find in the member picker. `patMe` is already in the launch fixture, so only Casey is offered. */
+/** Two people to find in the member picker. `peytonMe` is already in the launch fixture, so only Casey is offered. */
 export const directoryUsers: UserEntry[] = [
-  { id: patMe.id, display_name: patMe.display_name, role_labels: ["Product"], email: null },
+  {
+    id: peytonMe.id,
+    display_name: peytonMe.display_name,
+    role_labels: ["Enablement"],
+    email: null,
+  },
   {
     id: "00000000-0000-4000-8000-000000000005",
-    display_name: "Casey Customer Success",
-    role_labels: ["Customer success"],
+    display_name: "Casey Colleague",
+    role_labels: ["Product marketing"],
     email: null,
   },
 ];
@@ -1138,13 +1148,13 @@ export const boardCoverage: Coverage[] = [
     asset_key: "datasheet",
     approver_roles: [
       { key: "pmm", label: "Product marketing" },
-      { key: "product", label: "Product" },
+      { key: "enablement", label: "Enablement" },
     ],
     covered: true,
   },
   {
     asset_key: "battlecard",
-    approver_roles: [{ key: "product_enablement", label: "Product enablement" }],
+    approver_roles: [{ key: "ops", label: "Operations" }],
     covered: false,
   },
 ];

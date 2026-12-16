@@ -1,7 +1,7 @@
 """``ReviewService``, the board's review statuses and the writer's reviewer feedback on a migrated database
 (S36, ADR-0010, invariant 4), on a copy of ``catalog_min`` whose approver roles are ``pmm`` (gate one) and
-``product_enablement`` (gate two), so the dev users can hold them. ``brief`` and ``classify`` are gate one
-(``classify`` also lets ``product`` decide), ``deep_dive`` is gate two. ``tier_big`` plans all three.
+``enablement`` (gate two), so the dev users can hold them. ``brief`` and ``classify`` are gate one
+(``classify`` also lets ``enablement`` decide), ``deep_dive`` is gate two. ``tier_big`` plans all three.
 
 The rules under test: only a holder of the asset's approver role decides (an administrator alone does not);
 a decision needs the newest draft and no job in flight; an approval belongs to one version; the comment of a
@@ -40,9 +40,7 @@ from gtm_studio.worker.runner import run_worker
 ADMIN_ID = "00000000-0000-4000-8000-000000000001"
 VIEWER_ID = "00000000-0000-4000-8000-000000000002"
 PMM_ID = "00000000-0000-4000-8000-000000000003"
-PRODUCT_ID = "00000000-0000-4000-8000-000000000004"
-CS_ID = "00000000-0000-4000-8000-000000000005"
-PEYTON_ID = "00000000-0000-4000-8000-000000000009"  # product_enablement: gate two
+PEYTON_ID = "00000000-0000-4000-8000-000000000009"  # enablement: gate two
 
 
 @pytest.fixture
@@ -62,11 +60,6 @@ def pmm(uow_factory: UnitOfWorkFactory, seeded: SeedSummary) -> Actor:
 
 
 @pytest.fixture
-def product(uow_factory: UnitOfWorkFactory, seeded: SeedSummary) -> Actor:
-    return _actor(uow_factory, PRODUCT_ID)
-
-
-@pytest.fixture
 def peyton(uow_factory: UnitOfWorkFactory, seeded: SeedSummary) -> Actor:
     return _actor(uow_factory, PEYTON_ID)
 
@@ -79,11 +72,6 @@ def admin(uow_factory: UnitOfWorkFactory, seeded: SeedSummary) -> Actor:
 @pytest.fixture
 def viewer(uow_factory: UnitOfWorkFactory, seeded: SeedSummary) -> Actor:
     return _actor(uow_factory, VIEWER_ID)
-
-
-@pytest.fixture
-def cs(uow_factory: UnitOfWorkFactory, seeded: SeedSummary) -> Actor:
-    return _actor(uow_factory, CS_ID)
 
 
 @dataclass
@@ -166,13 +154,13 @@ def test_the_approver_role_approves_and_the_decision_is_stored_and_audited_toget
 
 
 def test_a_person_without_the_approver_role_is_refused_and_the_message_names_the_role(
-    world: World, pmm: Actor, product: Actor
+    world: World, pmm: Actor, peyton: Actor
 ) -> None:
-    """Pat (product) can set a tier but doesn't approve gate one: ``pmm`` does."""
+    """Peyton (enablement) can set a tier but doesn't approve gate one: ``pmm`` does."""
     version_id = world.draft(pmm, world.solution(pmm), "brief")
 
     with pytest.raises(NotPermittedError) as refused:
-        world.decide(product, version_id, Decision.APPROVE)
+        world.decide(peyton, version_id, Decision.APPROVE)
 
     assert "Product marketing" in refused.value.detail
     assert world.state(version_id) is ReviewState.READY_FOR_REVIEW
@@ -213,7 +201,7 @@ def test_the_approver_of_a_gate_decides_only_on_that_gates_assets(
 ) -> None:
     solution = world.solution(pmm)
     brief = world.draft(pmm, solution, "brief")  # gate one: pmm
-    deep_dive = world.draft(pmm, solution, "deep_dive")  # gate two: product_enablement
+    deep_dive = world.draft(pmm, solution, "deep_dive")  # gate two: enablement
 
     with pytest.raises(NotPermittedError):
         world.decide(peyton, brief, Decision.APPROVE)
@@ -514,7 +502,7 @@ def test_feedback_names_a_generic_role_when_the_reviewer_no_longer_holds_one(
     first = world.draft(pmm, solution, "brief")
     world.decide(pmm, first, Decision.REQUEST_CHANGES, "Needs a proof point.")
     with uow_factory() as uow:
-        uow.identity.set_roles(PMM_ID, ["cs"], source="dev_seed")
+        uow.identity.set_roles(PMM_ID, ["enablement"], source="dev_seed")
 
     with uow_factory() as uow:
         feedback = feedback_for_next_draft(uow, world.catalog.current, solution.id, "brief")

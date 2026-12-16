@@ -75,7 +75,7 @@ def test_seeding_twice_changes_nothing(uow_factory: UnitOfWorkFactory, seeded: S
     assert again == SeedSummary(users_created=0, users_updated=0, users_unchanged=USER_COUNT, roles_created=0)
 
 
-def test_seeding_updates_a_changed_user_and_leaves_others_alone(
+def test_seeding_updates_a_changed_user_and_deactivates_one_that_left_the_file(
     uow_factory: UnitOfWorkFactory, tmp_path: Path
 ) -> None:
     service = IdentityService(uow_factory)
@@ -88,12 +88,13 @@ def test_seeding_updates_a_changed_user_and_leaves_others_alone(
     _write(path, [_user(display_name="Zed Renamed", roles=["zed_role", "other"])])
     summary = service.seed_dev_users(load_dev_users(path))
     assert (summary.users_created, summary.users_updated, summary.users_unchanged) == (0, 1, 0)
-    assert summary.roles_created == 1
+    assert (summary.roles_created, summary.users_deactivated) == (1, 1)
 
     actor = service.get_actor("11111111-1111-4111-8111-111111111111")
     assert actor is not None
     assert (actor.display_name, actor.roles) == ("Zed Renamed", {"zed_role", "other"})
-    assert service.get_actor("22222222-2222-4222-8222-222222222222") is not None  # not in the file: kept
+    assert service.get_actor("22222222-2222-4222-8222-222222222222") is None  # left the file: can't sign in
+    assert service.user_exists("22222222-2222-4222-8222-222222222222")  # but the user and history stay
 
 
 def test_seeding_lowercases_the_email(uow_factory: UnitOfWorkFactory, tmp_path: Path) -> None:
@@ -267,6 +268,86 @@ def test_seeding_a_changed_user_audits_the_change(uow_factory: UnitOfWorkFactory
         ("user.updated", zed, {"provider": "dev", "fields": ["display_name"]}),
         ("user.roles_set", zed, {"added": ["other"], "removed": ["zed_role"]}),
     ]
+
+
+ZED = "11111111-1111-4111-8111-111111111111"
+YAN = "22222222-2222-4222-8222-222222222222"
+
+
+def _two_users(path: Path) -> Path:
+    return _write(path, [_user(), _user(id=YAN, email="y@example.test", roles=["other"])])
+
+
+def test_a_dev_user_who_left_the_file_is_deactivated_audited_and_keeps_their_roles(
+    uow_factory: UnitOfWorkFactory, tmp_path: Path
+) -> None:
+    """S46f: an existing database stops offering the people the file dropped. They can't sign in, and their
+    roles and history stay."""
+    service = IdentityService(uow_factory)
+    path = _two_users(tmp_path / "users.yaml")
+    service.seed_dev_users(load_dev_users(path))
+    first = len(_seed_events(uow_factory))
+
+    _write(path, [_user()])
+    summary = service.seed_dev_users(load_dev_users(path))
+
+    assert (summary.users_deactivated, summary.users_unchanged) == (1, 1)
+    assert service.get_actor(YAN) is None
+    assert service.get_actor(ZED) is not None
+    with uow_factory() as uow:
+        gone = uow.identity.get_user(YAN)
+        assert gone is not None and not gone.is_active
+        assert gone.roles == {"other"}  # the grants stay
+    assert _seed_events(uow_factory)[first:] == [
+        (
+            "user.updated",
+            YAN,
+            {"provider": "dev", "fields": ["is_active"], "reason": "not in the dev users file"},
+        )
+    ]
+
+
+def test_seeding_again_after_a_deactivation_changes_nothing(
+    uow_factory: UnitOfWorkFactory, tmp_path: Path
+) -> None:
+    service = IdentityService(uow_factory)
+    path = _two_users(tmp_path / "users.yaml")
+    service.seed_dev_users(load_dev_users(path))
+    _write(path, [_user()])
+    service.seed_dev_users(load_dev_users(path))
+    before = len(_seed_events(uow_factory))
+
+    again = service.seed_dev_users(load_dev_users(path))
+
+    assert (again.users_deactivated, again.users_updated, again.users_created) == (0, 0, 0)
+    assert len(_seed_events(uow_factory)) == before
+
+
+def test_a_user_who_comes_back_to_the_file_is_active_again(
+    uow_factory: UnitOfWorkFactory, tmp_path: Path
+) -> None:
+    service = IdentityService(uow_factory)
+    path = _two_users(tmp_path / "users.yaml")
+    service.seed_dev_users(load_dev_users(path))
+    _write(path, [_user()])
+    service.seed_dev_users(load_dev_users(path))
+
+    _two_users(path)
+    summary = service.seed_dev_users(load_dev_users(path))
+
+    assert (summary.users_updated, summary.users_deactivated) == (1, 0)
+    assert service.get_actor(YAN) is not None
+
+
+def test_seeding_never_deactivates_a_person_the_identity_provider_made(
+    uow_factory: UnitOfWorkFactory, tmp_path: Path
+) -> None:
+    service = IdentityService(uow_factory)
+    person = service.upsert_oidc_user(subject="sub-1", email="o@example.test", display_name="Oidc Person")
+
+    service.seed_dev_users(load_dev_users(_write(tmp_path / "users.yaml", [_user()])))
+
+    assert service.get_actor(person.id) is not None
 
 
 def test_a_failed_seed_writes_no_events(

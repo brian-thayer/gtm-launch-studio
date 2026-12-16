@@ -18,10 +18,11 @@ primary_format: docx
 #   when the snapshot has it.
 required_context: [solution.description, solution.customer_value, solution.target_audience, solution.capabilities]
 # source: role table, "Sales Enablement": selling practice, plays, talk tracks, objection handling, sales activation.
-# User decision, 2026-12-04 (S13e): Sales Enablement is the accountable approver.
+# User decision, 2026-12-04 (S13e): Sales Enablement is the accountable approver. User decision, 2026-12-16 (ADR-0012): Product Enablement and Sales
+#   Enablement became one role, `enablement`.
 # TODO(confirm): the role table says plays need "co-review with Product Enablement when product facts are included". The catalog
-#   can't express a co-review (S11's co-approver follow-up). Is Sales Enablement alone right until it can?
-approver_roles: [sales_enablement]
+#   can't express a co-review (S11's co-approver follow-up), and both functions are now `enablement`. Is Enablement alone right?
+approver_roles: [enablement]
 effort: medium
 # User decision, 2026-12-04 (S13e): at most 1,200 words. The sources give no length; the figure was proposed in the question and
 #   accepted. The prompt repeats it, because prompt assembly does not read `length` yet (S13e's Notes).

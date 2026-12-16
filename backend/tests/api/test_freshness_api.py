@@ -3,7 +3,7 @@
 draft, the board's stale cells and the launch-wide ``needs_update`` generate.
 
 The app runs on ``catalog_min`` with approver roles the dev users hold (``pmm`` approves gate one, so
-``brief``; ``product`` and ``pmm`` the tier decider) and ``MockLLM`` (invariant 8). The service's own rules
+``brief``; ``enablement`` and ``pmm`` the tier decider) and ``MockLLM`` (invariant 8). The service's own rules
 are in ``tests/service/test_freshness_service.py``: this file is what a client sees, and that **a changed
 Aha! export queues nothing** (invariant 2)."""
 
@@ -94,7 +94,7 @@ def _count_jobs(engine: Engine) -> int:
 
 
 def _go_stale(login_as: LoginAs, ids: dict[str, str], description: str = REWRITTEN) -> dict[str, Any]:
-    return _import(login_as("product"), ids["launch_id"], description)
+    return _import(login_as("enablement"), ids["launch_id"], description)
 
 
 # ----------------------------------------------------------------------------------------- the read
@@ -120,7 +120,8 @@ def test_a_fresh_draft_says_so_and_a_changed_export_makes_it_stale_without_queui
     [change] = [c for c in stale["changed"] if c["keypath"] == "aha.description"]
     assert (change["kind"], change["old"], change["new"]) == ("changed", FIRST, REWRITTEN)
     assert (
-        change["changed_by"]["display_name"] == login_as("product").get("/api/auth/me").json()["display_name"]
+        change["changed_by"]["display_name"]
+        == login_as("enablement").get("/api/auth/me").json()["display_name"]
     )
     assert change["import_id"] == again["import_id"] and change["at"]
     assert 0.4 <= change["change_ratio"] <= 1.0
@@ -137,10 +138,11 @@ def test_only_the_approver_role_is_told_it_can_keep(login_as: LoginAs, drafted: 
     _go_stale(login_as, drafted)
 
     flags = {
-        role: _freshness(login_as(role), drafted["brief"])["can_keep"] for role in ("pmm", "product", "admin")
+        role: _freshness(login_as(role), drafted["brief"])["can_keep"]
+        for role in ("pmm", "enablement", "admin")
     }
 
-    assert flags == {"pmm": True, "product": False, "admin": False}
+    assert flags == {"pmm": True, "enablement": False, "admin": False}
 
 
 def test_an_unknown_version_is_a_404_and_a_signed_out_caller_is_refused(
@@ -176,7 +178,7 @@ def test_the_approver_keeps_a_stale_draft_and_an_approval_stands(
     assert detail["asset"]["review_state"] == "approved"  # the approval survived
 
 
-@pytest.mark.parametrize("role", ["product", "admin", "viewer", "cs", "product_enablement"])
+@pytest.mark.parametrize("role", ["enablement", "admin", "viewer"])
 def test_anyone_without_the_approver_role_gets_403_and_nothing_is_stored(
     role: str, login_as: LoginAs, drafted: dict[str, str]
 ) -> None:
@@ -247,7 +249,7 @@ def test_anyone_who_can_generate_defers_a_viewer_does_not_and_a_new_change_lifts
     defer = f"/api/asset-versions/{drafted['brief']}/defer"
 
     assert login_as("viewer").post(defer, json={}).status_code == 403
-    done = login_as("cs").post(defer, json={})  # no reason is needed
+    done = login_as("enablement").post(defer, json={})  # no reason is needed
 
     assert done.status_code == 200, done.text
     assert (done.json()["kind"], done.json()["reason"]) == ("defer", "")

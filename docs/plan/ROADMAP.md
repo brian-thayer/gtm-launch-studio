@@ -111,7 +111,7 @@ The dashboard lists the user's launches with aggregate readiness. Every signed-i
 | S46c | Board layout design: mockups, no code (from checkpoint L2: too much horizontal scrolling) | todo | S46a | **pick a board layout** |
 | S46d | Board layout build | todo (card written after S46c) | S46c, S46b | |
 | S46e | Real Claude mode: one switch, a preflight, and the UI says when a call costs money (from checkpoint L2) | todo | S46a | **an AWS sign-in and the user's say-so for one small real call** |
-| S46f | Two approver roles: PMM and Enablement, plus admin (ADR-0012, the user's mapping of 2026-12-16) | todo | S46a | |
+| S46f | Two approver roles: PMM and Enablement, plus admin (ADR-0012, the user's mapping of 2026-12-16) | done | S46a | |
 | S46g | Drop the `viewer` system role (user's decision, 2026-12-16; read the card's consequences) | todo | S46f | |
 
 **ML order:** S16b → S27b → S17b → S17c → S27d → S32c → S27f (checkpoint L1) → S16c → S36 → S38b → S37 → S38c → S46a (checkpoint L2) → S46f (two roles) → S46b → S46c (the user picks a layout) → S46d, with S46g (drop viewer) any time after S46f and S46e (real Claude mode) any time after S46a. Each backend step is followed by its frontend step, so every slice can be seen working. Not in ML: per-asset assignment, "since your last visit", co-approvers, trigger switches, gate decisions (S18) and judges (S35). Catalog work (`/add-asset-type` for the 17 undefined types) can run in parallel at any time; the planner lists an undefined type as "not defined yet".

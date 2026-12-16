@@ -9,7 +9,7 @@ import {
   freshnessOf,
   job,
   launchSolution,
-  patMe,
+  peytonMe,
   priyaMe,
   viewerMe,
 } from "@/test/fixtures";
@@ -286,15 +286,15 @@ describe("Freshness panel: keep current draft", () => {
   });
 
   it("disables Keep for a person without the asset's approver role, and says who can", async () => {
-    // Pat can generate but is not a PMM: the API says `can_keep` is false.
-    const { panel } = await openDrafts(staleWorld(false), patMe);
+    // Peyton can generate but is not a PMM: the API says `can_keep` is false.
+    const { panel } = await openDrafts(staleWorld(false), peytonMe);
 
     const keep = within(panel).getByRole("button", { name: "Keep current draft" });
     expect(keep).toBeDisabled();
     expect(keep).toHaveAccessibleDescription(
       "Only Product Marketing (PMM) can keep this draft as it is.",
     );
-    // Defer and Update need another permission, which Pat has.
+    // Defer and Update need another permission, which Peyton has.
     expect(within(panel).getByRole("button", { name: "Defer update" })).toBeEnabled();
     expect(within(panel).getByRole("button", { name: "Update draft" })).toBeEnabled();
   });
@@ -351,7 +351,7 @@ describe("Freshness panel: keep current draft", () => {
 
 describe("Freshness panel: defer update", () => {
   it("defers with a reason, and starts nothing", async () => {
-    const { user, calls, panel } = await openDrafts(staleWorld(false), patMe);
+    const { user, calls, panel } = await openDrafts(staleWorld(false), peytonMe);
 
     await user.click(within(panel).getByRole("button", { name: "Defer update" }));
     const dialog = await screen.findByRole("dialog", { name: "Defer the update to Brief?" });
@@ -379,7 +379,7 @@ describe("Freshness panel: defer update", () => {
   });
 
   it("does not need a reason", async () => {
-    const { user, calls, panel } = await openDrafts(staleWorld(false), patMe);
+    const { user, calls, panel } = await openDrafts(staleWorld(false), peytonMe);
 
     await user.click(within(panel).getByRole("button", { name: "Defer update" }));
     const dialog = await screen.findByRole("dialog", { name: "Defer the update to Brief?" });

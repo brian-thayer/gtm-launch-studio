@@ -136,7 +136,7 @@ def _count(session: Session, model: type) -> int:
     return session.scalar(select(func.count()).select_from(model)) or 0
 
 
-TEAM = {"Priya Marketing", "Pat Product", "Peyton Product Enablement", "Sasha Sales Enablement"}
+TEAM = {"Priya Marketing", "Peyton Enablement"}
 
 
 # ------------------------------------------------------------------------------------------- the first run
@@ -146,7 +146,7 @@ def test_the_seed_makes_the_launches_the_team_and_three_tiers(world: World, db_s
     assert seeded.launches == ("Demo pilot 2099", "R1.2099", "R2.2099")
     assert (seeded.launches_created, seeded.solutions_imported) == (3, 6)
     assert seeded.rows_skipped == 2  # the two `Parking lot` rows: a backlog value, not a launch
-    assert (seeded.members_added, seeded.tiers_set, seeded.jobs_queued) == (9, 3, 0)
+    assert (seeded.members_added, seeded.tiers_set, seeded.jobs_queued) == (3, 3, 0)
     assert world.launch_names_and_teams() == {name: TEAM for name in seeded.launches}
     assert [world.solution(ref).tier_key for ref in ("DEMO-101", "DEMO-102", "DEMO-103")] == [
         "tier_3",
@@ -322,7 +322,8 @@ def test_a_broken_story_file_is_a_clear_error(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------- what the seed refuses to guess
-PAT = "pat.product@example.test"  # `product`: the demo catalog's tier decider is approved by `pmm` alone
+# `enablement`: the demo catalog's tier decider is approved by `pmm` alone
+PEYTON = "peyton.enablement@example.test"
 
 
 def test_a_near_match_has_no_default_so_the_seed_leaves_it_out_and_says_so(world: World) -> None:
@@ -365,7 +366,7 @@ def test_a_row_the_app_blocks_is_left_out_and_named_in_a_warning(world: World) -
 
 
 def test_nobody_who_may_set_a_tier_stops_the_seed_before_anything_is_written(world: World) -> None:
-    story = DemoStory(PAT, (), {"DEMO-101": 3})
+    story = DemoStory(PEYTON, (), {"DEMO-101": 3})
     with pytest.raises(InvalidInputError, match="nobody in the story may set a tier"):
         world.seeder.seed(story, "aha_launch_v1.xlsx", (EXPORTS / "aha_launch_v1.xlsx").read_bytes())
     assert world.launch_names_and_teams() == {}  # no launch, so no half-finished import
@@ -373,7 +374,7 @@ def test_nobody_who_may_set_a_tier_stops_the_seed_before_anything_is_written(wor
 
 def test_a_story_with_no_tiers_needs_nobody_who_may_set_one(world: World) -> None:
     seeded = world.seeder.seed(
-        DemoStory(PAT, (), {}), "aha_launch_v1.xlsx", (EXPORTS / "aha_launch_v1.xlsx").read_bytes()
+        DemoStory(PEYTON, (), {}), "aha_launch_v1.xlsx", (EXPORTS / "aha_launch_v1.xlsx").read_bytes()
     )
     assert (seeded.launches_created, seeded.tiers_set) == (3, 0)
 
@@ -390,7 +391,7 @@ def _launch_named(world: World, name: str) -> str:
 
 def test_a_launch_someone_else_made_is_refused_before_anything_is_written(world: World) -> None:
     data = (EXPORTS / "aha_launch_v1.xlsx").read_bytes()
-    world.seeder.seed(DemoStory(PAT, (), {}), "aha_launch_v1.xlsx", data)  # Pat owns the three launches
+    world.seeder.seed(DemoStory(PEYTON, (), {}), "aha_launch_v1.xlsx", data)  # Peyton owns the three launches
 
     with pytest.raises(InvalidInputError, match="Priya Marketing is not an owner of it"):
         world.seed()  # Priya would import into them, but can't add people to launches she doesn't own
@@ -401,9 +402,9 @@ def test_a_launch_someone_else_made_is_refused_before_anything_is_written(world:
 def test_a_real_launch_with_a_demo_name_gets_nothing_from_the_seed(world: World) -> None:
     """The demo used to name its first launch `R1.2027`, which a real launch has too: the import matched it by
     name, put demo solutions in it and then failed to add the team. Now the seed stops before the import."""
-    pat = world.actor(PAT)
-    real, _ = world.launches.create(pat, "R1.2099")  # someone else's launch, with the demo's name
-    world.launches.create_solution_in(pat, real.id, "A real solution")
+    peyton = world.actor(PEYTON)
+    real, _ = world.launches.create(peyton, "R1.2099")  # someone else's launch, with the demo's name
+    world.launches.create_solution_in(peyton, real.id, "A real solution")
 
     with pytest.raises(
         InvalidInputError, match=r"only works in launches of its own.*R1\.2099 \(Priya Marketing"
@@ -418,9 +419,9 @@ def test_a_real_launch_with_a_demo_name_gets_nothing_from_the_seed(world: World)
 def test_a_demo_solution_that_sits_in_a_real_launch_is_named_and_not_touched(world: World) -> None:
     """The state a database was left in by the first version: the demo's solutions inside a real launch."""
     world.seed()
-    pat = world.actor(PAT)
-    real, _ = world.launches.create(pat, "R1.2027")
-    world.launches.create_solution_in(pat, real.id, "A real solution")
+    peyton = world.actor(PEYTON)
+    real, _ = world.launches.create(peyton, "R1.2027")
+    world.launches.create_solution_in(peyton, real.id, "A real solution")
     demo = world.solution("DEMO-101")
     world.launches.move_solution(world.actor(ADMIN), demo.id, real.id)  # an administrator manages both
 

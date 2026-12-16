@@ -4,20 +4,22 @@
 #
 # The old free-text `approver` became role keys. A gate lists the roles that may approve it: a holder of
 # any one of them can (the old "Product + PMM + CS" meant all three signing off; that is not modelled yet).
+# S46f (ADR-0012) cut the demo to the real catalog's two roles, `pmm` and `enablement`. The demo's Product
+# approvals went to PMM and its CS and Support approvals to Enablement, with one exception: the solution gate
+# (the Capability Summary and the Solution messaging) is Enablement's, so that the demo story has an asset each
+# role may approve and one it may not (the GTM Brief at the opportunity gate is PMM's alone). The demo's
+# `launch_owner` role is gone: PMM does the final review.
 #   PMM                      -> pmm
-#   Product                  -> product
-#   Product + PMM + CS       -> product, pmm, cs
-#   Product + CS             -> product, cs
-#   PMM, Product, Support    -> pmm, product, support
-#   Launch & channel owners  -> launch_owner
+#   Product                  -> enablement (solution gate only), otherwise pmm
+#   Product + PMM + CS       -> pmm, enablement
+#   Product + CS             -> pmm, enablement
+#   PMM, Product, Support    -> pmm, enablement
+#   Launch & channel owners  -> pmm
 #   PMM final review         -> pmm
 
 roles:
   - { key: pmm, label: Product marketing }
-  - { key: product, label: Product management }
-  - { key: cs, label: Customer success }
-  - { key: support, label: Support }
-  - { key: launch_owner, label: Launch and channel owner }
+  - { key: enablement, label: Enablement }
 
 gates:
   - key: opportunity_approved
@@ -30,31 +32,31 @@ gates:
     label: "AHA Solution created / updated"
     short: Solution
     order: 2
-    approver_roles: [product]
+    approver_roles: [enablement]
     color: "#7B2FF7"
   - key: beta_approved
     label: "Beta approved"
     short: Beta
     order: 3
-    approver_roles: [product, pmm, cs]
+    approver_roles: [pmm, enablement]
     color: "#D6409F"
   - key: pilot_approved
     label: "Pilot approved"
     short: Pilot
     order: 4
-    approver_roles: [product, cs]
+    approver_roles: [pmm, enablement]
     color: "#E5533D"
   - key: ga_candidate
     label: "GA candidate ready"
     short: GA candidate
     order: 5
-    approver_roles: [pmm, product, support]
+    approver_roles: [pmm, enablement]
     color: "#1F9D55"
   - key: ga_readiness
     label: "GA readiness confirmed"
     short: GA readiness
     order: 6
-    approver_roles: [launch_owner]
+    approver_roles: [pmm]
     color: "#1E7FD8"
   - key: monthly_release
     label: "Monthly release cutoff"
@@ -67,7 +69,7 @@ gates:
     label: "Post-launch signal"
     short: Post-launch
     order: 8
-    approver_roles: [product, cs]
+    approver_roles: [pmm, enablement]
     color: "#C99700"
 
 # The value of the gate-approval column that counts as an approved lifecycle decision.

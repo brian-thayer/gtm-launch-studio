@@ -50,13 +50,13 @@ def test_the_longest_allowed_path_is_kept() -> None:
 
 def _map() -> OidcRoleMap:
     return OidcRoleMap(
-        group_to_roles={"pmm-group": frozenset({"pmm"}), "both": frozenset({"pmm", "cs"})},
+        group_to_roles={"pmm-group": frozenset({"pmm"}), "both": frozenset({"pmm", "enablement"})},
         default_roles=frozenset({"viewer"}),
     )
 
 
 def test_a_person_gets_the_union_of_their_groups_roles() -> None:
-    assert _map().roles_for(["pmm-group", "both", "unmapped"]) == {"pmm", "cs"}
+    assert _map().roles_for(["pmm-group", "both", "unmapped"]) == {"pmm", "enablement"}
 
 
 def test_a_person_in_no_mapped_group_gets_the_default_roles() -> None:
@@ -88,7 +88,7 @@ def _write(tmp_path: Path, text: str) -> Path:
 def test_the_example_file_loads() -> None:
     role_map = load_role_map(REPO_ROOT / "config" / "oidc_roles.example.yaml")
     assert role_map.default_roles == {"viewer"}
-    assert role_map.group_to_roles["<another group>"] == {"product", "cs"}
+    assert role_map.group_to_roles["<another group>"] == {"enablement"}
 
 
 def test_an_empty_file_is_an_empty_map(tmp_path: Path) -> None:

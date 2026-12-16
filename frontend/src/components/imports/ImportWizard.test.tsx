@@ -9,7 +9,7 @@ import {
   launchPreview,
   missingColumnsBody,
   otherLaunchFixture,
-  patMe,
+  peytonMe,
   previewRow,
   priyaMe,
   viewerMe,
@@ -333,7 +333,7 @@ describe("ImportWizard: match launches", () => {
   });
 
   it("disables saving a launch name for a member who isn't an owner", async () => {
-    const opened = await open({ me: patMe });
+    const opened = await open({ me: peytonMe });
     const dialog = await toMatch(opened);
     await opened.user.click(
       within(dialog).getByRole("button", { name: "Use R1.2027 for R1 2027" }),
@@ -400,7 +400,7 @@ describe("ImportWizard: match launches", () => {
 
   it("matches a launch the person is not on the team of, like any other", async () => {
     // Every launch is open to every signed-in person (ADR-0011): the group goes to the launch it names.
-    const opened = await open({ me: patMe });
+    const opened = await open({ me: peytonMe });
     const dialog = await toMatch(opened);
     expect(launchSelect(dialog, "R1.2027")).toHaveValue(`launch:${launchFixture.id}`);
     expect(within(dialog).queryByText(/which you are not in/)).toBeNull();

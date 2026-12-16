@@ -36,12 +36,10 @@ def settings(settings: Settings) -> Settings:
     return settings.model_copy(update={"catalog_dir": REAL})
 
 
-def _drafted(
-    pmm: TestClient, product: TestClient, settings: Settings, tier: str
-) -> tuple[str, list[dict[str, Any]]]:
+def _drafted(pmm: TestClient, settings: Settings, tier: str) -> tuple[str, list[dict[str, Any]]]:
     """A solution at ``tier`` with every plannable asset drafted. Returns its ID and the plan's items.
 
-    ``product`` sets the tier: in the real catalog only that role may (S36)."""
+    ``pmm`` sets the tier: in the real catalog only that role may (S36, ADR-0012)."""
     solution_id: str = pmm.post("/api/solutions", json={"name": f"Pause recording {tier}"}).json()["id"]
     assert (
         pmm.post(
@@ -50,7 +48,7 @@ def _drafted(
         ).status_code
         == 201
     )
-    assert product.put(f"/api/solutions/{solution_id}/tier", json={"tier_key": tier}).status_code == 200
+    assert pmm.put(f"/api/solutions/{solution_id}/tier", json={"tier_key": tier}).status_code == 200
     jobs = pmm.post(f"/api/solutions/{solution_id}/generate", json={})
     assert jobs.status_code == 202
     for _ in jobs.json()["jobs"]:
@@ -130,7 +128,7 @@ def test_a_pack_of_every_tier_opens_file_by_file_in_its_primary_formats(
     tier: str, login_as: LoginAs, settings: Settings
 ) -> None:
     pmm = login_as("pmm")
-    solution_id, items = _drafted(pmm, login_as("product"), settings, tier)
+    solution_id, items = _drafted(pmm, settings, tier)
 
     response = pmm.get(f"/api/solutions/{solution_id}/pack")
     assert response.status_code == 200
@@ -154,7 +152,7 @@ def test_the_biggest_tier_in_every_format_without_edge_opens_too(
     """``formats=all`` makes every DOCX, PPTX, HTML, MD and JSON the catalog offers for a T1 solution. The
     PDFs need Edge: without it they are listed, and the rest of the pack stays."""
     pmm = login_as("pmm")
-    solution_id, items = _drafted(pmm, login_as("product"), settings, "t1")
+    solution_id, items = _drafted(pmm, settings, "t1")
     monkeypatch.setattr(pdf, "EDGE_NAMES", ())
     monkeypatch.setattr(pdf, "EDGE_PATHS", ())
 
@@ -179,7 +177,7 @@ def test_a_pack_with_pdfs_made_by_edge_opens_when_edge_is_installed(
     except UnavailableError:
         pytest.skip("Microsoft Edge is not installed here")
     pmm = login_as("pmm")
-    solution_id, items = _drafted(pmm, login_as("product"), settings, "t2")
+    solution_id, items = _drafted(pmm, settings, "t2")
 
     response = pmm.get(f"/api/solutions/{solution_id}/pack", params={"formats": "all"})
     archive = ZipFile(BytesIO(response.content))

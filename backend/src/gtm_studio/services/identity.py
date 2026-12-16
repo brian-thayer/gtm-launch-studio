@@ -34,6 +34,7 @@ class SeedSummary:
     users_updated: int
     users_unchanged: int
     roles_created: int
+    users_deactivated: int = 0
 
 
 @dataclass(frozen=True)
@@ -63,9 +64,12 @@ class IdentityService:
     def seed_dev_users(self, seeds: Sequence[DevUserSeed]) -> SeedSummary:
         """Create or update these users (``auth.dev_users.load_dev_users`` reads them) and the roles they
         need, in one transaction. Safe to run again: an unchanged file changes nothing and audits nothing.
-        Users and roles not in the file are left alone. Each change is audited with no actor (system):
-        ``user.seeded``, ``user.updated`` and ``user.roles_set``."""
-        users_created = users_updated = users_unchanged = roles_created = 0
+        A role not in the file is left alone. **A dev user no longer in the file is deactivated** (S46f):
+        an existing database would otherwise keep offering the people a role change retired. They can't sign
+        in, and their roles, grants and history stay. Only people the dev provider made are touched (never
+        an OIDC user). Each change is audited with no actor (system): ``user.seeded``, ``user.updated`` and
+        ``user.roles_set``."""
+        users_created = users_updated = users_unchanged = roles_created = users_deactivated = 0
         with self._uow_factory() as uow:
             repo = uow.identity
             for seed in seeds:
@@ -116,7 +120,29 @@ class IdentityService:
                         seed.id,
                         details={"added": sorted(added), "removed": sorted(removed)},
                     )
-        return SeedSummary(users_created, users_updated, users_unchanged, roles_created)
+            listed = {seed.id for seed in seeds}
+            for user in repo.list_active_users():
+                if user.auth_provider != "dev" or user.id in listed:
+                    continue
+                off = replace(user, is_active=False)
+                repo.upsert_user(off)
+                users_deactivated += 1
+                uow.audit.record(
+                    None,
+                    AuditAction.USER_UPDATED,
+                    USER_ENTITY,
+                    user.id,
+                    details={
+                        "provider": "dev",
+                        "fields": ["is_active"],
+                        "reason": "not in the dev users file",
+                    },
+                    before=_profile(user, ["is_active"]),
+                    after=_profile(off, ["is_active"]),
+                )
+        return SeedSummary(
+            users_created, users_updated, users_unchanged, roles_created, users_deactivated=users_deactivated
+        )
 
     def user_exists(self, user_id: str) -> bool:
         """Whether any user, active or not, has this ID. Dev login uses it to tell a sign-in that names

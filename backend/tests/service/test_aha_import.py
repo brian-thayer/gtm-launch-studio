@@ -35,7 +35,7 @@ from gtm_studio.services.ports import UnitOfWorkFactory
 from gtm_studio.settings import REPO_ROOT, Settings
 
 PMM_ID = "00000000-0000-4000-8000-000000000003"
-PRODUCT_ID = "00000000-0000-4000-8000-000000000004"
+PEYTON_ID = "00000000-0000-4000-8000-000000000009"
 CONFIG = AhaColumnsConfig(
     row_name_aliases=("Solution name", "Name"),
     concepts=(
@@ -74,7 +74,7 @@ def pmm(uow_factory: UnitOfWorkFactory, seeded: SeedSummary) -> Actor:
 
 @pytest.fixture
 def other(uow_factory: UnitOfWorkFactory, seeded: SeedSummary) -> Actor:
-    return _actor(uow_factory, PRODUCT_ID)
+    return _actor(uow_factory, PEYTON_ID)
 
 
 @pytest.fixture

@@ -2,19 +2,17 @@
 # users (config/dev_users.yaml) and the Aha! reference #s of the demo export fixtures/demo/aha/aha_launch_v1.xlsx.
 # Nothing in code depends on the names. Read on every run, so an edit applies at once.
 
-# Who imports the export, and so owns the launches it creates.
+# Who imports the export, and so owns the launches it creates. Since ADR-0012 (S46f) that is the PMM.
 importer: priya.pmm@example.test
 
 # Added to every launch the import maps to, as members of the launch's team. Everyone can already see and work
 # on every launch (ADR-0011): the team is who the launch counts on, and it feeds approver coverage on the board.
 members:
-  - pat.product@example.test
   - peyton.enablement@example.test
-  - sasha.sales@example.test
 
 # Solution reference # -> the tier's rank in the catalog (1 is the biggest launch). A tier is set by the first
-# person above who may set one (the approver of the asset that decides the tier), so the same story works on the
-# demo catalog and the real one.
+# person above who may set one (the approver of the asset that decides the tier: the PMM, Priya, on both the
+# demo catalog and the real one), so the same story works on both catalogs.
 tiers:
   DEMO-101: 3
   DEMO-102: 2

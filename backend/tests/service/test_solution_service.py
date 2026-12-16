@@ -24,7 +24,7 @@ from gtm_studio.settings import Settings
 
 PMM_ID = "00000000-0000-4000-8000-000000000003"
 VIEWER_ID = "00000000-0000-4000-8000-000000000002"
-PRODUCT_ID = "00000000-0000-4000-8000-000000000004"
+PEYTON_ID = "00000000-0000-4000-8000-000000000009"
 
 
 # ------------------------------------------------------------------ helpers
@@ -121,32 +121,32 @@ def test_an_unknown_solution_is_not_found(solutions: SolutionService) -> None:
 def test_every_solution_is_listed_newest_first_for_any_actor(
     uow_factory: UnitOfWorkFactory, solutions: SolutionService, pmm: Actor
 ) -> None:
-    product = _actor(uow_factory, PRODUCT_ID)
+    peyton = _actor(uow_factory, PEYTON_ID)
     first = solutions.create(pmm, "First")
-    second = solutions.create(product, "Second")  # someone else's: V1 shows it to everyone
+    second = solutions.create(peyton, "Second")  # someone else's: V1 shows it to everyone
 
     assert [s.id for s in solutions.list_for_actor(pmm)] == [second.id, first.id]
-    assert [s.id for s in solutions.list_for_actor(product)] == [second.id, first.id]
+    assert [s.id for s in solutions.list_for_actor(peyton)] == [second.id, first.id]
 
 
 # ------------------------------------------------------------------ the tier
 def test_setting_the_tier_stores_who_and_when_and_audits_the_old_and_new_value(
     uow_factory: UnitOfWorkFactory, solutions: SolutionService, pmm: Actor
 ) -> None:
-    product = _actor(uow_factory, PRODUCT_ID)
+    peyton = _actor(uow_factory, PEYTON_ID)
     solution = solutions.create(pmm, "Alpha")
 
     big = solutions.set_tier(pmm, solution.id, "tier_big")
     assert (big.tier_key, big.tier_set_by_user_id) == ("tier_big", pmm.id)
     assert big.tier_set_at is not None and big.tier_set_at > solution.created_at
-    small = solutions.set_tier(product, solution.id, "tier_small")
-    assert (small.tier_key, small.tier_set_by_user_id) == ("tier_small", product.id)
+    small = solutions.set_tier(peyton, solution.id, "tier_small")
+    assert (small.tier_key, small.tier_set_by_user_id) == ("tier_small", peyton.id)
     assert solutions.get(solution.id) == small
 
     tier_events = [e for e in _events(uow_factory, solution) if e.action == "solution.tier_set"]
     assert [(e.actor_user_id, e.details) for e in tier_events] == [
         (pmm.id, {"old_tier_key": None, "new_tier_key": "tier_big"}),
-        (product.id, {"old_tier_key": "tier_big", "new_tier_key": "tier_small"}),
+        (peyton.id, {"old_tier_key": "tier_big", "new_tier_key": "tier_small"}),
     ]
     assert all(e.before_hash and e.after_hash for e in tier_events)  # the state change, as hashes
 
@@ -178,8 +178,7 @@ def test_a_tier_the_catalog_does_not_have_is_refused(
     ("user_id", "may_set"),
     [
         (PMM_ID, True),  # approves the tier decider in catalog_min
-        (PRODUCT_ID, True),  # so does product
-        ("00000000-0000-4000-8000-000000000005", False),  # cs holds an approver role, but not this gate's
+        (PEYTON_ID, True),  # so does enablement
         ("00000000-0000-4000-8000-000000000001", False),  # admin: administering is not deciding
         (VIEWER_ID, False),
     ],
@@ -201,7 +200,7 @@ def test_only_the_tier_deciders_approver_roles_set_a_tier(
     else:
         with pytest.raises(NotPermittedError) as refused:
             solutions.set_tier(person, solution.id, "tier_big")
-        assert "Product manager" in refused.value.detail and "Product marketing" in refused.value.detail
+        assert "Enablement" in refused.value.detail and "Product marketing" in refused.value.detail
         assert solutions.get(solution.id).tier_key is None
         assert [e.action for e in _events(uow_factory, solution)] == ["solution.created"]
 
@@ -210,7 +209,7 @@ def test_an_admin_who_also_holds_a_deciding_role_sets_the_tier(
     uow_factory: UnitOfWorkFactory, solutions: SolutionService, pmm: Actor, seeded: SeedSummary
 ) -> None:
     admin = _actor(uow_factory, "00000000-0000-4000-8000-000000000001")
-    both = dataclasses.replace(admin, roles=admin.roles | {"product"})
+    both = dataclasses.replace(admin, roles=admin.roles | {"enablement"})
     solution = solutions.create(pmm, "Alpha")
 
     assert solutions.set_tier(both, solution.id, "tier_small").tier_key == "tier_small"
@@ -235,10 +234,10 @@ def test_a_catalog_with_no_tier_decider_leaves_the_tier_to_context_write(
     service = CatalogService(FileCatalogSource(catalog_min_copy), uow_factory)
     service.load_initial()
     solutions = SolutionService(uow_factory, service)
-    cs = _actor(uow_factory, "00000000-0000-4000-8000-000000000005")
-    solution = solutions.create(cs, "Alpha")
+    peyton = _actor(uow_factory, PEYTON_ID)
+    solution = solutions.create(peyton, "Alpha")
 
-    assert solutions.set_tier(cs, solution.id, "tier_big").tier_key == "tier_big"
+    assert solutions.set_tier(peyton, solution.id, "tier_big").tier_key == "tier_big"
 
 
 def test_the_tier_of_an_unknown_solution_is_not_found(solutions: SolutionService, pmm: Actor) -> None:
@@ -305,22 +304,22 @@ def _with_tier(solutions: SolutionService, actor: Actor, tier_key: str) -> Solut
 def test_opting_in_and_out_stores_who_chose_and_audits_each_change(
     uow_factory: UnitOfWorkFactory, solutions: SolutionService, pmm: Actor
 ) -> None:
-    product = _actor(uow_factory, PRODUCT_ID)
+    peyton = _actor(uow_factory, PEYTON_ID)
     solution = _with_tier(solutions, pmm, "tier_big")
 
     assert solutions.set_optional_asset(pmm, solution.id, "extra_note", True) is True
     assert _opted_in(uow_factory, solution) == ["extra_note"]
-    assert solutions.set_optional_asset(product, solution.id, "extra_note", False) is True
+    assert solutions.set_optional_asset(peyton, solution.id, "extra_note", False) is True
     assert _opted_in(uow_factory, solution) == []
-    assert solutions.set_optional_asset(product, solution.id, "extra_note", True) is True
+    assert solutions.set_optional_asset(peyton, solution.id, "extra_note", True) is True
     assert _opted_in(uow_factory, solution) == ["extra_note"]
 
     events = _choices(uow_factory, solution)
     details = {"asset_key": "extra_note", "tier_key": "tier_big"}
     assert [(e.actor_user_id, e.entity_id, e.details) for e in events] == [
         (pmm.id, solution.id, {**details, "opted_in": True}),
-        (product.id, solution.id, {**details, "opted_in": False}),
-        (product.id, solution.id, {**details, "opted_in": True}),
+        (peyton.id, solution.id, {**details, "opted_in": False}),
+        (peyton.id, solution.id, {**details, "opted_in": True}),
     ]
     assert all(e.before_hash and e.after_hash for e in events)  # the state change, as hashes
 

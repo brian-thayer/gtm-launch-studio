@@ -535,7 +535,7 @@ export interface LaunchWorld {
   activity: ActivityEvent[];
 }
 
-/** Two launches (Priya owns both, Pat is a member of the first) and one solution in the first. */
+/** Two launches (Priya owns both, Peyton is a member of the first) and one solution in the first. */
 export function launchWorld(overrides: Partial<LaunchWorld> = {}): LaunchWorld {
   return {
     launches: [launchFixture, otherLaunchFixture],

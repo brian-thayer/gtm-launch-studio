@@ -3,7 +3,7 @@
 pack.
 
 The app runs on ``catalog_min`` with approver roles the dev users hold (``pmm`` approves gate one, so the
-``brief``; ``product_enablement`` gate two, so ``deep_dive``; ``pmm`` and ``product`` the tier decider) and
+``brief``; ``enablement`` gate two, so ``deep_dive``; ``pmm`` and ``enablement`` the tier decider) and
 ``MockLLM`` (invariant 8). The service's own rules (the order of the checks, the transition table, the audit
 event) are in ``tests/service/test_reviews.py``: this file is what a client sees."""
 
@@ -90,9 +90,9 @@ def test_the_approver_role_approves_and_the_response_names_who_and_when(
 def test_a_person_without_the_assets_approver_role_gets_403_naming_the_role(
     login_as: LoginAs, drafted: dict[str, str]
 ) -> None:
-    pat = login_as("product")  # approves classify on this catalog, not the brief
+    peyton = login_as("enablement")  # approves classify on this catalog, not the brief
 
-    refused = _review(pat, drafted["brief"], "approve")
+    refused = _review(peyton, drafted["brief"], "approve")
 
     assert refused.status_code == 403
     assert "Product marketing" in refused.json()["detail"]
@@ -100,7 +100,7 @@ def test_a_person_without_the_assets_approver_role_gets_403_naming_the_role(
     assert after["asset"]["review_state"] == "ready_for_review"  # nothing was stored
 
 
-@pytest.mark.parametrize("role", ["admin", "viewer", "cs", "product_enablement"])
+@pytest.mark.parametrize("role", ["admin", "viewer", "enablement"])
 def test_an_administrator_a_viewer_and_the_wrong_role_cannot_approve(
     role: str, login_as: LoginAs, drafted: dict[str, str]
 ) -> None:
@@ -112,7 +112,7 @@ def test_the_other_gates_role_approves_the_other_gates_asset(
     login_as: LoginAs, drafted: dict[str, str]
 ) -> None:
     assert _review(login_as("pmm"), drafted["deep_dive"], "approve").status_code == 403
-    assert _review(login_as("product_enablement"), drafted["deep_dive"], "approve").status_code == 200
+    assert _review(login_as("enablement"), drafted["deep_dive"], "approve").status_code == 200
 
 
 def test_signing_in_is_required_and_so_is_the_csrf_header(
@@ -206,7 +206,7 @@ def test_anyone_who_can_read_the_solution_reads_its_history_and_a_missing_one_is
     login_as: LoginAs, drafted: dict[str, str]
 ) -> None:
     assert _review(login_as("pmm"), drafted["brief"], "approve").status_code == 200
-    for role in ("viewer", "cs", "admin"):
+    for role in ("viewer", "enablement", "admin"):
         seen = login_as(role).get(f"/api/solutions/{drafted['solution_id']}/assets/brief/reviews")
         assert [e["decision"] for e in seen.json()] == ["approve"]
     missing = login_as("pmm").get(f"/api/solutions/{MISSING_ID}/assets/brief/reviews")
@@ -251,17 +251,17 @@ def test_the_asset_says_who_may_review_it_and_whether_the_asker_may_now(
     def asset(client: TestClient, key: str = "brief") -> dict[str, Any]:
         return client.get(f"{path}/assets/{key}").json()["asset"]
 
-    priya, pat = login_as("pmm"), login_as("product")
+    priya, peyton = login_as("pmm"), login_as("enablement")
     seen = asset(priya)
     assert [role["key"] for role in seen["approver_roles"]] == ["pmm"]
     assert seen["approver_roles"][0]["label"] == "Product marketing"
     assert seen["can_review"] is True
     # the same asset for people who may not: the roles are named, `can_review` is false
-    for role in ("product", "admin", "viewer", "cs"):
+    for role in ("enablement", "admin", "viewer"):
         other = asset(login_as(role))
         assert other["approver_roles"] == seen["approver_roles"]
         assert other["can_review"] is False
-    assert asset(pat, "classify")["can_review"] is True  # Pat does hold classify's role
+    assert asset(peyton, "classify")["can_review"] is True  # Peyton does hold classify's role
 
     # a decision still open on an approved draft (reopen), none once changes were requested
     assert _review(priya, drafted["brief"], "approve").status_code == 200
@@ -278,7 +278,7 @@ def test_the_asset_list_carries_the_same_review_fields(login_as: LoginAs, drafte
     }
     assert listed["brief"]["can_review"] is True and listed["classify"]["can_review"] is True
     assert listed["deep_dive"]["can_review"] is False  # another gate's role
-    assert [role["key"] for role in listed["deep_dive"]["approver_roles"]] == ["product_enablement"]
+    assert [role["key"] for role in listed["deep_dive"]["approver_roles"]] == ["enablement"]
 
 
 def test_a_new_draft_starts_ready_for_review_even_after_an_approval(
@@ -312,10 +312,10 @@ def test_reviewing_queues_no_job_and_calls_no_model(login_as: LoginAs, drafted: 
 def test_the_board_shows_the_status_who_decided_and_whether_the_viewer_may_review(
     login_as: LoginAs, drafted: dict[str, str]
 ) -> None:
-    priya, pat = login_as("pmm"), login_as("product")
+    priya, peyton = login_as("pmm"), login_as("enablement")
     first = _cell(priya, drafted, "brief")
     assert (first["status"], first["can_review"], first["reviewed_by"]) == ("ready_for_review", True, None)
-    assert _cell(pat, drafted, "brief")["can_review"] is False  # Pat does not hold the brief's role
+    assert _cell(peyton, drafted, "brief")["can_review"] is False  # Peyton does not hold the brief's role
     assert _cell(login_as("viewer"), drafted, "brief")["can_review"] is False
 
     assert _review(priya, drafted["brief"], "approve").status_code == 200
@@ -348,7 +348,7 @@ def test_a_request_for_changes_shows_on_the_board_and_a_new_draft_takes_it_off(
 def test_readiness_counts_approved_cells_as_done_and_ready_for_my_review_per_person(
     login_as: LoginAs, drafted: dict[str, str]
 ) -> None:
-    priya, pat = login_as("pmm"), login_as("product")
+    priya, peyton = login_as("pmm"), login_as("enablement")
 
     def summary(client: TestClient) -> dict[str, Any]:
         board = client.get(f"/api/launches/{drafted['launch_id']}/board").json()
@@ -357,7 +357,7 @@ def test_readiness_counts_approved_cells_as_done_and_ready_for_my_review_per_per
     before = summary(priya)
     assert (before["done"], before["percent_done"]) == (0, 0)
     assert before["ready_for_my_review"] == 2  # the brief and classify: the two assets Priya's role approves
-    assert summary(pat)["ready_for_my_review"] == 1  # classify only
+    assert summary(peyton)["ready_for_my_review"] == 2  # classify and the deep dive
     assert summary(login_as("viewer"))["ready_for_my_review"] == 0
 
     assert _review(priya, drafted["brief"], "approve").status_code == 200
@@ -417,8 +417,8 @@ def test_a_pack_is_approved_when_every_asset_is_and_nothing_is_missing(
     path = f"/api/solutions/{drafted['solution_id']}"
     classify = priya.get(f"{path}/assets/classify").json()["asset"]["latest"]["id"]
     assert _review(priya, drafted["brief"], "approve").status_code == 200
-    assert _review(login_as("product"), classify, "approve").status_code == 200
-    assert _review(login_as("product_enablement"), drafted["deep_dive"], "approve").status_code == 200
+    assert _review(login_as("enablement"), classify, "approve").status_code == 200
+    assert _review(login_as("enablement"), drafted["deep_dive"], "approve").status_code == 200
 
     summary = priya.get(f"{path}/pack/summary").json()
 

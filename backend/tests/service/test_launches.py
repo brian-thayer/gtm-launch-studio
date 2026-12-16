@@ -1,7 +1,7 @@
 """``LaunchService`` and ``LaunchAccess`` on a migrated database: ownership, membership, naming warnings,
 Aha! aliases, solutions inside a launch, and the audit event behind every change (S16b, ADR-0010)."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -26,8 +26,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 ADMIN_ID = "00000000-0000-4000-8000-000000000001"
 VIEWER_ID = "00000000-0000-4000-8000-000000000002"
 PMM_ID = "00000000-0000-4000-8000-000000000003"
-PRODUCT_ID = "00000000-0000-4000-8000-000000000004"
-CS_ID = "00000000-0000-4000-8000-000000000005"
+PEYTON_ID = "00000000-0000-4000-8000-000000000009"
 MISSING_ID = "99999999-9999-4999-8999-999999999999"
 
 
@@ -43,13 +42,14 @@ def pmm(uow_factory: UnitOfWorkFactory, seeded: SeedSummary) -> Actor:
 
 
 @pytest.fixture
-def product(uow_factory: UnitOfWorkFactory, seeded: SeedSummary) -> Actor:
-    return _actor(uow_factory, PRODUCT_ID)
+def peyton(uow_factory: UnitOfWorkFactory, seeded: SeedSummary) -> Actor:
+    return _actor(uow_factory, PEYTON_ID)
 
 
 @pytest.fixture
-def cs(uow_factory: UnitOfWorkFactory, seeded: SeedSummary) -> Actor:
-    return _actor(uow_factory, CS_ID)
+def casey(add_person: Callable[..., Actor]) -> Actor:
+    """A third person who can write and is on no team: the dev file has one person per role (ADR-0012)."""
+    return add_person("Casey Colleague", "enablement")
 
 
 @pytest.fixture
@@ -138,12 +138,12 @@ def test_the_non_launch_value_and_a_near_duplicate_are_warnings_not_refusals(
 
 
 def test_the_same_name_twice_is_a_conflict_even_in_another_letter_case(
-    launches: LaunchService, pmm: Actor, product: Actor
+    launches: LaunchService, pmm: Actor, peyton: Actor
 ) -> None:
     _made(launches, pmm, "R1.2027")
 
     with pytest.raises(ConflictError, match="already exists"):
-        launches.create(product, "r1.2027 ")
+        launches.create(peyton, "r1.2027 ")
 
 
 def test_a_name_that_is_another_launchs_alias_is_a_conflict(launches: LaunchService, pmm: Actor) -> None:
@@ -215,17 +215,17 @@ def test_renaming_onto_another_launchs_name_is_a_conflict(launches: LaunchServic
 
 
 def test_only_an_owner_or_an_admin_may_rename_or_archive(
-    launches: LaunchService, pmm: Actor, product: Actor, cs: Actor, admin: Actor
+    launches: LaunchService, pmm: Actor, peyton: Actor, casey: Actor, admin: Actor
 ) -> None:
     launch = _made(launches, pmm)
-    launches.add_member(pmm, launch.id, product.id, "member")
+    launches.add_member(pmm, launch.id, peyton.id, "member")
 
     with pytest.raises(NotPermittedError):  # a member, not an owner
-        launches.rename(product, launch.id, "R2.2027")
+        launches.rename(peyton, launch.id, "R2.2027")
     with pytest.raises(NotPermittedError):
-        launches.archive(product, launch.id)
+        launches.archive(peyton, launch.id)
     with pytest.raises(NotPermittedError):  # not on the team: the launch is open, managing it is not
-        launches.rename(cs, launch.id, "R2.2027")
+        launches.rename(casey, launch.id, "R2.2027")
     assert launches.rename(admin, launch.id, "R2.2027") == []  # an admin may, without being a member
 
 
@@ -249,33 +249,33 @@ def test_archiving_hides_the_launch_from_the_default_list_and_is_audited_once(
 
 # ------------------------------------------------------------------ list and get
 def test_everyone_lists_every_launch_whether_or_not_they_are_on_its_team(
-    launches: LaunchService, pmm: Actor, product: Actor, cs: Actor, admin: Actor
+    launches: LaunchService, pmm: Actor, peyton: Actor, casey: Actor, admin: Actor
 ) -> None:
     mine = _made(launches, pmm, "R1.2027")
-    theirs = _made(launches, product, "R2.2027")
+    theirs = _made(launches, peyton, "R2.2027")
 
     def listed(person: Actor, *, archived: bool = False) -> list[str]:
         return [launch.id for launch in launches.list_for_actor(person, include_archived=archived)]
 
-    for person in (pmm, product, cs, admin):
+    for person in (pmm, peyton, casey, admin):
         assert listed(person) == [theirs.id, mine.id]  # newest first
     launches.archive(pmm, mine.id)
-    assert listed(cs) == [theirs.id]
-    assert listed(cs, archived=True) == [theirs.id, mine.id]
+    assert listed(casey) == [theirs.id]
+    assert listed(casey, archived=True) == [theirs.id, mine.id]
 
 
 def test_get_shows_members_with_names_and_role_labels_aliases_and_warnings(
-    launches: LaunchService, pmm: Actor, product: Actor
+    launches: LaunchService, pmm: Actor, peyton: Actor
 ) -> None:
     launch = _made(launches, pmm, "WF-R-5 2027 R!")
-    launches.add_member(pmm, launch.id, product.id, "member")
+    launches.add_member(pmm, launch.id, peyton.id, "member")
     alias = launches.add_alias(pmm, launch.id, "Wave 5")
 
-    detail = launches.get(product, launch.id)
+    detail = launches.get(peyton, launch.id)
 
     assert [(m.user_id, m.display_name, m.role) for m in detail.members] == [
         (pmm.id, "Priya Marketing", "owner"),
-        (product.id, "Pat Product", "member"),
+        (peyton.id, "Peyton Enablement", "member"),
     ]
     assert all(member.role_labels for member in detail.members)
     assert [(a.id, a.aha_value) for a in detail.aliases] == [(alias.id, "Wave 5")]
@@ -283,40 +283,40 @@ def test_get_shows_members_with_names_and_role_labels_aliases_and_warnings(
 
 
 def test_anyone_can_get_a_launch_and_only_an_unknown_one_is_not_found(
-    launches: LaunchService, pmm: Actor, cs: Actor, admin: Actor
+    launches: LaunchService, pmm: Actor, casey: Actor, admin: Actor
 ) -> None:
     launch = _made(launches, pmm)
 
-    assert launches.get(cs, launch.id).launch.id == launch.id  # not on the team, still open
+    assert launches.get(casey, launch.id).launch.id == launch.id  # not on the team, still open
     assert launches.get(admin, launch.id).launch.id == launch.id
     with pytest.raises(NotFoundError):
-        launches.get(cs, MISSING_ID)
+        launches.get(casey, MISSING_ID)
 
 
 # ------------------------------------------------------------------ members
 def test_adding_and_removing_a_member_is_audited(
-    launches: LaunchService, pmm: Actor, product: Actor, uow_factory: UnitOfWorkFactory
+    launches: LaunchService, pmm: Actor, peyton: Actor, uow_factory: UnitOfWorkFactory
 ) -> None:
     launch = _made(launches, pmm)
 
-    view = launches.add_member(pmm, launch.id, product.id, "member")
-    launches.remove_member(pmm, launch.id, product.id)
+    view = launches.add_member(pmm, launch.id, peyton.id, "member")
+    launches.remove_member(pmm, launch.id, peyton.id)
 
-    assert (view.user_id, view.role) == (product.id, "member")
+    assert (view.user_id, view.role) == (peyton.id, "member")
     _created, added, removed = _events(uow_factory, "launch", launch.id)
     assert (added.action, added.details) == (
         "launch.member_added",
-        {"user_id": product.id, "role": "member", "previous_role": None},
+        {"user_id": peyton.id, "role": "member", "previous_role": None},
     )
     assert (removed.action, removed.details) == (
         "launch.member_removed",
-        {"user_id": product.id, "role": "member"},
+        {"user_id": peyton.id, "role": "member"},
     )
-    assert [m.user_id for m in launches.get(product, launch.id).members] == [pmm.id]  # off the team, not out
+    assert [m.user_id for m in launches.get(peyton, launch.id).members] == [pmm.id]  # off the team, not out
 
 
 def test_the_last_owner_cannot_be_removed_or_demoted(
-    launches: LaunchService, pmm: Actor, product: Actor
+    launches: LaunchService, pmm: Actor, peyton: Actor
 ) -> None:
     launch = _made(launches, pmm)
 
@@ -325,19 +325,19 @@ def test_the_last_owner_cannot_be_removed_or_demoted(
     with pytest.raises(ConflictError, match="needs an owner"):
         launches.add_member(pmm, launch.id, pmm.id, "member")
 
-    launches.add_member(pmm, launch.id, product.id, "owner")
+    launches.add_member(pmm, launch.id, peyton.id, "owner")
     launches.remove_member(pmm, launch.id, pmm.id)  # fine now: another owner remains
-    assert [m.user_id for m in launches.get(product, launch.id).members] == [product.id]
+    assert [m.user_id for m in launches.get(peyton, launch.id).members] == [peyton.id]
 
 
 def test_changing_a_members_role_is_audited_and_choosing_the_same_role_is_not(
-    launches: LaunchService, pmm: Actor, product: Actor, uow_factory: UnitOfWorkFactory
+    launches: LaunchService, pmm: Actor, peyton: Actor, uow_factory: UnitOfWorkFactory
 ) -> None:
     launch = _made(launches, pmm)
-    launches.add_member(pmm, launch.id, product.id, "member")
+    launches.add_member(pmm, launch.id, peyton.id, "member")
 
-    launches.add_member(pmm, launch.id, product.id, "member")  # nothing to change
-    promoted = launches.add_member(pmm, launch.id, product.id, "owner")
+    launches.add_member(pmm, launch.id, peyton.id, "member")  # nothing to change
+    promoted = launches.add_member(pmm, launch.id, peyton.id, "owner")
 
     assert promoted.role == "owner"
     events = _events(uow_factory, "launch", launch.id)
@@ -353,9 +353,9 @@ def test_adding_needs_a_real_active_user_and_a_known_role(
     with pytest.raises(InvalidInputError, match="no such user"):
         launches.add_member(pmm, launch.id, MISSING_ID, "member")
     with pytest.raises(InvalidInputError, match="role"):
-        launches.add_member(pmm, launch.id, PRODUCT_ID, "boss")  # type: ignore[arg-type]
+        launches.add_member(pmm, launch.id, PEYTON_ID, "boss")  # type: ignore[arg-type]
     with pytest.raises(NotFoundError, match="member"):
-        launches.remove_member(pmm, launch.id, PRODUCT_ID)  # never was one
+        launches.remove_member(pmm, launch.id, PEYTON_ID)  # never was one
 
 
 def test_an_inactive_user_cannot_be_added(
@@ -367,26 +367,28 @@ def test_an_inactive_user_cannot_be_added(
 
     launch = _made(launches, pmm)
     with uow_factory() as uow:
-        uow.session.execute(update(User).where(User.id == PRODUCT_ID).values(is_active=False))  # type: ignore[attr-defined]
+        uow.session.execute(update(User).where(User.id == PEYTON_ID).values(is_active=False))  # type: ignore[attr-defined]
 
     with pytest.raises(InvalidInputError, match="no such user"):
-        launches.add_member(pmm, launch.id, PRODUCT_ID, "member")
+        launches.add_member(pmm, launch.id, PEYTON_ID, "member")
 
 
 def test_only_an_owner_or_an_admin_changes_membership(
-    launches: LaunchService, pmm: Actor, product: Actor, cs: Actor, admin: Actor
+    launches: LaunchService, pmm: Actor, peyton: Actor, casey: Actor, admin: Actor
 ) -> None:
     launch = _made(launches, pmm)
-    launches.add_member(pmm, launch.id, product.id, "member")
+    launches.add_member(pmm, launch.id, peyton.id, "member")
 
     with pytest.raises(NotPermittedError):
-        launches.add_member(product, launch.id, cs.id, "member")
+        launches.add_member(peyton, launch.id, casey.id, "member")
     with pytest.raises(NotPermittedError):
-        launches.remove_member(product, launch.id, pmm.id)
+        launches.remove_member(peyton, launch.id, pmm.id)
     with pytest.raises(NotPermittedError):
-        launches.add_member(cs, launch.id, cs.id, "owner")  # someone off the team can't promote themselves
-    launches.add_member(admin, launch.id, cs.id, "member")  # an admin may
-    assert {m.user_id for m in launches.get(pmm, launch.id).members} == {pmm.id, product.id, cs.id}
+        launches.add_member(
+            casey, launch.id, casey.id, "owner"
+        )  # someone off the team can't promote themselves
+    launches.add_member(admin, launch.id, casey.id, "member")  # an admin may
+    assert {m.user_id for m in launches.get(pmm, launch.id).members} == {pmm.id, peyton.id, casey.id}
 
 
 # ------------------------------------------------------------------ aliases
@@ -452,30 +454,30 @@ def test_removing_an_alias_is_audited_and_frees_the_value(
 
 
 def test_only_an_owner_or_an_admin_changes_aliases(
-    launches: LaunchService, pmm: Actor, product: Actor, cs: Actor
+    launches: LaunchService, pmm: Actor, peyton: Actor, casey: Actor
 ) -> None:
     launch = _made(launches, pmm)
-    launches.add_member(pmm, launch.id, product.id, "member")
+    launches.add_member(pmm, launch.id, peyton.id, "member")
 
     with pytest.raises(NotPermittedError):
-        launches.add_alias(product, launch.id, "Wave 5")
+        launches.add_alias(peyton, launch.id, "Wave 5")
     with pytest.raises(NotPermittedError):
-        launches.add_alias(cs, launch.id, "Wave 5")
+        launches.add_alias(casey, launch.id, "Wave 5")
 
 
 # ------------------------------------------------------------------ solutions in a launch
 def test_a_member_creates_a_solution_in_the_launch_and_it_is_audited_with_the_launch(
-    launches: LaunchService, pmm: Actor, product: Actor, uow_factory: UnitOfWorkFactory
+    launches: LaunchService, pmm: Actor, peyton: Actor, uow_factory: UnitOfWorkFactory
 ) -> None:
     launch = _made(launches, pmm)
-    launches.add_member(pmm, launch.id, product.id, "member")
+    launches.add_member(pmm, launch.id, peyton.id, "member")
 
-    solution = launches.create_solution_in(product, launch.id, " Recording pause ", "Agents can pause")
+    solution = launches.create_solution_in(peyton, launch.id, " Recording pause ", "Agents can pause")
 
     assert (solution.launch_id, solution.name, solution.created_by_user_id) == (
         launch.id,
         "Recording pause",
-        product.id,
+        peyton.id,
     )
     [event] = _events(uow_factory, "solution", solution.id)
     assert (event.action, event.details) == (
@@ -485,16 +487,16 @@ def test_a_member_creates_a_solution_in_the_launch_and_it_is_audited_with_the_la
 
 
 def test_anyone_who_can_write_creates_a_solution_in_any_launch_and_a_viewer_never_does(
-    launches: LaunchService, pmm: Actor, cs: Actor, viewer: Actor
+    launches: LaunchService, pmm: Actor, casey: Actor, viewer: Actor
 ) -> None:
     launch = _made(launches, pmm)
     launches.add_member(pmm, launch.id, viewer.id, "member")
 
-    assert launches.create_solution_in(cs, launch.id, "S").launch_id == launch.id  # not on the team
+    assert launches.create_solution_in(casey, launch.id, "S").launch_id == launch.id  # not on the team
     with pytest.raises(NotPermittedError):  # a viewer only reads, on the team or not
         launches.create_solution_in(viewer, launch.id, "S")
     with pytest.raises(NotFoundError):
-        launches.create_solution_in(cs, MISSING_ID, "S")
+        launches.create_solution_in(casey, MISSING_ID, "S")
 
 
 def test_moving_a_solution_in_between_and_out_is_audited(
@@ -525,18 +527,18 @@ def test_moving_needs_manage_rights_on_every_launch_involved(
     launches: LaunchService,
     solutions: SolutionService,
     pmm: Actor,
-    product: Actor,
-    cs: Actor,
+    peyton: Actor,
+    casey: Actor,
 ) -> None:
     mine = _made(launches, pmm, "R1.2027")
-    other = _made(launches, product, "R2.2027")
-    launches.add_member(pmm, mine.id, product.id, "member")  # product only works in mine
+    other = _made(launches, peyton, "R2.2027")
+    launches.add_member(pmm, mine.id, peyton.id, "member")  # peyton only works in mine
     solution = launches.create_solution_in(pmm, mine.id, "S")
 
     with pytest.raises(NotPermittedError):  # a member who isn't an owner can't take it out
-        launches.move_solution(product, solution.id, other.id)
+        launches.move_solution(peyton, solution.id, other.id)
     with pytest.raises(NotPermittedError):  # nor can someone off the team
-        launches.move_solution(cs, solution.id, None)
+        launches.move_solution(casey, solution.id, None)
     with pytest.raises(NotPermittedError):  # an owner of one launch needs to own the other too
         launches.move_solution(pmm, solution.id, other.id)
     with pytest.raises(NotFoundError, match="launch"):
@@ -551,13 +553,13 @@ def test_moving_an_unknown_solution_is_not_found(launches: LaunchService, pmm: A
 
 # ------------------------------------------------------------------ the solution service (open, ADR-0011)
 def test_everyone_lists_and_reads_every_solution_whichever_launch_it_is_in(
-    launches: LaunchService, solutions: SolutionService, pmm: Actor, product: Actor, admin: Actor
+    launches: LaunchService, solutions: SolutionService, pmm: Actor, peyton: Actor, admin: Actor
 ) -> None:
     launch = _made(launches, pmm)
     inside = launches.create_solution_in(pmm, launch.id, "Inside")
     outside = solutions.create(pmm, "Outside")
 
-    for person in (pmm, product, admin):  # product is not on the launch's team
+    for person in (pmm, peyton, admin):  # peyton is not on the launch's team
         assert {s.id for s in solutions.list_for_actor(person)} == {inside.id, outside.id}
     assert solutions.get(inside.id).id == inside.id
     with pytest.raises(NotFoundError):
@@ -565,12 +567,12 @@ def test_everyone_lists_and_reads_every_solution_whichever_launch_it_is_in(
 
 
 def test_someone_off_the_team_sets_the_tier_of_a_launchs_solution(
-    launches: LaunchService, solutions: SolutionService, pmm: Actor, product: Actor
+    launches: LaunchService, solutions: SolutionService, pmm: Actor, peyton: Actor
 ) -> None:
     launch = _made(launches, pmm)
     inside = launches.create_solution_in(pmm, launch.id, "Inside")
 
-    assert solutions.set_tier(product, inside.id, "tier_big").tier_key == "tier_big"
+    assert solutions.set_tier(peyton, inside.id, "tier_big").tier_key == "tier_big"
 
 
 # ------------------------------------------------------------------ one audit event, in the same transaction
@@ -598,9 +600,9 @@ def test_every_change_writes_exactly_one_audit_event_and_rolls_back_with_a_faile
     audit_fails: UnitOfWorkFactory,
     uow_factory: UnitOfWorkFactory,
     pmm: Actor,
-    product: Actor,
+    peyton: Actor,
 ) -> None:
-    changes = _every_change(launches, pmm, product)
+    changes = _every_change(launches, pmm, peyton)
     failing = LaunchService(audit_fails, launches._rules)  # pyright: ignore[reportPrivateUsage]
     activity = ActivityService(uow_factory)
 

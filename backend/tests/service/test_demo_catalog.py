@@ -66,6 +66,6 @@ def test_the_demo_has_eleven_asset_types_and_one_tier_decider(demo: Catalog) -> 
 
 
 def test_gate_approvers_are_role_keys_never_system_roles(demo: Catalog) -> None:
-    assert demo.gate("beta_approved").approver_roles == ["product", "pmm", "cs"]
-    assert {r.key for r in demo.lifecycle.roles} == {"pmm", "product", "cs", "support", "launch_owner"}
+    assert demo.gate("beta_approved").approver_roles == ["pmm", "enablement"]
+    assert {r.key for r in demo.lifecycle.roles} == {"pmm", "enablement"}  # the real catalog's two (ADR-0012)
     assert demo.gate("monthly_release").release_gate is True
