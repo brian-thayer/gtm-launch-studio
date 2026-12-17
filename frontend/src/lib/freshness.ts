@@ -12,6 +12,12 @@ export const SEVERITY_LABEL: Record<Severity, string> = {
   major: "Major",
 };
 
+/**
+ * How many dots a severity wears next to a board cell's icon: one, two or three. Presentation only (the API
+ * decides the severity); the dots are decoration, and the severity is also in the cell's words.
+ */
+export const SEVERITY_DOTS: Record<Severity, number> = { minor: 1, moderate: 2, major: 3 };
+
 /** The severities in the order the filter lists them (the order of the record above). */
 export const SEVERITIES = Object.keys(SEVERITY_LABEL) as Severity[];
 

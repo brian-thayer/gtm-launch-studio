@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  cellStatus,
   createUndecidedGroups,
   finishImport,
   logInAs,
@@ -70,7 +71,7 @@ async function openBoard(page: Page, launch: string) {
   await expect(board(page)).toBeVisible();
 }
 
-/** From the board, open the first cell of this solution's row that starts with `status`, then the asset's tab. */
+/** From the board, open the first cell of this solution's row whose name says `status`, then the asset's tab. */
 async function openDraft(page: Page, solution: string, status: RegExp, asset: string) {
   await rowOf(page, solution).getByRole("link", { name: status }).first().click();
   await page.getByRole("tablist", { name: "Drafts" }).getByRole("tab", { name: asset }).click();
@@ -183,14 +184,13 @@ test("a team takes a launch from an export to approved assets and through a chan
     .click();
   await expect(page.getByText("Queued 4 drafts for 2 solutions.")).toBeVisible();
   for (const name of ["Team one", "Team two"]) {
-    await expect(rowOf(page, name).getByRole("link", { name: /^Ready for review/ })).toHaveCount(
-      2,
-      { timeout: 90_000 },
-    );
+    await expect(rowOf(page, name).getByRole("link", { name: cellStatus.ready })).toHaveCount(2, {
+      timeout: 90_000,
+    });
   }
 
   // ---- 2. Priya approves Team one's GTM Brief, which is hers to approve. ----
-  await openDraft(page, "Team one", /^Ready for review/, "GTM Brief");
+  await openDraft(page, "Team one", cellStatus.ready, "GTM Brief");
   await page
     .getByRole("region", { name: "Review" })
     .getByRole("button", { name: "Approve draft" })
@@ -201,7 +201,8 @@ test("a team takes a launch from an export to approved assets and through a chan
   // ---- 3. Peyton can't approve the GTM Brief, only the roles named can. They approve the Capability Summary. ----
   await logInAs(page, "Peyton Enablement");
   await openBoard(page, launchA);
-  // The board says who approves what, and marks the roles Peyton holds (S46b).
+  // The board says who approves what, and marks the roles Peyton holds (S46b). The list starts closed (S46d).
+  await page.getByText("Who approves what", { exact: true }).click();
   const roles = page.getByRole("list", { name: "Approver roles" });
   await expect(
     roles
@@ -211,7 +212,7 @@ test("a team takes a launch from an export to approved assets and through a chan
   await expect(
     page.getByRole("list", { name: "Assets Enablement approves" }).getByText("Capability Summary"),
   ).toBeVisible();
-  await openDraft(page, "Team two", /^Ready for review/, "GTM Brief");
+  await openDraft(page, "Team two", cellStatus.ready, "GTM Brief");
   // The draft names the file it produces, and the main download is that file (S46b).
   await expect(page.getByText("Deliverable: Web page (.html)")).toBeVisible();
   await expect(page.getByRole("link", { name: "Download Web page (.html)" })).toBeVisible();
@@ -240,9 +241,12 @@ test("a team takes a launch from an export to approved assets and through a chan
   await expect(page.getByRole("link", { name: launchB })).toBeVisible();
   await openBoard(page, launchA);
   // A viewer holds no approver role, so the list is shown with nothing marked.
+  await page.getByText("Who approves what", { exact: true }).click();
   await expect(page.getByRole("list", { name: "Approver roles" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Approver roles" }).getByText("You")).toHaveCount(0);
-  await expect(rowOf(page, "Team one").getByRole("link", { name: /^Approved/ })).toHaveCount(1);
+  await expect(
+    rowOf(page, "Team one").getByRole("link", { name: cellStatus.approved }),
+  ).toHaveCount(1);
   const draftButton = page.getByRole("button", { name: "Draft missing assets" });
   await expect(draftButton).toBeDisabled();
   await expect(page.getByText("You can read this board but not generate drafts.")).toBeVisible();
@@ -289,14 +293,20 @@ test("a team takes a launch from an export to approved assets and through a chan
   // The board says so in words, and the import queued nothing. Each approval is still there, marked as needing
   // an update: Priya's GTM Brief for Team one (minor) and Peyton's Capability Summary for Team two (major).
   await page.getByRole("tab", { name: "Board" }).click();
-  await expect(rowOf(page, "Team one").getByText("Approved, needs update · Minor")).toHaveCount(1);
-  await expect(rowOf(page, "Team one").getByText(/^Needs update · Minor$/)).toHaveCount(1);
-  await expect(rowOf(page, "Team two").getByText("Approved, needs update · Major")).toHaveCount(1);
-  await expect(rowOf(page, "Team two").getByText(/^Needs update · Major$/)).toHaveCount(1);
+  const teamOne = rowOf(page, "Team one");
+  const teamTwo = rowOf(page, "Team two");
+  await expect(
+    teamOne.getByRole("link", { name: cellStatus.approvedNeedsUpdate("minor") }),
+  ).toHaveCount(1);
+  await expect(teamOne.getByRole("link", { name: cellStatus.needsUpdate("minor") })).toHaveCount(1);
+  await expect(
+    teamTwo.getByRole("link", { name: cellStatus.approvedNeedsUpdate("major") }),
+  ).toHaveCount(1);
+  await expect(teamTwo.getByRole("link", { name: cellStatus.needsUpdate("major") })).toHaveCount(1);
   await expect(page.getByText(/^Drafting \d+ assets?\./)).toHaveCount(0);
 
   // ---- 6. Priya keeps the minor change as it is: the GTM Brief stays approved. ----
-  await openDraft(page, "Team one", /^Approved, needs update/, "GTM Brief");
+  await openDraft(page, "Team one", cellStatus.approvedNeedsUpdate(), "GTM Brief");
   const view = freshnessOf(page);
   await view.getByRole("button", { name: "Keep current draft" }).click();
   const keep = page.getByRole("dialog", { name: "Keep GTM Brief as it is?" });
@@ -315,18 +325,16 @@ test("a team takes a launch from an export to approved assets and through a chan
   await update.getByRole("button", { name: "Update 2 drafts" }).click();
   await expect(page.getByText(/^Queued 2 draft updates for 1 solution/)).toBeVisible();
 
-  await expect(rowOf(page, "Team two").getByText(/^Needs update · /)).toHaveCount(0, {
+  await expect(teamTwo.getByRole("link", { name: cellStatus.needsUpdate() })).toHaveCount(0, {
     timeout: 90_000,
   });
-  await expect(
-    rowOf(page, "Team two").getByRole("link", { name: /^Ready for review/ }),
-  ).toHaveCount(2);
+  await expect(teamTwo.getByRole("link", { name: cellStatus.ready })).toHaveCount(2);
   // Team two's drafts are new versions, so Peyton's approval of the old one doesn't carry over: both wait for a
   // review. Team one's kept approval stands, and its other draft, a minor change below the floor, is left for a
   // person to decide.
-  await expect(rowOf(page, "Team two").getByRole("link", { name: /^Approved/ })).toHaveCount(0);
-  await expect(rowOf(page, "Team one").getByRole("link", { name: /^Approved/ })).toHaveCount(1);
-  await expect(rowOf(page, "Team one").getByText(/^Needs update · Minor$/)).toHaveCount(1);
+  await expect(teamTwo.getByRole("link", { name: cellStatus.approved })).toHaveCount(0);
+  await expect(teamOne.getByRole("link", { name: cellStatus.approved })).toHaveCount(1);
+  await expect(teamOne.getByRole("link", { name: cellStatus.needsUpdate("minor") })).toHaveCount(1);
 
   expect(outside).toEqual([]);
 });

@@ -42,10 +42,12 @@ import type {
   ReloadResponse,
   ReviewState,
   RoleRef,
+  RoleSummary,
   Solution,
   SolutionChanges,
   SolutionImpact,
   Source,
+  TierSummary,
   UserEntry,
 } from "@/api/types";
 
@@ -1111,11 +1113,58 @@ export function boardCell(
   };
 }
 
-/** The same board with other cells and the summary the API would give them. */
+/** The catalog's tiers in the order the API lists them (the highest first); a row's tier names one of them. */
+const TIER_ORDER = ["tier_big", "tier_small", "tier_minor"];
+
+/**
+ * What the API's `by_tier` would say for these rows and cells: the tiers that have a solution in the catalog's
+ * order, no tier last, each with its solutions and the counts over their cells. Test data only.
+ */
+export function tierSummaries(rows: BoardRow[], cells: BoardCell[]): TierSummary[] {
+  const keyOf = (row: BoardRow) => (row.tier_label ? row.tier_key : null);
+  const keys = [...new Set(rows.map(keyOf))].sort(
+    (a, b) =>
+      (a === null ? Infinity : TIER_ORDER.indexOf(a)) -
+      (b === null ? Infinity : TIER_ORDER.indexOf(b)),
+  );
+  return keys.map((key) => {
+    const members = rows.filter((row) => keyOf(row) === key);
+    const ids = new Set(members.map((row) => row.solution_id));
+    return {
+      tier_key: key,
+      tier_label: members[0]!.tier_label ?? "No tier set",
+      solutions: members.length,
+      readiness: readinessOf(cells.filter((cell) => ids.has(cell.solution_id))),
+    };
+  });
+}
+
+/**
+ * What the API's `by_role` would say: a row per approver role in the order the columns first name them, over
+ * the cells of the columns that list it. A column two roles share counts under each. Test data only.
+ */
+export function roleSummaries(columns: BoardColumn[], cells: BoardCell[]): RoleSummary[] {
+  const roles = new Map<string, RoleRef>();
+  for (const column of columns) {
+    for (const role of column.approver_roles) roles.set(role.key, role);
+  }
+  return [...roles.values()].map((role) => {
+    const keys = new Set(
+      columns
+        .filter((column) => column.approver_roles.some((r) => r.key === role.key))
+        .map((column) => column.asset_key),
+    );
+    return { role, readiness: readinessOf(cells.filter((cell) => keys.has(cell.asset_key))) };
+  });
+}
+
+/** The same board with other cells and the summaries the API would give them. */
 export const withCells = (board: Board, cells: BoardCell[]): Board => ({
   ...board,
   cells,
   summary: readinessOf(cells),
+  by_tier: tierSummaries(board.rows, cells),
+  by_role: roleSummaries(board.columns, cells),
 });
 
 const PMM: RoleRef = { key: "pmm", label: "Product marketing" };
@@ -1239,6 +1288,8 @@ export const launchBoard: Board = withCells(
     cells: [],
     summary: emptyReadiness,
     coverage: boardCoverage,
+    by_tier: [],
+    by_role: [],
   },
   [
     boardCell(alphaOne, "brief", "ready_for_review"),
@@ -1259,4 +1310,6 @@ export const emptyBoard: Board = {
   cells: [],
   summary: emptyReadiness,
   coverage: [],
+  by_tier: [],
+  by_role: [],
 };

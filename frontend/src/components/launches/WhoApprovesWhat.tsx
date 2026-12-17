@@ -7,7 +7,8 @@ import { roleNames } from "@/lib/review";
 /**
  * "Who approves what": the assets on the board grouped by the role that approves them, so a person can see
  * which ones are theirs to review. It is the board's columns turned around (`approver_roles` on each, as the API
- * sent them) and is shown to everyone. The roles the signed-in person holds (`me.role_info`) are marked "You";
+ * sent them) and is shown to everyone. It starts closed since S46d: the grid's columns are already grouped by role
+ * and the summary has a row for each. The roles the signed-in person holds (`me.role_info`) are marked "You";
  * an administrator holds no approver role, so nothing is marked for them. The list decides nothing: the backend
  * checks the role again on every decision.
  */
@@ -18,7 +19,7 @@ export function WhoApprovesWhat({ columns }: { columns: BoardColumn[] }) {
   const mine = new Set((me?.role_info ?? []).map((role) => role.key));
 
   return (
-    <details open className="rounded-md border px-3 py-2 text-sm">
+    <details className="rounded-md border px-3 py-2 text-sm">
       <summary className="cursor-pointer font-medium">Who approves what</summary>
       <p className="mt-2 text-muted-foreground">
         A person who holds one of an asset&apos;s roles can approve it. Your own roles are marked.

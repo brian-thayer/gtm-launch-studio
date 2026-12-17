@@ -1,363 +1,168 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { http, HttpResponse, type HttpHandler } from "msw";
+import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
-import type { Me } from "@/api/types";
 import {
-  adminMe,
   boardCell,
-  draftSummary,
-  emptyBoard,
-  emptyReadiness,
   launchBoard,
   launchFixture,
   launchSolution,
   meWith,
   peytonMe,
   priyaMe,
-  viewerMe,
   withCells,
 } from "@/test/fixtures";
 import {
-  catalogHandlers,
-  launchHandlers,
   launchWorld,
-  sessionHandlers,
   solutionHandlers,
   solutionWorld,
   type Call,
   type LaunchWorld,
 } from "@/test/handlers";
-import { renderApp } from "@/test/renderApp";
-import { server } from "@/test/server";
+import {
+  ALPHA_ONE,
+  ALPHA_TWO,
+  BETA_THREE,
+  GENERATE_PATH,
+  board,
+  generateCalls,
+  openBoard,
+  rowOf,
+  shownRows,
+  statusesOf,
+} from "@/test/boardPage";
 
-const BOARD_PATH = `/launches/${launchFixture.id}?tab=board`;
-const GENERATE_PATH = `/api/launches/${launchFixture.id}/generate`;
-const [ALPHA_ONE, ALPHA_TWO, BETA_THREE] = launchBoard.rows.map((row) => row.solution_id) as [
-  string,
-  string,
-  string,
-];
-
-/** The board tab as `me`. `overrides` go first: MSW answers with the first handler that matches. */
-function openBoard({
-  me = priyaMe,
-  world = launchWorld(),
-  overrides = [],
-  extra = [],
-}: { me?: Me; world?: LaunchWorld; overrides?: HttpHandler[]; extra?: HttpHandler[] } = {}) {
-  const calls: Call[] = [];
-  server.use(
-    ...overrides,
-    ...sessionHandlers({ me }),
-    ...catalogHandlers(),
-    ...launchHandlers(world, calls),
-    ...extra,
-  );
-  return { ...renderApp(BOARD_PATH), calls, world };
-}
-
-const generateCalls = (calls: Call[]) => calls.filter((call) => call.path === GENERATE_PATH);
-const board = () => screen.findByRole("table", { name: "Launch board" });
-const rowOf = (table: HTMLElement, name: string) =>
-  within(table).getByRole("row", { name: new RegExp(name) });
-
-describe("BoardTab: the grid", () => {
-  it("renders the API's columns grouped by audience and a cell for every plan item", async () => {
-    openBoard();
-    const table = await board();
-
-    // The API sent Brief, Datasheet, Battlecard, Webinar. The columns are grouped by audience, in the order
-    // each audience first appears, and keep the API's order inside a group.
-    const [groups, columns] = within(table).getAllByRole("row");
-    expect(
-      within(groups!).getByRole("checkbox", { name: "Select all solutions shown" }),
-    ).toBeInTheDocument();
-    expect(
-      within(groups!)
-        .getAllByRole("columnheader")
-        .slice(1)
-        .map((header) => header.textContent),
-    ).toEqual(["Solution", "Internal", "External", "Not defined yet"]);
-    expect(
-      within(columns!)
-        .getAllByRole("columnheader")
-        .map((h) => h.textContent),
-    ).toEqual(["BriefFoundation", "Battlecard", "Datasheet", "Webinar"]);
-
-    // Each cell shows the API's label. A column outside a solution's plan says "(None)".
-    const alphaOne = rowOf(table, "Alpha one");
-    expect(
-      within(alphaOne)
-        .getAllByRole("cell")
-        .slice(1)
-        .map((c) => c.textContent),
-    ).toEqual(["Ready for review", "To draft", "Drafting", "Not available"]);
-    const alphaTwo = rowOf(table, "Alpha two");
-    expect(
-      within(alphaTwo)
-        .getAllByRole("cell")
-        .slice(1)
-        .map((c) => c.textContent),
-    ).toEqual(["Draft failed", "Ready for review", "(None)", "Not available"]);
-    // Beta three has no tier: only the Brief is planned.
-    expect(
-      within(rowOf(table, "Beta three"))
-        .getAllByRole("cell")
-        .slice(1)
-        .map((c) => c.textContent),
-    ).toEqual(["To draft", "(None)", "(None)", "(None)"]);
-  });
-
-  it("names each solution with its tier, Aha! reference and whether the last import changed it", async () => {
-    openBoard();
-    const table = await board();
-
-    const alphaOne = within(table).getByRole("rowheader", { name: /Alpha one/ });
-    expect(alphaOne).toHaveTextContent("Big launch");
-    expect(alphaOne).toHaveTextContent("ALPHA-1");
-    expect(alphaOne).toHaveTextContent("Changed in the last import");
-    expect(within(alphaOne).getByRole("link", { name: "Alpha one" })).toHaveAttribute(
-      "href",
-      `/solutions/${ALPHA_ONE}`,
-    );
-    const betaThree = within(table).getByRole("rowheader", { name: /Beta three/ });
-    expect(betaThree).toHaveTextContent("No tier set");
-    expect(betaThree).not.toHaveTextContent("Changed in the last import");
-  });
-
-  it("gives every status as text with the drafter and time in the tooltip and accessible name", async () => {
-    openBoard();
-    const table = await board();
-    const alphaOne = rowOf(table, "Alpha one");
-
-    const ready = within(alphaOne).getByRole("link", { name: /^Ready for review, by Priya/ });
-    expect(ready).toHaveAttribute("title", expect.stringMatching(/^Ready for review, by Priya/));
-    expect(ready).toHaveTextContent("Ready for review");
-    // A status with no draft has no drafter or time to add.
-    expect(within(alphaOne).getByRole("link", { name: "Drafting" })).toBeInTheDocument();
-  });
-
-  it("opens a draft in the Drafts tab, and a cell with no draft in the plan", async () => {
-    openBoard();
-    const table = await board();
-    const alphaOne = rowOf(table, "Alpha one");
-
-    expect(within(alphaOne).getByRole("link", { name: /^Ready for review/ })).toHaveAttribute(
-      "href",
-      `/solutions/${ALPHA_ONE}?tab=drafts&asset=brief`,
-    );
-    expect(within(alphaOne).getByRole("link", { name: "To draft" })).toHaveAttribute(
-      "href",
-      `/solutions/${ALPHA_ONE}?tab=plan`,
-    );
-    expect(
-      within(rowOf(table, "Alpha two")).getByRole("link", { name: "Draft failed" }),
-    ).toHaveAttribute("href", `/solutions/${ALPHA_TWO}?tab=plan`);
-  });
-
-  it("lands on that asset's draft when a cell is opened", async () => {
-    const solution = solutionWorld({
-      solution: launchSolution,
-      assets: [draftSummary("classify", "Classify"), draftSummary("brief", "Brief")],
-    });
-    const { user, router } = openBoard({ extra: solutionHandlers(solution) });
-    const table = await board();
-
-    await user.click(
-      within(rowOf(table, "Alpha one")).getByRole("link", { name: /^Ready for review/ }),
-    );
-
-    expect(router.state.location.pathname).toBe(`/solutions/${ALPHA_ONE}`);
-    expect(router.state.location.search).toEqual({ tab: "drafts", asset: "brief" });
-    expect(await screen.findByRole("tab", { name: "Brief", selected: true })).toBeVisible();
-  });
-
-  it("says so when the launch has no solutions", async () => {
-    openBoard({ world: launchWorld({ boards: { [launchFixture.id]: emptyBoard } }) });
-    expect(await screen.findByText("No solutions on the board yet")).toBeInTheDocument();
-  });
-
-  it("says so when solutions have no tier and so nothing is planned", async () => {
-    const unplanned = { ...launchBoard, columns: [], cells: [], summary: emptyReadiness };
-    openBoard({ world: launchWorld({ boards: { [launchFixture.id]: unplanned } }) });
-    expect(await screen.findByText(/No assets are planned yet/)).toBeInTheDocument();
-  });
-
-  it("is a table with row and column headers, so a screen reader announces both", async () => {
-    openBoard();
-    const table = await board();
-    expect(within(table).getAllByRole("rowheader")).toHaveLength(3);
-    expect(
-      within(table).getByRole("columnheader", { name: "Battlecard, Approved by Operations" }),
-    ).toHaveAttribute("scope", "col");
-    expect(within(table).getByRole("columnheader", { name: "Internal" })).toHaveAttribute(
-      "scope",
-      "colgroup",
-    );
-    expect(within(table).getAllByRole("rowheader")[0]).toHaveAttribute("scope", "row");
-  });
-});
-
-describe("BoardTab: who approves what", () => {
-  /** The "Who approves what" list: the role's `li` for each role label. */
-  async function roleLists() {
-    const roles = await screen.findByRole("list", { name: "Approver roles" });
-    const labels = ["Product marketing", "Enablement", "Operations"];
-    return {
-      roles,
-      of: (label: string) => {
-        const item = within(roles)
-          .getAllByRole("listitem")
-          .find((entry) => entry.querySelector("p")?.textContent?.startsWith(label));
-        if (!item) throw new Error(`no role ${label} among ${labels.join(", ")}`);
-        return item;
-      },
-    };
-  }
-  const assetsOf = (item: HTMLElement) =>
-    within(item)
-      .getAllByRole("listitem")
-      .map((entry) => entry.textContent);
-
-  it("lists each approver role with the assets it approves, above the grid, open", async () => {
-    openBoard();
-    const { roles, of } = await roleLists();
-
-    const details = roles.closest("details");
-    expect(details).toHaveAttribute("open");
-    expect(within(details!).getByText("Who approves what")).toBeInTheDocument();
-    // An asset two roles may approve is under both, naming the other; the Webinar has no approver.
-    expect(assetsOf(of("Product marketing"))).toEqual(["Brief", "Datasheet (also Enablement)"]);
-    expect(assetsOf(of("Enablement"))).toEqual(["Datasheet (also Product marketing)"]);
-    expect(assetsOf(of("Operations"))).toEqual(["Battlecard"]);
-    expect(within(roles).queryByText("Webinar")).not.toBeInTheDocument();
-    // It comes before the grid.
-    const table = await board();
-    expect(details!.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it.each([
-    { who: "Priya (Product marketing)", me: priyaMe, mine: ["Product marketing"] },
-    { who: "Peyton (Enablement)", me: peytonMe, mine: ["Enablement"] },
-    { who: "an administrator, who holds no approver role", me: adminMe, mine: [] },
-    { who: "a viewer", me: viewerMe, mine: [] },
-  ])("shows $who the same list and marks only their own roles", async ({ me, mine }) => {
-    openBoard({ me });
-    const { of } = await roleLists();
-
-    for (const label of ["Product marketing", "Enablement", "Operations"]) {
-      const marked = within(of(label)).queryByText("You") !== null;
-      expect(marked, label).toBe(mine.includes(label));
-    }
-    expect(assetsOf(of("Operations"))).toEqual(["Battlecard"]);
-  });
-
-  it("says in each column's tooltip what file it is and who approves it", async () => {
-    openBoard();
-    const table = await board();
-
-    const header = (name: string) => within(table).getByRole("columnheader", { name });
-    expect(header("Brief, Foundation, Approved by Product marketing")).toHaveAttribute(
-      "title",
-      "Deliverable: Markdown (.md). Approved by Product marketing.",
-    );
-    // Either of two roles: "A or B", from the API's labels.
-    expect(header("Datasheet, Approved by Product marketing or Enablement")).toHaveAttribute(
-      "title",
-      "Deliverable: PDF (.pdf). Approved by Product marketing or Enablement.",
-    );
-    expect(header("Battlecard, Approved by Operations")).toHaveAttribute(
-      "title",
-      "Deliverable: PowerPoint (.pptx). Approved by Operations.",
-    );
-  });
-
-  it("leaves a column with no approver and no file as plain text", async () => {
-    openBoard();
-    const table = await board();
-
-    // The Webinar's asset type isn't defined yet: nothing to say, so its name and tooltip are unchanged.
-    const webinar = within(table).getByRole("columnheader", { name: "Webinar" });
-    expect(webinar).not.toHaveAttribute("title");
-    expect(webinar).not.toHaveAttribute("aria-label");
-    expect(webinar).toHaveTextContent("Webinar");
-  });
-
-  it("keeps the header text as it was", async () => {
-    openBoard();
-    const table = await board();
-    const [, columns] = within(table).getAllByRole("row");
-
-    expect(
-      within(columns!)
-        .getAllByRole("columnheader")
-        .map((h) => h.textContent),
-    ).toEqual(["BriefFoundation", "Battlecard", "Datasheet", "Webinar"]);
-  });
-
-  it("shows no list when no asset has an approver", async () => {
-    const unapproved = {
-      ...launchBoard,
-      columns: launchBoard.columns.map((column) => ({ ...column, approver_roles: [] })),
-    };
-    openBoard({ world: launchWorld({ boards: { [launchFixture.id]: unapproved } }) });
-    await board();
-
-    expect(screen.queryByText("Who approves what")).not.toBeInTheDocument();
-  });
-});
+/** The status select: one labelled control, with the API's count in each option. */
+const statusSelect = () => screen.getByRole("combobox", { name: "Status" });
 
 describe("BoardTab: filters", () => {
-  it("shows a chip for each status with the API's count", async () => {
+  it("has a Status select with the API's count in each option, and no count it didn't send", async () => {
     openBoard();
     await board();
-    const chips = within(screen.getByRole("group", { name: "Filter by status" }));
-    expect(chips.getAllByRole("button").map((chip) => chip.textContent)).toEqual([
-      "All",
-      "Not available: 2",
-      "To draft: 2",
-      "Drafting: 1",
-      "Draft failed: 1",
-      "Ready for review: 2",
-      "Changes requested: 0",
-      "Approved: 0",
-      "Needs update: 0",
-      "Approved, needs update: 0",
+
+    const select = statusSelect();
+    expect(select).toHaveValue("");
+    expect(
+      within(select)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual([
+      "All statuses",
+      "Not available (2)",
+      "To draft (2)",
+      "Drafting (1)",
+      "Draft failed (1)",
+      "Ready for review (2)",
+      "Changes requested (0)",
+      "Approved (0)",
+      "Needs update (0)",
+      "Approved, needs update (0)",
     ]);
-    expect(chips.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
+    // A status with no cell can't be chosen: it would show nothing.
+    expect(screen.getByRole("option", { name: "Approved (0)" })).toBeDisabled();
+    expect(screen.getByRole("option", { name: "Draft failed (1)" })).toBeEnabled();
   });
 
-  it("keeps only the solutions that have a cell in that status", async () => {
-    const { user } = openBoard();
+  it("keeps only the solutions that have a cell in that status, and keeps the choice in the address", async () => {
+    const { user, router } = openBoard();
     const table = await board();
 
-    await user.click(screen.getByRole("button", { name: "Draft failed: 1" }));
+    await user.selectOptions(statusSelect(), "draft_failed");
 
-    expect(screen.getByRole("button", { name: "Draft failed: 1" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    expect(within(table).getAllByRole("rowheader")).toHaveLength(1);
-    expect(within(table).getByRole("rowheader", { name: /Alpha two/ })).toBeInTheDocument();
+    expect(statusSelect()).toHaveValue("draft_failed");
+    expect(shownRows(table)).toEqual([expect.stringContaining("Alpha two")]);
+    expect(router.state.location.search).toMatchObject({ tab: "board", status: "draft_failed" });
 
-    // Choosing the same chip again, or All, shows every solution.
-    await user.click(screen.getByRole("button", { name: "Draft failed: 1" }));
-    expect(within(table).getAllByRole("rowheader")).toHaveLength(3);
+    // All statuses shows every solution again and clears the address.
+    await user.selectOptions(statusSelect(), "");
+    expect(shownRows(table)).toHaveLength(3);
+    expect(router.state.location.search.status).toBeUndefined();
   });
 
   it("searches by solution name or Aha! reference, and says when nothing matches", async () => {
-    const { user } = openBoard();
+    const { user, router } = openBoard();
     const table = await board();
     const search = screen.getByRole("textbox", { name: "Search solutions" });
 
     await user.type(search, "beta");
-    expect(within(table).getAllByRole("rowheader")).toHaveLength(1);
+    expect(shownRows(table)).toEqual([expect.stringContaining("Beta three")]);
+    expect(router.state.location.search).toMatchObject({ q: "beta" });
     await user.clear(search);
     await user.type(search, "alpha-2");
     expect(within(table).getByRole("rowheader", { name: /Alpha two/ })).toBeInTheDocument();
     await user.clear(search);
+    expect(router.state.location.search.q).toBeUndefined();
     await user.type(search, "zzz");
     expect(within(table).getByText("No solutions match these filters")).toBeInTheDocument();
+  });
+
+  describe("in the address", () => {
+    const at = (query: string) => `/launches/${launchFixture.id}?tab=board&${query}`;
+
+    it("restores a status, a search and the review filter from a link", async () => {
+      openBoard({ path: at("status=draft_failed&q=alpha") });
+      const table = await board();
+
+      expect(statusSelect()).toHaveValue("draft_failed");
+      expect(screen.getByRole("textbox", { name: "Search solutions" })).toHaveValue("alpha");
+      expect(shownRows(table)).toEqual([expect.stringContaining("Alpha two")]);
+    });
+
+    it("reads a search the router turned into a number, and the review filter as a boolean", async () => {
+      // `q=2` is parsed as the number 2 and `mine=true` as a boolean by the router.
+      const world = launchWorld({
+        boards: {
+          [launchFixture.id]: withCells(launchBoard, [
+            boardCell(ALPHA_ONE, "brief", "ready_for_review", { can_review: true }),
+            boardCell(ALPHA_TWO, "brief", "ready_for_review", { can_review: true }),
+          ]),
+        },
+      });
+      openBoard({ world, path: at("q=2&mine=true") });
+      const table = await board();
+
+      expect(screen.getByRole("textbox", { name: "Search solutions" })).toHaveValue("2");
+      expect(screen.getByRole("button", { name: /^Ready for my review/ })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      expect(shownRows(table)).toEqual([expect.stringContaining("Alpha two")]);
+    });
+
+    it("falls back to no filter for a value it does not know", async () => {
+      openBoard({ path: at("status=bogus&severity=huge&mine=maybe") });
+      const table = await board();
+
+      expect(statusSelect()).toHaveValue("");
+      expect(shownRows(table)).toHaveLength(3);
+      expect(screen.getByRole("button", { name: /^Ready for my review/ })).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
+    });
+
+    it("keeps the filters when a solution is opened and the breadcrumb comes back", async () => {
+      const { user, router } = openBoard({
+        path: at("status=drafting&q=alpha"),
+        extra: solutionHandlers(solutionWorld({ solution: launchSolution })),
+      });
+      const table = await board();
+
+      await user.click(within(table).getByRole("link", { name: "Alpha one" }));
+      expect(router.state.location.pathname).toBe(`/solutions/${ALPHA_ONE}`);
+
+      const crumbs = await screen.findByRole("navigation", { name: "Breadcrumb" });
+      await user.click(await within(crumbs).findByRole("link", { name: "R1.2027" }));
+
+      expect(router.state.location.pathname).toBe(`/launches/${launchFixture.id}`);
+      expect(router.state.location.search).toMatchObject({
+        tab: "board",
+        status: "drafting",
+        q: "alpha",
+      });
+      expect(await screen.findByRole("combobox", { name: "Status" })).toHaveValue("drafting");
+      expect(screen.getByRole("textbox", { name: "Search solutions" })).toHaveValue("alpha");
+      expect(shownRows(await board())).toEqual([expect.stringContaining("Alpha one")]);
+    });
   });
 });
 
@@ -397,13 +202,13 @@ describe("BoardTab: Draft missing assets", () => {
     expect(await screen.findByText("Queued 2 drafts for 2 solutions.")).toBeInTheDocument();
     // The board is read again and shows the new cells as drafting; Alpha two was never touched.
     await waitFor(() =>
-      expect(
-        within(rowOf(table, "Beta three")).getByRole("link", { name: "Drafting" }),
-      ).toBeVisible(),
+      expect(statusesOf(rowOf(table, "Beta three"))).toEqual(["drafting", "none", "none"]),
     );
-    expect(
-      within(rowOf(table, "Alpha two")).getByRole("link", { name: "Draft failed" }),
-    ).toBeVisible();
+    expect(statusesOf(rowOf(table, "Alpha two"))).toEqual([
+      "draft_failed",
+      "none",
+      "ready_for_review",
+    ]);
     // Focus returns to the button that opened the dialog.
     expect(screen.getByRole("button", { name: "Draft missing assets" })).toHaveFocus();
   });
@@ -641,7 +446,7 @@ describe("BoardTab: Draft missing assets", () => {
     await user.click(within(table).getByRole("checkbox", { name: "Select Alpha one" }));
     await user.type(screen.getByRole("textbox", { name: "Search solutions" }), "beta");
 
-    expect(within(table).queryByRole("rowheader", { name: /Alpha one/ })).not.toBeInTheDocument();
+    expect(shownRows(table)).toEqual([expect.stringContaining("Beta three")]);
     expect(
       screen.getByText(/For the 1 solution ticked \(1 hidden by the filters\)\./),
     ).toBeInTheDocument();
@@ -689,21 +494,23 @@ describe("BoardTab: review", () => {
   const withReviews = () => launchWorld({ boards: { [launchFixture.id]: reviewBoard } });
 
   it("lists the drafts to review with the API's count, and keeps only the solutions that have one", async () => {
-    const { user } = openBoard({ world: withReviews() });
+    const { user, router } = openBoard({ world: withReviews() });
     const table = await board();
 
     // One draft is ready and the person can decide on it. Alpha two's ready draft is someone else's.
     const mine = screen.getByRole("button", { name: "Ready for my review: 1" });
     expect(mine).toHaveAttribute("aria-pressed", "false");
-    expect(within(table).getAllByRole("rowheader")).toHaveLength(3);
+    expect(shownRows(table)).toHaveLength(3);
 
     await user.click(mine);
 
     expect(mine).toHaveAttribute("aria-pressed", "true");
-    expect(within(table).getAllByRole("rowheader")).toHaveLength(1);
-    expect(within(table).getByRole("rowheader", { name: /Alpha one/ })).toBeInTheDocument();
+    expect(shownRows(table)).toEqual([expect.stringContaining("Alpha one")]);
+    // It is in the address, so a link or a reload keeps it.
+    expect(router.state.location.search).toMatchObject({ mine: true });
     await user.click(mine);
-    expect(within(table).getAllByRole("rowheader")).toHaveLength(3);
+    expect(shownRows(table)).toHaveLength(3);
+    expect(router.state.location.search.mine).toBeUndefined();
   });
 
   it("combines with the status filter", async () => {
@@ -711,10 +518,10 @@ describe("BoardTab: review", () => {
     const table = await board();
 
     await user.click(screen.getByRole("button", { name: "Ready for my review: 1" }));
-    await user.click(screen.getByRole("button", { name: "Changes requested: 1" }));
+    await user.selectOptions(statusSelect(), "changes_requested");
 
     // Alpha one has a draft to review but nothing sent back, and Alpha two the reverse: no solution has both.
-    expect(within(table).queryAllByRole("rowheader")).toHaveLength(0);
+    expect(shownRows(table)).toHaveLength(0);
     expect(within(table).getByText("No solutions match these filters")).toBeInTheDocument();
   });
 
@@ -726,38 +533,45 @@ describe("BoardTab: review", () => {
     expect(screen.getByRole("button", { name: "Ready for my review: 0" })).toBeDisabled();
   });
 
-  it("has a chip for the changes requested and for the approved drafts, with the API's counts", async () => {
+  it("offers the changes requested and the approved drafts in the status select, with the API's counts", async () => {
     const { user } = openBoard({ world: withReviews() });
     const table = await board();
 
-    expect(screen.getByRole("button", { name: "Approved: 1" })).toBeEnabled();
-    await user.click(screen.getByRole("button", { name: "Changes requested: 1" }));
+    expect(screen.getByRole("option", { name: "Approved (1)" })).toBeEnabled();
+    await user.selectOptions(statusSelect(), "changes_requested");
 
-    expect(within(table).getAllByRole("rowheader")).toHaveLength(1);
-    expect(within(table).getByRole("rowheader", { name: /Alpha two/ })).toBeInTheDocument();
+    expect(shownRows(table)).toEqual([expect.stringContaining("Alpha two")]);
   });
 
-  it("names who approved or asked for changes in the cell's tooltip, and opens that draft", async () => {
+  it("names who approved or asked for changes in the cell's accessible name, and opens that draft", async () => {
     openBoard({ world: withReviews() });
     const table = await board();
 
-    const approved = within(rowOf(table, "Alpha one")).getByRole("link", { name: /^Approved/ });
-    expect(approved).toHaveAttribute(
-      "title",
-      expect.stringMatching(/^Approved, by Peyton Enablement, /),
+    const approved = within(rowOf(table, "Alpha one")).getByRole("link", { name: /^Battlecard\./ });
+    expect(approved).toHaveAccessibleName(
+      /^Battlecard\. PowerPoint \(\.pptx\)\. Approved, by Peyton Enablement, .+\. Approved by Operations\. You can review it\.$/,
     );
     expect(approved).toHaveAttribute("href", `/solutions/${ALPHA_ONE}?tab=drafts&asset=battlecard`);
-    const sentBack = within(rowOf(table, "Alpha two")).getByRole("link", {
-      name: /^Changes requested/,
-    });
-    expect(sentBack).toHaveAttribute(
-      "title",
-      expect.stringMatching(/^Changes requested, by Peyton Enablement, /),
+    const sentBack = within(rowOf(table, "Alpha two")).getByRole("link", { name: /^Brief\./ });
+    expect(sentBack).toHaveAccessibleName(
+      /^Brief\. Markdown \(\.md\)\. Changes requested, by Peyton Enablement, /,
     );
     // A draft nobody has decided on still names who wrote it.
     expect(
-      within(rowOf(table, "Alpha one")).getByRole("link", { name: /^Ready for review, by Priya/ }),
+      within(rowOf(table, "Alpha one")).getByRole("link", {
+        name: /^Brief\. .*Ready for review, by Priya/,
+      }),
     ).toBeInTheDocument();
+  });
+
+  it("outlines the cells the person can review, and nobody else's", async () => {
+    openBoard({ world: withReviews() });
+    const table = await board();
+
+    const chipOf = (row: string, asset: RegExp) =>
+      within(rowOf(table, row)).getByRole("link", { name: asset }).querySelector("[data-status]");
+    expect(chipOf("Alpha one", /^Brief\./)).toHaveClass("outline-2");
+    expect(chipOf("Alpha two", /^Battlecard\./)).not.toHaveClass("outline-2");
   });
 });
 
@@ -780,28 +594,28 @@ describe("BoardTab: stale drafts", () => {
   ]);
   const withStale = () => launchWorld({ boards: { [launchFixture.id]: staleBoard } });
 
-  it("shows the API's label for each stale cell and a chip with its count", async () => {
+  it("shows the API's label for each stale cell, and the count of each in the status select", async () => {
     openBoard({ world: withStale() });
     const table = await board();
 
     const alphaOne = rowOf(table, "Alpha one");
-    expect(within(alphaOne).getByRole("link", { name: /^Needs update/ })).toHaveAttribute(
-      "href",
-      `/solutions/${ALPHA_ONE}?tab=drafts&asset=brief`,
-    );
-    expect(within(alphaOne).getByRole("link", { name: /^Approved, needs update/ })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Needs update: 1" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Approved, needs update: 1" })).toBeEnabled();
+    const stale = within(alphaOne).getByRole("link", { name: /^Brief\. .*Needs update, moderate/ });
+    expect(stale).toHaveAttribute("href", `/solutions/${ALPHA_ONE}?tab=drafts&asset=brief`);
+    expect(
+      within(alphaOne).getByRole("link", { name: /^Battlecard\. .*Approved, needs update, major/ }),
+    ).toBeVisible();
+    expect(statusesOf(alphaOne)).toEqual(["needs_update", "none", "approved_needs_update"]);
+    expect(screen.getByRole("option", { name: "Needs update (1)" })).toBeEnabled();
+    expect(screen.getByRole("option", { name: "Approved, needs update (1)" })).toBeEnabled();
   });
 
-  it("keeps only the solutions with a stale draft when its chip is chosen", async () => {
+  it("keeps only the solutions with a stale draft when that status is chosen", async () => {
     const { user } = openBoard({ world: withStale() });
     const table = await board();
 
-    await user.click(screen.getByRole("button", { name: "Needs update: 1" }));
+    await user.selectOptions(statusSelect(), "needs_update");
 
-    expect(within(table).getAllByRole("rowheader")).toHaveLength(1);
-    expect(within(table).getByRole("rowheader", { name: /Alpha one/ })).toBeInTheDocument();
+    expect(shownRows(table)).toEqual([expect.stringContaining("Alpha one")]);
   });
 
   it("does not count an approved draft that needs an update as done", async () => {
@@ -810,7 +624,7 @@ describe("BoardTab: stale drafts", () => {
 
     // The API's `done` counts approved drafts only: the stale approval is not in it.
     expect(staleBoard.summary.done).toBe(0);
-    expect(screen.getByRole("button", { name: "Approved: 0" })).toBeDisabled();
+    expect(screen.getByRole("option", { name: "Approved (0)" })).toBeDisabled();
   });
 });
 
@@ -850,34 +664,43 @@ describe("BoardTab: freshness", () => {
   ]);
   const freshWorld = (overrides: Partial<LaunchWorld> = {}) =>
     launchWorld({ boards: { [launchFixture.id]: freshBoard }, ...overrides });
-  const shownRows = (table: HTMLElement) =>
-    within(table)
-      .getAllByRole("rowheader")
-      .map((header) => header.textContent);
 
-  it("adds the severity to a stale cell, and says Deferred for one a person chose to wait on", async () => {
+  it("shows a stale cell's severity as dots and in its name, and a deferred one as a pause", async () => {
     openBoard({ world: freshWorld() });
     const table = await board();
 
+    // Minor, moderate and major wear one, two and three dots beside the icon (decoration: the words say it too).
+    const dotsOf = (link: HTMLElement) => link.querySelectorAll("i").length;
     const alphaOne = rowOf(table, "Alpha one");
-    expect(within(alphaOne).getByText("Needs update · Moderate")).toBeVisible();
-    expect(within(alphaOne).getByText("Approved, needs update · Major")).toBeVisible();
-    expect(within(alphaOne).getByText("Needs update · Minor")).toBeVisible();
-    // Deferred keeps the severity: the update is waiting, not gone.
-    const deferred = within(rowOf(table, "Alpha two")).getByText("Deferred · Minor");
-    // The full account is in the name a screen reader reads and in the tooltip.
-    const link = deferred.closest("a")!;
-    expect(link).toHaveAccessibleName(/^Needs update, minor, deferred, changed by Priya/);
-    expect(link).toHaveAttribute("title", expect.stringMatching(/^Needs update, minor, deferred/));
+    const moderate = within(alphaOne).getByRole("link", {
+      name: /^Brief\. .*Needs update, moderate/,
+    });
+    const major = within(alphaOne).getByRole("link", {
+      name: /^Datasheet\. .*Approved, needs update, major/,
+    });
+    const minor = within(alphaOne).getByRole("link", {
+      name: /^Battlecard\. .*Needs update, minor/,
+    });
+    expect([dotsOf(minor), dotsOf(moderate), dotsOf(major)]).toEqual([1, 2, 3]);
+
+    // Deferred keeps the severity: the update is waiting, not gone. The full account is in its name.
+    const deferred = within(rowOf(table, "Alpha two")).getByRole("link", { name: /^Brief\./ });
+    expect(deferred).toHaveAccessibleName(
+      /^Brief\. Markdown \(\.md\)\. Needs update, minor, deferred, changed by Priya Marketing, /,
+    );
+    expect(dotsOf(deferred)).toBe(1);
+    // A pause on the muted tint, so work to do and work that waits never look alike.
+    expect(deferred.querySelector("[data-status]")).toHaveClass("bg-muted");
+    expect(moderate.querySelector("[data-status]")).not.toHaveClass("bg-muted");
   });
 
   it("leaves a deferred draft out of a stale status, says so, and shows it under Deferred", async () => {
     const { user } = openBoard({ world: freshWorld() });
     const table = await board();
     // The API's count is for every draft with that status, a deferred one included.
-    expect(screen.getByRole("button", { name: "Needs update: 3" })).toBeEnabled();
+    expect(screen.getByRole("option", { name: "Needs update (3)" })).toBeEnabled();
 
-    await user.click(screen.getByRole("button", { name: "Needs update: 3" }));
+    await user.selectOptions(statusSelect(), "needs_update");
     expect(shownRows(table)).toEqual([expect.stringContaining("Alpha one")]);
     expect(
       screen.getByText(
@@ -885,24 +708,21 @@ describe("BoardTab: freshness", () => {
       ),
     ).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Deferred" }));
-    expect(screen.getByRole("button", { name: "Deferred" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await user.selectOptions(statusSelect(), "deferred");
+    expect(statusSelect()).toHaveValue("deferred");
     expect(shownRows(table)).toEqual([expect.stringContaining("Alpha two")]);
     expect(screen.queryByText(/Drafts you deferred are not shown/)).toBeNull();
   });
 
-  it("has no Deferred chip while no draft is deferred", async () => {
+  it("has no Deferred option while no draft is deferred", async () => {
     const stale = withCells(launchBoard, [
       boardCell(ALPHA_ONE, "brief", "needs_update", { severity: "minor" }),
     ]);
     openBoard({ world: launchWorld({ boards: { [launchFixture.id]: stale } }) });
     await board();
 
-    expect(screen.getByRole("button", { name: "Needs update: 1" })).toBeEnabled();
-    expect(screen.queryByRole("button", { name: "Deferred" })).toBeNull();
+    expect(screen.getByRole("option", { name: "Needs update (1)" })).toBeEnabled();
+    expect(screen.queryByRole("option", { name: "Deferred" })).toBeNull();
   });
 
   it("filters by severity: the work to do, so a deferred draft is left out", async () => {
@@ -922,11 +742,11 @@ describe("BoardTab: freshness", () => {
     expect(shownRows(table)).toEqual([expect.stringContaining("Alpha one")]);
     expect(screen.getByText(/Drafts you deferred are not shown in this view/)).toBeInTheDocument();
     // ...but Deferred and Minor together do.
-    await user.click(screen.getByRole("button", { name: "Deferred" }));
+    await user.selectOptions(statusSelect(), "deferred");
     expect(shownRows(table)).toEqual([expect.stringContaining("Alpha two")]);
 
     await user.click(within(group).getByRole("button", { name: "Any severity" }));
-    await user.click(screen.getByRole("button", { name: "Deferred" }));
+    await user.selectOptions(statusSelect(), "");
     expect(shownRows(table)).toHaveLength(3);
   });
 
@@ -996,9 +816,15 @@ describe("BoardTab: Update drafts", () => {
     expect(await screen.findByText("Queued 2 draft updates for 1 solution.")).toBeInTheDocument();
     // The board is read again: those two are being written, the minor one and the deferred one were left alone.
     const alphaOne = rowOf(table, "Alpha one");
-    await waitFor(() => expect(within(alphaOne).getAllByText("Drafting")).toHaveLength(2));
-    expect(within(alphaOne).getByText("Needs update · Minor")).toBeVisible();
-    expect(within(rowOf(table, "Alpha two")).getByText("Deferred · Minor")).toBeVisible();
+    await waitFor(() =>
+      expect(statusesOf(alphaOne)).toEqual(["drafting", "drafting", "needs_update"]),
+    );
+    expect(
+      within(alphaOne).getByRole("link", { name: /^Battlecard\. .*Needs update, minor/ }),
+    ).toBeVisible();
+    expect(
+      within(rowOf(table, "Alpha two")).getByRole("link", { name: /^Brief\. .*, minor, deferred/ }),
+    ).toBeVisible();
     // Focus returns to the button that opened the dialog.
     expect(screen.getByRole("button", { name: "Update drafts" })).toHaveFocus();
   });

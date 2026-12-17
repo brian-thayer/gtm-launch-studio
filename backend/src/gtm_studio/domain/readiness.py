@@ -283,6 +283,86 @@ class Column:
         )
 
 
+NO_TIER_LABEL = "No tier set"
+"""What a person reads for the solutions with no tier (or one the catalog no longer has)."""
+
+
+@dataclass(frozen=True)
+class TierSummary:
+    """The counts over the cells of the solutions at one tier (``tier_key`` None: no tier set)."""
+
+    tier_key: str | None
+    tier_label: str
+    solutions: int
+    readiness: Readiness
+
+
+@dataclass(frozen=True)
+class RoleSummary:
+    """The counts over the cells of the assets one approver role may approve."""
+
+    role: RoleRef
+    readiness: Readiness
+
+
+def summarize_by_tier(
+    solution_tiers: Iterable[tuple[str, str | None]],
+    tiers: Iterable[tuple[str, str]],
+    cells: Iterable[tuple[str, Cell]],
+    reviewable: Collection[str] = frozenset(),
+) -> tuple[TierSummary, ...]:
+    """The counts over each tier's cells, for the board's summary. ``solution_tiers`` is every solution's
+    ``(solution ID, tier key or None)``; ``tiers`` is the catalog's ``(key, label)`` in the order to list
+    them; ``cells`` is every ``(solution ID, cell)``.
+
+    Only tiers that have a solution are listed, in the order of ``tiers``, then "no tier set" last (a tier the
+    catalog no longer has counts as none: it has no plan). Every solution is in exactly one group, so the
+    groups add up to the launch's own counts."""
+    labels = dict(tiers)
+    group_of = {
+        solution_id: (tier_key if tier_key in labels else None) for solution_id, tier_key in solution_tiers
+    }
+    solutions: dict[str | None, int] = {}
+    grouped: dict[str | None, list[Cell]] = {}
+    for group in group_of.values():
+        solutions[group] = solutions.get(group, 0) + 1
+    for solution_id, cell in cells:
+        if solution_id in group_of:
+            grouped.setdefault(group_of[solution_id], []).append(cell)
+    order: list[str | None] = [key for key in labels if key in solutions]
+    if None in solutions:
+        order.append(None)
+    return tuple(
+        TierSummary(
+            key,
+            labels[key] if key is not None else NO_TIER_LABEL,
+            solutions[key],
+            summarize(grouped.get(key, ()), reviewable),
+        )
+        for key in order
+    )
+
+
+def summarize_by_role(
+    columns: Iterable[Column], cells: Iterable[Cell], reviewable: Collection[str] = frozenset()
+) -> tuple[RoleSummary, ...]:
+    """The counts over each approver role's cells: the cells of the columns that list the role in
+    ``approver_roles``, roles in the order the columns first name them. **A cell that two roles may approve
+    counts under each**, so the rows can add up to more than the launch's total. A column nobody approves (an
+    asset type that is not defined yet) is in no row."""
+    roles: dict[str, RoleRef] = {}
+    roles_of: dict[str, list[str]] = {}
+    for column in columns:
+        for role in column.approver_roles:
+            roles.setdefault(role.key, role)
+            roles_of.setdefault(column.asset_key, []).append(role.key)
+    grouped: dict[str, list[Cell]] = {key: [] for key in roles}
+    for cell in cells:
+        for key in roles_of.get(cell.asset_key, ()):
+            grouped[key].append(cell)
+    return tuple(RoleSummary(roles[key], summarize(grouped[key], reviewable)) for key in roles)
+
+
 def asset_order(catalog: Catalog) -> list[str]:
     """Every asset key in catalog order, for the board's columns: the tier x gate matrix first (tiers by rank,
     gates in gate order, keys sorted inside a gate), then the defined assets the matrix leaves out (optional

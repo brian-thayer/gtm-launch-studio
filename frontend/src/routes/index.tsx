@@ -10,6 +10,7 @@ import {
 import { AppLayout } from "@/components/AppLayout";
 import { ServerErrorPage } from "@/components/ServerErrorPage";
 import { meQuery } from "@/hooks/useMe";
+import { boardSearch, type BoardSearch } from "@/lib/board";
 import {
   LAUNCH_TABS,
   LOGIN_ERRORS,
@@ -123,9 +124,11 @@ const solutionRoute = createRoute({
 const launchRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
   path: "/launches/$launchId",
-  // The open tab lives in the URL. Any other value is dropped, so the page opens on the Board.
-  validateSearch: (search: Record<string, unknown>): { tab?: LaunchTab } => ({
+  // The open tab and the board's filters live in the URL. Any value the page doesn't know is dropped, so the
+  // page opens on the Board with no filter.
+  validateSearch: (search: Record<string, unknown>): { tab?: LaunchTab } & BoardSearch => ({
     tab: LAUNCH_TABS.find((known) => known === search.tab),
+    ...boardSearch(search),
   }),
   component: LaunchPage,
 });

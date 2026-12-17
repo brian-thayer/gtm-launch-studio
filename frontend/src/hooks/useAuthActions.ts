@@ -2,6 +2,7 @@ import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-q
 import { api, unwrap } from "@/api/client";
 import type { Me } from "@/api/types";
 import { meQuery } from "@/hooks/useMe";
+import { forgetBoardSearches } from "@/lib/boardFilters";
 
 /**
  * Switch the cache to a new identity (`null` is "signed out"). Everything cached for the previous user
@@ -12,6 +13,8 @@ import { meQuery } from "@/hooks/useMe";
 function switchIdentity(queryClient: QueryClient, me: Me | null) {
   queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== meQuery.queryKey[0] });
   queryClient.setQueryData(meQuery.queryKey, me);
+  // The board filters the solution page's breadcrumb brings back are the last person's view too.
+  forgetBoardSearches();
 }
 
 /** Dev login and sign out. Where to go afterwards is the caller's business (see `AppLayout`, `LoginPage`). */

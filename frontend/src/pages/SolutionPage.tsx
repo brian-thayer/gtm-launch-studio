@@ -15,6 +15,7 @@ import { useTiers } from "@/hooks/useCatalog";
 import { useJobs } from "@/hooks/useGeneration";
 import { useLaunch } from "@/hooks/useLaunches";
 import { useSolution } from "@/hooks/useSolutions";
+import { recalledBoardSearch } from "@/lib/boardFilters";
 import { errorMessage } from "@/lib/errors";
 import type { SolutionTab } from "@/lib/navigation";
 
@@ -76,7 +77,8 @@ export function SolutionPage() {
           key="launch"
           to="/launches/$launchId"
           params={{ launchId }}
-          search={{ tab: "board" }}
+          // The board opens as it was left, filters and all.
+          search={{ tab: "board", ...recalledBoardSearch(launchId) }}
           className={crumbLink}
         >
           {launch.data?.launch.name ?? "Launch"}

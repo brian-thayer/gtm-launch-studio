@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { logInAs, logOut } from "./helpers";
+import { cellStatus, logInAs, logOut } from "./helpers";
 
 // Launches are the unit a team works in (ADR-0010, ADR-0011): the creator owns one and adds a member, the member
 // opens it, and so does a person who isn't on the team (every signed-in person can see every launch; only an
@@ -232,35 +232,32 @@ test("a team sets tiers, drafts one solution's missing assets from the board and
   const board = page.getByRole("table", { name: "Launch board" });
   const alphaOne = board.getByRole("row", { name: /Alpha one/ });
   const alphaTwo = board.getByRole("row", { name: /Alpha two/ });
-  await expect(alphaOne.getByRole("link", { name: "To draft" }).first()).toBeVisible();
-  await expect(alphaTwo.getByRole("link", { name: "To draft" }).first()).toBeVisible();
-  await expect(board.getByRole("link", { name: /^Ready for review/ })).toHaveCount(0);
+  await expect(alphaOne.getByRole("link", { name: cellStatus.toDraft }).first()).toBeVisible();
+  await expect(alphaTwo.getByRole("link", { name: cellStatus.toDraft }).first()).toBeVisible();
+  await expect(board.getByRole("link", { name: cellStatus.ready })).toHaveCount(0);
 
   // Tick one solution: the count comes first, and nothing is queued until it is confirmed.
   await board.getByRole("checkbox", { name: "Select Alpha one" }).check();
   await page.getByRole("button", { name: "Draft missing assets" }).click();
   const confirm = page.getByRole("dialog", { name: /^Draft \d+ assets? for 1 solution\?$/ });
   await expect(confirm).toBeVisible();
-  await expect(board.getByRole("link", { name: "Drafting" })).toHaveCount(0);
+  await expect(board.getByRole("link", { name: cellStatus.drafting })).toHaveCount(0);
   await confirm.getByRole("button", { name: /^Draft \d+ assets?$/ }).click();
   await expect(page.getByText(/^Queued \d+ drafts? for 1 solution\.$/)).toBeVisible();
 
   // The worker drafts them and the board follows by itself: Alpha one's cells become ready, Alpha two's stay put.
-  await expect(alphaOne.getByRole("link", { name: /^Ready for review/ }).first()).toBeVisible({
+  await expect(alphaOne.getByRole("link", { name: cellStatus.ready }).first()).toBeVisible({
     timeout: 60_000,
   });
-  await expect(alphaOne.getByRole("link", { name: "To draft" })).toHaveCount(0, {
+  await expect(alphaOne.getByRole("link", { name: cellStatus.toDraft })).toHaveCount(0, {
     timeout: 60_000,
   });
   await expect(page.getByText(/^Drafting \d+ assets?\./)).toHaveCount(0);
-  await expect(alphaTwo.getByRole("link", { name: /^Ready for review/ })).toHaveCount(0);
-  await expect(alphaTwo.getByRole("link", { name: "To draft" }).first()).toBeVisible();
+  await expect(alphaTwo.getByRole("link", { name: cellStatus.ready })).toHaveCount(0);
+  await expect(alphaTwo.getByRole("link", { name: cellStatus.toDraft }).first()).toBeVisible();
 
   // A ready cell opens that asset's draft.
-  await alphaOne
-    .getByRole("link", { name: /^Ready for review/ })
-    .first()
-    .click();
+  await alphaOne.getByRole("link", { name: cellStatus.ready }).first().click();
   await expect(page).toHaveURL(/\/solutions\/[^/]+\?tab=drafts&asset=/);
   await expect(page.getByRole("note")).toContainText("Draft, not approved");
 

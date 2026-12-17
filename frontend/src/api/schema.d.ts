@@ -1612,6 +1612,16 @@ export interface components {
          *     foundation first; `rows` are the solutions by name; each of `cells` is one solution and one column.
          */
         BoardResponse: {
+            /**
+             * By Role
+             * @description The summary by approver role, in the order the columns first name them. A cell that two roles may approve counts under each, so the rows can add up to more than `summary`. A column with no approver is in no row.
+             */
+            by_role: components["schemas"]["RoleSummaryResponse"][];
+            /**
+             * By Tier
+             * @description The summary by tier, in the catalog's order with no tier last. Only tiers that have a solution in the launch are listed.
+             */
+            by_tier: components["schemas"]["TierSummaryResponse"][];
             /** Cells */
             cells: components["schemas"]["BoardCellResponse"][];
             /** Columns */
@@ -3152,6 +3162,14 @@ export interface components {
             /** Label */
             label: string;
         };
+        /**
+         * RoleSummaryResponse
+         * @description The counts over the cells of the assets one approver role may approve.
+         */
+        RoleSummaryResponse: {
+            readiness: components["schemas"]["ReadinessResponse"];
+            role: components["schemas"]["RoleRefResponse"];
+        };
         /** RowChoiceBody */
         RowChoiceBody: {
             /**
@@ -3526,6 +3544,28 @@ export interface components {
             solution_id: string;
             /** Tier Key */
             tier_key: string;
+        };
+        /**
+         * TierSummaryResponse
+         * @description The counts over the cells of the solutions at one tier.
+         */
+        TierSummaryResponse: {
+            readiness: components["schemas"]["ReadinessResponse"];
+            /**
+             * Solutions
+             * @description How many solutions of the launch are at this tier.
+             */
+            solutions: number;
+            /**
+             * Tier Key
+             * @description Null for the solutions with no tier set.
+             */
+            tier_key: string | null;
+            /**
+             * Tier Label
+             * @description The tier as a person reads it; `No tier set` for none.
+             */
+            tier_label: string;
         };
         /**
          * TimingOut

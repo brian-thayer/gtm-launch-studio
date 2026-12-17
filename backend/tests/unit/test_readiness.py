@@ -11,10 +11,12 @@ from gtm_studio.domain.jobs import JobStatus
 from gtm_studio.domain.planner import PlanItem, PlanStatus
 from gtm_studio.domain.readiness import (
     DONE_STATUSES,
+    NO_TIER_LABEL,
     STATUS_LABELS,
     STATUS_ORDER,
     Cell,
     CellStatus,
+    Column,
     JobInfo,
     Readiness,
     VersionInfo,
@@ -24,6 +26,8 @@ from gtm_studio.domain.readiness import (
     can_review,
     cell_status,
     summarize,
+    summarize_by_role,
+    summarize_by_tier,
 )
 from gtm_studio.domain.review import Decision, ReviewRecord
 
@@ -380,3 +384,107 @@ def test_ready_for_my_review_counts_ready_cells_of_assets_the_reader_can_review(
     assert summarize(cells).ready_for_my_review == 0  # no reviewable assets given: nobody's queue
     assert summarize(cells, {"brief", "deep_dive"}).ready_for_my_review == 3
     assert Readiness.empty().ready_for_my_review == 0
+
+
+# ------------------------------------------------------------------ the summary by tier and by role (S46d)
+TIERS = [("tier_big", "Big"), ("tier_small", "Small")]  # the catalog's order: the highest tier first
+
+
+def _counts(readiness: Readiness) -> dict[CellStatus, int]:
+    return {part.status: part.count for part in readiness.counts_by_status if part.count}
+
+
+def test_by_tier_lists_the_catalogs_tiers_in_its_order_with_no_tier_last() -> None:
+    solutions = [("s1", None), ("s2", "tier_small"), ("s3", "tier_big"), ("s4", "tier_small")]
+
+    groups = summarize_by_tier(solutions, TIERS, [])
+
+    assert [(g.tier_key, g.tier_label, g.solutions) for g in groups] == [
+        ("tier_big", "Big", 1),
+        ("tier_small", "Small", 2),
+        (None, NO_TIER_LABEL, 1),
+    ]
+
+
+def test_by_tier_leaves_out_a_tier_with_no_solution_and_the_no_tier_row_when_all_have_one() -> None:
+    groups = summarize_by_tier([("s1", "tier_small")], TIERS, [])
+
+    assert [g.tier_key for g in groups] == ["tier_small"]
+    assert summarize_by_tier([], TIERS, []) == ()
+
+
+def test_by_tier_counts_each_tiers_own_cells_and_the_groups_add_up_to_the_launch() -> None:
+    solutions = [("s1", "tier_big"), ("s2", "tier_small"), ("s3", None)]
+    cells = [
+        ("s1", cell(CellStatus.APPROVED, "brief")),
+        ("s1", cell(CellStatus.READY_FOR_REVIEW, "deep_dive")),
+        ("s2", cell(CellStatus.READY_FOR_REVIEW, "brief")),
+        ("s2", cell(CellStatus.NOT_AVAILABLE, "classify")),
+        ("s3", cell(CellStatus.TO_DRAFT, "classify")),
+    ]
+
+    groups = {g.tier_key: g for g in summarize_by_tier(solutions, TIERS, cells, {"brief"})}
+
+    assert _counts(groups["tier_big"].readiness) == {CellStatus.APPROVED: 1, CellStatus.READY_FOR_REVIEW: 1}
+    assert (groups["tier_big"].readiness.done, groups["tier_big"].readiness.plannable) == (1, 2)
+    assert groups["tier_big"].readiness.ready_for_my_review == 0  # deep_dive is not theirs
+    assert groups["tier_small"].readiness.plannable == 1  # not available is not plannable
+    assert groups["tier_small"].readiness.ready_for_my_review == 1
+    assert _counts(groups[None].readiness) == {CellStatus.TO_DRAFT: 1}
+    total = summarize([c for _, c in cells], {"brief"})
+    for status in STATUS_ORDER:
+        by_status = [
+            next(p.count for p in g.readiness.counts_by_status if p.status is status) for g in groups.values()
+        ]
+        assert sum(by_status) == next(p.count for p in total.counts_by_status if p.status is status)
+
+
+def test_by_tier_reads_a_tier_the_catalog_lacks_as_no_tier() -> None:
+    groups = summarize_by_tier([("s1", "tier_gone"), ("s2", None)], TIERS, [])
+
+    assert [(g.tier_key, g.solutions) for g in groups] == [(None, 2)]
+
+
+def test_by_tier_ignores_a_cell_of_a_solution_it_was_not_told_about() -> None:
+    groups = summarize_by_tier([("s1", "tier_big")], TIERS, [("other", cell(CellStatus.APPROVED))])
+
+    assert groups[0].readiness.plannable == 0
+
+
+def _columns(catalog_min: Catalog) -> list[Column]:
+    labels = {"role_a": "Role A", "role_b": "Role B"}
+    # brief: gate one (role_a); deep_dive: gate two (role_a or role_b); a ghost: nobody
+    ghost = PlanItem("zzz_ghost", "zzz_ghost", None, None, None, False, (), "not_defined")
+    return board_columns(catalog_min, [[item("brief"), item("deep_dive"), ghost]], labels)
+
+
+def test_by_role_lists_roles_in_the_order_the_columns_first_name_them(catalog_min: Catalog) -> None:
+    groups = summarize_by_role(_columns(catalog_min), [])
+
+    assert [(g.role.key, g.role.label) for g in groups] == [("role_a", "Role A"), ("role_b", "Role B")]
+
+
+def test_by_role_counts_a_cell_two_roles_may_approve_under_each(catalog_min: Catalog) -> None:
+    cells = [
+        cell(CellStatus.APPROVED, "brief"),  # role_a only
+        cell(CellStatus.READY_FOR_REVIEW, "deep_dive"),  # role_a or role_b
+        cell(CellStatus.TO_DRAFT, "zzz_ghost"),  # nobody
+    ]
+
+    groups = {g.role.key: g for g in summarize_by_role(_columns(catalog_min), cells, {"deep_dive"})}
+
+    assert _counts(groups["role_a"].readiness) == {CellStatus.APPROVED: 1, CellStatus.READY_FOR_REVIEW: 1}
+    assert _counts(groups["role_b"].readiness) == {CellStatus.READY_FOR_REVIEW: 1}
+    assert groups["role_a"].readiness.ready_for_my_review == 1
+    # Two cells a role can approve make three over the rows: the shared one is in both, the ghost in none.
+    assert sum(g.readiness.plannable for g in groups.values()) == 3
+
+
+def test_by_role_has_no_row_for_a_board_nobody_can_approve(catalog_min: Catalog) -> None:
+    ghost = PlanItem("zzz_ghost", "zzz_ghost", None, None, None, False, (), "not_defined")
+
+    assert (
+        summarize_by_role(board_columns(catalog_min, [[ghost]]), [cell(CellStatus.TO_DRAFT, "zzz_ghost")])
+        == ()
+    )
+    assert summarize_by_role([], []) == ()

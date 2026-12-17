@@ -59,18 +59,18 @@ describe("BoardTab: polling", () => {
 
     expect(await screen.findByText("Drafting 3 assets. This page updates itself.")).toBeVisible();
     const table = await screen.findByRole("table", { name: "Launch board" });
-    expect(within(table).getAllByRole("link", { name: "Drafting" })).toHaveLength(3);
+    expect(within(table).getAllByRole("link", { name: /\. Drafting\./ })).toHaveLength(3);
     expect(queryClient.getQueryState(["launches"])?.isInvalidated).toBe(false);
 
     frame = 1;
     expect(await screen.findByText("Drafting 1 asset. This page updates itself.")).toBeVisible();
-    expect(within(table).getAllByRole("link", { name: "Drafting" })).toHaveLength(1);
+    expect(within(table).getAllByRole("link", { name: /\. Drafting\./ })).toHaveLength(1);
 
     frame = 2;
     await waitFor(() =>
       expect(screen.queryByText(/Drafting \d+ assets?\./)).not.toBeInTheDocument(),
     );
-    expect(within(table).queryByRole("link", { name: "Drafting" })).not.toBeInTheDocument();
+    expect(within(table).queryByRole("link", { name: /\. Drafting\./ })).not.toBeInTheDocument();
     // The last drafting cell finishing makes the dashboard's readiness stale.
     await waitFor(() => expect(queryClient.getQueryState(["launches"])?.isInvalidated).toBe(true));
 

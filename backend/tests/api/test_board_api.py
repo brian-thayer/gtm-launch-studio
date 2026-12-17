@@ -248,6 +248,33 @@ def test_the_board_of_eleven_imported_solutions_at_mixed_tiers(login_as: LoginAs
     assert [c["asset_key"] for c in board["cells"] if c["solution_id"] == last] == ["brief", "classify"]
 
 
+def test_the_board_carries_the_summary_by_tier_and_by_role(login_as: LoginAs) -> None:
+    """S46d: the launch summary's counts by tier and by approver role: the screen counts nothing."""
+    pmm = login_as("pmm")
+    launch_id = _import_launch(pmm)
+    _set_tiers(pmm, _solution_ids(pmm, launch_id))
+
+    board = pmm.get(f"/api/launches/{launch_id}/board").json()
+
+    assert [(t["tier_key"], t["tier_label"], t["solutions"]) for t in board["by_tier"]] == [
+        ("tier_big", "Big", 4),
+        ("tier_small", "Small", 4),
+        (None, "No tier set", 3),
+    ]
+    assert set(board["by_tier"][0]) == {"tier_key", "tier_label", "solutions", "readiness"}
+    assert [t["readiness"]["plannable"] for t in board["by_tier"]] == [12, 8, 3]
+    assert set(board["by_tier"][0]["readiness"]) == set(board["summary"])
+    assert [(r["role"]["key"], r["role"]["label"]) for r in board["by_role"]] == [
+        ("pmm", "Product marketing"),
+        ("enablement", "Enablement"),
+    ]
+    assert [r["readiness"]["plannable"] for r in board["by_role"]] == [19, 15]  # a shared asset counts twice
+    assert _counts(board["by_role"][0]["readiness"])["to_draft"] == 19
+    assert [s["status"] for s in board["by_role"][0]["readiness"]["counts_by_status"]] == [
+        s["status"] for s in board["summary"]["counts_by_status"]
+    ]
+
+
 def test_coverage_names_the_roles_and_whether_the_launch_has_one(
     login_as: LoginAs, add_person: Callable[..., Actor]
 ) -> None:

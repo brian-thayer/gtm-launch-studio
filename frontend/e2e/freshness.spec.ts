@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { logInAs, logOut } from "./helpers";
+import { cellStatus, logInAs, logOut } from "./helpers";
 
 // Freshness in the app (S38c, ADR-0010) on the e2e backend: the API and the worker, the mock LLM and the demo
 // catalog. In the demo catalog the GTM Brief and the Release Digest are approved by the `pmm` role (Priya) only,
@@ -70,6 +70,8 @@ const rowOf = (page: Page, name: string) =>
   board(page).getByRole("row", { name: new RegExp(name) });
 const freshnessOf = (page: Page) =>
   page.getByRole("region", { name: "What changed since this draft" });
+/** The board's status filter: a labelled select whose values are the API's statuses ("" is all of them). */
+const statusFilter = (page: Page) => page.getByRole("combobox", { name: "Status", exact: true });
 
 test("an import makes drafts stale, and a team keeps, defers and updates them without losing an approval", async ({
   page,
@@ -109,12 +111,9 @@ test("an import makes drafts stale, and a team keeps, defers and updates them wi
   await draftDialog.getByRole("button", { name: "Draft 4 assets" }).click();
   await expect(page.getByText("Queued 4 drafts for 2 solutions.")).toBeVisible();
   for (const name of ["Alpha one", "Alpha two"]) {
-    await expect(rowOf(page, name).getByRole("link", { name: /^Ready for review/ })).toHaveCount(
-      2,
-      {
-        timeout: 90_000,
-      },
-    );
+    await expect(rowOf(page, name).getByRole("link", { name: cellStatus.ready })).toHaveCount(2, {
+      timeout: 90_000,
+    });
   }
 
   // Nothing is stale yet, so the board has no severity filter and no "Update drafts".
@@ -122,10 +121,7 @@ test("an import makes drafts stale, and a team keeps, defers and updates them wi
   await expect(page.getByRole("button", { name: "Update drafts" })).toHaveCount(0);
 
   // She approves Alpha one's GTM Brief.
-  await rowOf(page, "Alpha one")
-    .getByRole("link", { name: /^Ready for review/ })
-    .first()
-    .click();
+  await rowOf(page, "Alpha one").getByRole("link", { name: cellStatus.ready }).first().click();
   await page
     .getByRole("tablist", { name: "Drafts" })
     .getByRole("tab", { name: "GTM Brief" })
@@ -169,15 +165,16 @@ test("an import makes drafts stale, and a team keeps, defers and updates them wi
     await expect(impact.getByText(/^(Minor|Moderate|Major)$/)).toHaveCount(2);
   }
 
-  // The board says so in words, with a severity, and nothing was queued by the import.
+  // The board says so, with a severity, in each cell's name (the cell itself is an icon), and nothing was
+  // queued by the import.
   await page.getByRole("tab", { name: "Board" }).click();
   const alphaOne = rowOf(page, "Alpha one");
   const alphaTwo = rowOf(page, "Alpha two");
-  await expect(alphaOne.getByText(/^Approved, needs update · (Minor|Moderate|Major)$/)).toHaveCount(
+  await expect(alphaOne.getByRole("link", { name: cellStatus.approvedNeedsUpdate() })).toHaveCount(
     1,
   );
-  await expect(alphaOne.getByText(/^Needs update · (Minor|Moderate|Major)$/)).toHaveCount(1);
-  await expect(alphaTwo.getByText(/^Needs update · (Minor|Moderate|Major)$/)).toHaveCount(2);
+  await expect(alphaOne.getByRole("link", { name: cellStatus.needsUpdate() })).toHaveCount(1);
+  await expect(alphaTwo.getByRole("link", { name: cellStatus.needsUpdate() })).toHaveCount(2);
   await expect(page.getByText(/^Drafting \d+ assets?\./)).toHaveCount(0);
   await expect(page.getByRole("group", { name: "Filter by severity" })).toBeVisible();
   await logOut(page, "Priya Marketing");
@@ -185,10 +182,7 @@ test("an import makes drafts stale, and a team keeps, defers and updates them wi
   // ---- Peyton can read what changed and decide about the update, but can't keep a PMM draft as it is. ----
   await logInAs(page, "Peyton Enablement");
   await page.getByRole("link", { name: launch }).click();
-  await alphaTwo
-    .getByRole("link", { name: /^Needs update/ })
-    .first()
-    .click();
+  await alphaTwo.getByRole("link", { name: cellStatus.needsUpdate() }).first().click();
   const patView = freshnessOf(page);
   await expect(patView.getByText(/^Needs update · (Minor|Moderate|Major)/)).toBeVisible();
   const changes = patView.getByRole("list", { name: "Facts that changed" });
@@ -208,7 +202,7 @@ test("an import makes drafts stale, and a team keeps, defers and updates them wi
   // ---- Priya keeps the approved Brief as it is: it is up to date again, and still approved. ----
   await logInAs(page, "Priya Marketing");
   await page.getByRole("link", { name: launch }).click();
-  await alphaOne.getByRole("link", { name: /^Approved, needs update/ }).click();
+  await alphaOne.getByRole("link", { name: cellStatus.approvedNeedsUpdate() }).click();
   await expect(page.getByRole("note")).toContainText("Approved by Priya Marketing,");
   const view = freshnessOf(page);
   await view.getByRole("button", { name: "Keep current draft" }).click();
@@ -229,14 +223,13 @@ test("an import makes drafts stale, and a team keeps, defers and updates them wi
   // The board follows with no reload: that cell is Approved again, and the other one is still waiting.
   await nav(page).getByRole("link", { name: "Home" }).click();
   await page.getByRole("link", { name: launch }).click();
-  await expect(alphaOne.getByText(/^Approved, needs update/)).toHaveCount(0);
-  await expect(alphaOne.getByText(/^Needs update · /)).toHaveCount(1);
+  await expect(alphaOne.getByRole("link", { name: cellStatus.approvedNeedsUpdate() })).toHaveCount(
+    0,
+  );
+  await expect(alphaOne.getByRole("link", { name: cellStatus.needsUpdate() })).toHaveCount(1);
 
   // ---- She defers one of Alpha two's updates: its cell says so, and the "Needs update" view leaves it out. ----
-  await alphaTwo
-    .getByRole("link", { name: /^Needs update/ })
-    .first()
-    .click();
+  await alphaTwo.getByRole("link", { name: cellStatus.needsUpdate() }).first().click();
   const deferView = freshnessOf(page);
   await deferView.getByRole("button", { name: "Defer update" }).click();
   const deferDialog = page.getByRole("dialog", { name: /^Defer the update to / });
@@ -247,17 +240,26 @@ test("an import makes drafts stale, and a team keeps, defers and updates them wi
 
   await nav(page).getByRole("link", { name: "Home" }).click();
   await page.getByRole("link", { name: launch }).click();
-  await expect(alphaTwo.getByText(/^Deferred · (Minor|Moderate|Major)$/)).toHaveCount(1);
-  await expect(alphaTwo.getByText(/^Needs update · /)).toHaveCount(1);
-  await page.getByRole("button", { name: /^Needs update: \d+$/ }).click();
+  await expect(alphaTwo.getByRole("link", { name: cellStatus.deferred })).toHaveCount(1);
+  await expect(alphaTwo.getByRole("link", { name: cellStatus.needsUpdate() })).toHaveCount(1);
+  await statusFilter(page).selectOption("needs_update");
   await expect(
     page.getByText("Drafts you deferred are not shown in this view. Select Deferred to see them."),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Deferred" }).click();
+  await statusFilter(page).selectOption("deferred");
   await expect(alphaOne).toHaveCount(0);
   await expect(alphaTwo).toBeVisible();
-  await page.getByRole("button", { name: "Deferred" }).click();
-  await page.getByRole("button", { name: "All" }).click();
+  // The filter is in the address, so it survives opening a solution and coming back through the breadcrumb.
+  await expect(page).toHaveURL(/status=deferred/);
+  await alphaTwo.getByRole("link", { name: cellStatus.deferred }).click();
+  await page
+    .getByRole("navigation", { name: "Breadcrumb" })
+    .getByRole("link", { name: launch })
+    .click();
+  await expect(statusFilter(page)).toHaveValue("deferred");
+  await expect(alphaOne).toHaveCount(0);
+  await expect(alphaTwo).toBeVisible();
+  await statusFilter(page).selectOption("");
 
   // ---- "Update drafts" over both solutions: the count first, then only the two that are left. ----
   await page.getByLabel("Severity to update").selectOption({ label: "Every stale draft" });
@@ -271,16 +273,20 @@ test("an import makes drafts stale, and a team keeps, defers and updates them wi
 
   // The worker writes them, and those cells are ready for review again. The kept approval and the deferred
   // draft were left alone.
-  await expect(alphaOne.getByText(/^Needs update · /)).toHaveCount(0, { timeout: 90_000 });
-  await expect(alphaTwo.getByText(/^Needs update · /)).toHaveCount(0, { timeout: 90_000 });
+  await expect(alphaOne.getByRole("link", { name: cellStatus.needsUpdate() })).toHaveCount(0, {
+    timeout: 90_000,
+  });
+  await expect(alphaTwo.getByRole("link", { name: cellStatus.needsUpdate() })).toHaveCount(0, {
+    timeout: 90_000,
+  });
   await expect(page.getByText(/^Drafting \d+ assets?\./)).toHaveCount(0, { timeout: 90_000 });
-  await expect(alphaOne.getByRole("link", { name: /^Ready for review/ })).toHaveCount(1);
-  await expect(alphaOne.getByRole("link", { name: /^Approved/ })).toHaveCount(1);
-  await expect(alphaTwo.getByRole("link", { name: /^Ready for review/ })).toHaveCount(1);
-  await expect(alphaTwo.getByText(/^Deferred · /)).toHaveCount(1);
+  await expect(alphaOne.getByRole("link", { name: cellStatus.ready })).toHaveCount(1);
+  await expect(alphaOne.getByRole("link", { name: cellStatus.approved })).toHaveCount(1);
+  await expect(alphaTwo.getByRole("link", { name: cellStatus.ready })).toHaveCount(1);
+  await expect(alphaTwo.getByRole("link", { name: cellStatus.deferred })).toHaveCount(1);
 
   // ---- The new version can be compared with the first. ----
-  await alphaOne.getByRole("link", { name: /^Ready for review/ }).click();
+  await alphaOne.getByRole("link", { name: cellStatus.ready }).click();
   await expect(page.getByText("Version 2", { exact: true })).toBeVisible();
   await expect(freshnessOf(page).getByText("Up to date.")).toBeVisible();
   const compare = page.getByRole("region", { name: "Compare versions" });

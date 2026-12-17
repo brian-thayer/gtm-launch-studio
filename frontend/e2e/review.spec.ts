@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { logInAs, logOut } from "./helpers";
+import { cellStatus, logInAs, logOut } from "./helpers";
 
 // Review in the app (S38b, ADR-0010) on the e2e backend: the API and the worker, the mock LLM and the demo
 // catalog. In the demo catalog the GTM Brief and the Release Digest are approved by the `pmm` role (Priya) only,
@@ -77,7 +77,7 @@ test("a reviewer asks for changes, regenerates and approves, and the board and d
   await expect(page.getByRole("button", { name: `Ready for my review: ${before}` })).toBeVisible();
   await board
     .getByRole("row", { name: /Review solution/ })
-    .getByRole("link", { name: /^Ready for review/ })
+    .getByRole("link", { name: cellStatus.ready })
     .first()
     .click();
   await page
@@ -126,7 +126,9 @@ test("a reviewer asks for changes, regenerates and approves, and the board and d
   ).toContainText("Approved: 1");
   await page.getByRole("link", { name: launchName }).click();
   await expect(
-    board.getByRole("row", { name: /Review solution/ }).getByRole("link", { name: /^Approved/ }),
+    board
+      .getByRole("row", { name: /Review solution/ })
+      .getByRole("link", { name: cellStatus.approved }),
   ).toHaveCount(1);
   await logOut(page, "Priya Marketing");
 
@@ -135,7 +137,7 @@ test("a reviewer asks for changes, regenerates and approves, and the board and d
   await page.getByRole("link", { name: launchName }).click();
   await board
     .getByRole("row", { name: /Review solution/ })
-    .getByRole("link", { name: /^Ready for review/ })
+    .getByRole("link", { name: cellStatus.ready })
     .first()
     .click();
   const drafts = page.getByRole("tablist", { name: "Drafts" });

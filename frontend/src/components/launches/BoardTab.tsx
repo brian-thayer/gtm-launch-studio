@@ -1,16 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
+import { getRouteApi } from "@tanstack/react-router";
 import { LayoutGrid } from "lucide-react";
-import type {
-  Board,
-  BoardCell,
-  BoardColumn,
-  BoardRow,
-  LaunchGenerateResult,
-  Severity,
-} from "@/api/types";
+import type { Board, BoardColumn, BoardRow, LaunchGenerateResult, Severity } from "@/api/types";
 import { BrandIcon, EmptyState } from "@/components/brand";
 import { Check } from "@/components/imports/Check";
+import { BoardKey, BoardMatrix } from "@/components/launches/BoardMatrix";
+import { BoardSummary } from "@/components/launches/BoardSummary";
 import {
   DraftMissingDialog,
   REVIEW_BEFORE_NEXT,
@@ -19,124 +14,27 @@ import {
 import { ErrorAlert, FieldLabel, PermissionNote } from "@/components/solutions/shared";
 import { UpdateDraftsDialog, type UpdateSelection } from "@/components/launches/UpdateDraftsDialog";
 import { WhoApprovesWhat } from "@/components/launches/WhoApprovesWhat";
-import { StatusLabel } from "@/components/StatusLabel";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { useBoard, useDraftMissing, useUpdateDrafts } from "@/hooks/useBoard";
 import { can, useMe } from "@/hooks/useMe";
-import { columnLabel, columnTitle } from "@/lib/approvers";
 import {
-  cellDescription,
   cellFilter,
-  cellIcon,
   groupColumns,
-  indexCells,
   isMyReview,
   leavesOutDeferred,
   type BoardFilter,
+  type BoardSearch,
 } from "@/lib/board";
+import { rememberBoardSearch } from "@/lib/boardFilters";
 import { errorMessage } from "@/lib/errors";
-import { cellText, isStaleCell, SEVERITIES, SEVERITY_LABEL, UPDATE_FLOORS } from "@/lib/freshness";
+import { isStaleCell, SEVERITIES, SEVERITY_LABEL, UPDATE_FLOORS } from "@/lib/freshness";
 import { plural } from "@/lib/text";
-import { formatDateTime } from "@/lib/time";
-import { cn } from "@/lib/utils";
+
+const launchRoute = getRouteApi("/authenticated/launches/$launchId");
 
 const GENERATE_NOTE_ID = "board-generate-permission";
-
-/** The header checkbox of the selection column. It is "mixed" while only some of the rows shown are ticked. */
-function SelectAll({
-  checked,
-  mixed,
-  onChange,
-}: {
-  checked: boolean;
-  mixed: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (ref.current) ref.current.indeterminate = mixed;
-  }, [mixed]);
-  return (
-    <input
-      ref={ref}
-      type="checkbox"
-      aria-label="Select all solutions shown"
-      className="size-4 accent-primary"
-      checked={checked}
-      onChange={(event) => onChange(event.target.checked)}
-    />
-  );
-}
-
-/** One grid position. A solution whose plan lacks the asset has no cell: "(None)". */
-function GridCell({
-  cell,
-  column,
-  highlight,
-}: {
-  cell: BoardCell | undefined;
-  column: BoardColumn;
-  highlight: boolean;
-}) {
-  if (!cell) return <TableCell className="align-top text-muted-foreground">(None)</TableCell>;
-  const { icon, iconClass } = cellIcon(cell);
-  const description = cellDescription(cell);
-  return (
-    <TableCell className={cn("align-top", highlight && "ring-2 ring-primary/50 ring-inset")}>
-      <Link
-        to="/solutions/$solutionId"
-        params={{ solutionId: cell.solution_id }}
-        // A draft opens in the Drafts tab. A cell with none has nothing to open there, so it opens the plan,
-        // where the asset is drafted or retried.
-        search={cell.version_id ? { tab: "drafts", asset: column.asset_key } : { tab: "plan" }}
-        title={description}
-        aria-label={description}
-        className="underline-offset-4 hover:underline"
-      >
-        <StatusLabel label={cellText(cell)} icon={icon} className={iconClass} />
-      </Link>
-    </TableCell>
-  );
-}
-
-function SolutionHeader({ row }: { row: BoardRow }) {
-  return (
-    <div className="space-y-1">
-      <Link
-        to="/solutions/$solutionId"
-        params={{ solutionId: row.solution_id }}
-        className="font-medium text-primary underline underline-offset-4"
-      >
-        {row.name}
-      </Link>
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <Badge variant={row.tier_label ? "secondary" : "outline"}>
-          {row.tier_label ?? "No tier set"}
-        </Badge>
-        {row.aha_reference && <span className="font-mono">{row.aha_reference}</span>}
-      </div>
-      {row.changed_in_last_import && (
-        <Badge
-          variant="outline"
-          title={row.last_import_at ? `Imported ${formatDateTime(row.last_import_at)}` : undefined}
-        >
-          Changed in the last import
-        </Badge>
-      )}
-    </div>
-  );
-}
 
 /** Choose which assets a launch-wide draft covers. Nothing ticked means every asset. */
 function AssetPicker({
@@ -181,10 +79,11 @@ function AssetPicker({
 }
 
 /**
- * The status filter: one chip per status with the API's count (`summary`), and "All". Choosing one keeps the
- * solutions that have a cell in it.
+ * The status filter: one labelled select with the API's count in each option ("Ready for review (7)"), and
+ * "All statuses". Choosing one keeps the solutions that have a cell in it. A status with no cell can't be
+ * chosen (unless it is the one already chosen), as the chips it replaces could not.
  */
-function StatusFilter({
+function StatusSelect({
   board,
   value,
   onChange,
@@ -193,41 +92,29 @@ function StatusFilter({
   value: BoardFilter | null;
   onChange: (status: BoardFilter | null) => void;
 }) {
-  // A draft a person chose to wait on keeps its status, so the API's counts include it; the chips for a stale
-  // status leave it out (it is work that waits) and "Deferred" is where it is. The API has no count for it.
+  // A draft a person chose to wait on keeps its status, so the API's counts include it; a stale status leaves
+  // it out (it is work that waits) and "Deferred" is where it is. The API has no count for it.
   const anyDeferred = board.cells.some((cell) => cell.deferred);
   return (
-    <div role="group" aria-label="Filter by status" className="flex flex-wrap items-center gap-2">
-      <Button
-        size="sm"
-        variant={value === null ? "default" : "outline"}
-        aria-pressed={value === null}
-        onClick={() => onChange(null)}
+    <div className="w-52 space-y-1">
+      <FieldLabel htmlFor="board-status">Status</FieldLabel>
+      <Select
+        id="board-status"
+        value={value ?? ""}
+        onChange={(event) => onChange((event.target.value || null) as BoardFilter | null)}
       >
-        All
-      </Button>
-      {board.summary.counts_by_status.map((part) => (
-        <Button
-          key={part.status}
-          size="sm"
-          variant={value === part.status ? "default" : "outline"}
-          aria-pressed={value === part.status}
-          disabled={part.count === 0 && value !== part.status}
-          onClick={() => onChange(value === part.status ? null : part.status)}
-        >
-          {part.label}: {part.count}
-        </Button>
-      ))}
-      {(anyDeferred || value === "deferred") && (
-        <Button
-          size="sm"
-          variant={value === "deferred" ? "default" : "outline"}
-          aria-pressed={value === "deferred"}
-          onClick={() => onChange(value === "deferred" ? null : "deferred")}
-        >
-          Deferred
-        </Button>
-      )}
+        <option value="">All statuses</option>
+        {board.summary.counts_by_status.map((part) => (
+          <option
+            key={part.status}
+            value={part.status}
+            disabled={part.count === 0 && value !== part.status}
+          >
+            {part.label} ({part.count})
+          </option>
+        ))}
+        {(anyDeferred || value === "deferred") && <option value="deferred">Deferred</option>}
+      </Select>
     </div>
   );
 }
@@ -297,134 +184,6 @@ function ReviewFilter({
   );
 }
 
-function BoardGrid({
-  board,
-  rows,
-  matches,
-  mine,
-  picked,
-  onPick,
-}: {
-  board: Board;
-  rows: BoardRow[];
-  /** The status and severity filters as a test of one cell (`null`: none is on). Matching cells are marked. */
-  matches: ((cell: BoardCell) => boolean) | null;
-  /** The "Ready for my review" filter is on: those cells are marked. */
-  mine: boolean;
-  picked: Set<string>;
-  onPick: (picked: Set<string>) => void;
-}) {
-  const groups = groupColumns(board.columns);
-  const columns = groups.flatMap((group) => group.columns);
-  const cells = useMemo(() => indexCells(board.cells), [board.cells]);
-  const allOn = rows.length > 0 && rows.every((row) => picked.has(row.solution_id));
-  const someOn = rows.some((row) => picked.has(row.solution_id));
-
-  const setRow = (id: string, on: boolean) => {
-    const next = new Set(picked);
-    if (on) next.add(id);
-    else next.delete(id);
-    onPick(next);
-  };
-  const setAll = (on: boolean) => {
-    const next = new Set(picked);
-    for (const row of rows) {
-      if (on) next.add(row.solution_id);
-      else next.delete(row.solution_id);
-    }
-    onPick(next);
-  };
-
-  return (
-    <Table aria-label="Launch board">
-      <TableHeader>
-        <TableRow>
-          <TableHead rowSpan={2} scope="col" className="sticky left-0 z-20 w-10 bg-background">
-            <SelectAll checked={allOn} mixed={someOn && !allOn} onChange={setAll} />
-          </TableHead>
-          <TableHead
-            rowSpan={2}
-            scope="col"
-            className="sticky left-10 z-20 min-w-56 bg-background align-bottom"
-          >
-            Solution
-          </TableHead>
-          {groups.map((group) => (
-            <TableHead
-              key={group.label}
-              scope="colgroup"
-              colSpan={group.columns.length}
-              className="border-l text-center"
-            >
-              {group.label}
-            </TableHead>
-          ))}
-        </TableRow>
-        <TableRow>
-          {columns.map((column) => (
-            <TableHead
-              key={column.asset_key}
-              scope="col"
-              // The deliverable and who approves it: the tooltip says both, and the accessible name adds the
-              // approvers to the visible text (S46b). The header's text is unchanged.
-              title={columnTitle(column)}
-              aria-label={columnLabel(column)}
-              className="min-w-36 align-bottom whitespace-normal"
-            >
-              {column.name}
-              {column.foundation && (
-                <Badge variant="outline" className="ml-2">
-                  Foundation
-                </Badge>
-              )}
-            </TableHead>
-          ))}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((row) => (
-          <TableRow key={row.solution_id}>
-            <TableCell className="sticky left-0 z-10 w-10 bg-background align-top">
-              <Check
-                checked={picked.has(row.solution_id)}
-                onChange={(on) => setRow(row.solution_id, on)}
-                hiddenLabel={`Select ${row.name}`}
-              />
-            </TableCell>
-            <TableHead
-              scope="row"
-              className="sticky left-10 z-10 min-w-56 bg-background align-top whitespace-normal"
-            >
-              <SolutionHeader row={row} />
-            </TableHead>
-            {columns.map((column) => {
-              const cell = cells.get(row.solution_id)?.get(column.asset_key);
-              return (
-                <GridCell
-                  key={column.asset_key}
-                  cell={cell}
-                  column={column}
-                  highlight={
-                    (matches !== null && cell !== undefined && matches(cell)) ||
-                    (mine && cell !== undefined && isMyReview(cell))
-                  }
-                />
-              );
-            })}
-          </TableRow>
-        ))}
-        {rows.length === 0 && (
-          <TableRow>
-            <TableCell colSpan={columns.length + 2} className="text-center text-muted-foreground">
-              No solutions match these filters
-            </TableCell>
-          </TableRow>
-        )}
-      </TableBody>
-    </Table>
-  );
-}
-
 /**
  * The launch's solutions by assets, as the API computed it: a status for every asset a solution's plan asks
  * for ("(None)" where the plan has none), filters by status, severity and name, and two launch-wide actions for
@@ -439,13 +198,35 @@ export function BoardTab({ launchId }: { launchId: string }) {
   const board = useBoard(launchId);
   const count = useDraftMissing(launchId);
   const update = useUpdateDrafts(launchId);
-  const [filter, setFilter] = useState<BoardFilter | null>(null);
-  const [severity, setSeverity] = useState<Severity | null>(null);
-  const [mine, setMine] = useState(false);
+  // The filters live in the address (`?status=&severity=&mine=&q=`, validated by the route), so a link, a reload
+  // and the way back from a solution restore them. A change replaces the entry: it is a view, not a place.
+  const route = launchRoute.useSearch();
+  const navigate = launchRoute.useNavigate();
+  const filter: BoardFilter | null = route.status ?? null;
+  const severity: Severity | null = route.severity ?? null;
+  const mine = route.mine === true;
+  const setFilters = (patch: Partial<BoardSearch>) => {
+    void navigate({ search: (previous) => ({ ...previous, ...patch }), replace: true });
+  };
+  // What the address says now is what the solution page's breadcrumb brings back, whether a person set it here
+  // or opened the board from a link that carried it.
+  useEffect(() => {
+    rememberBoardSearch(launchId, {
+      status: route.status,
+      severity: route.severity,
+      mine: route.mine,
+      q: route.q,
+    });
+  }, [launchId, route.status, route.severity, route.mine, route.q]);
+  const setFilter = (status: BoardFilter | null) => setFilters({ status: status ?? undefined });
+  const setSeverity = (next: Severity | null) => setFilters({ severity: next ?? undefined });
+  const setMine = (on: boolean) => setFilters({ mine: on ? true : undefined });
   // "Update drafts" starts on the drafts that moved most, and leaves out the ones a person chose to wait on.
   const [floor, setFloor] = useState<Severity>(UPDATE_FLOORS[0]!.value);
   const [withDeferred, setWithDeferred] = useState(false);
-  const [search, setSearch] = useState("");
+  // The text in the box is kept here and sent to the address as it changes: a controlled input that waits for
+  // the router to answer would move the caret.
+  const [search, setSearch] = useState(route.q ?? "");
   const [pickedRows, setPickedRows] = useState<Set<string>>(new Set());
   const [pickedAssets, setPickedAssets] = useState<Set<string>>(new Set());
   const [asked, setAsked] = useState<{
@@ -548,18 +329,21 @@ export function BoardTab({ launchId }: { launchId: string }) {
 
   return (
     <div className="space-y-4">
-      <WhoApprovesWhat columns={data.columns} />
+      <BoardSummary board={data} onReviewMine={() => setMine(true)} />
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-64 space-y-1">
           <FieldLabel htmlFor="board-search">Search solutions</FieldLabel>
           <Input
             id="board-search"
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setFilters({ q: event.target.value === "" ? undefined : event.target.value });
+            }}
             placeholder="Name or Aha! reference"
           />
         </div>
-        <StatusFilter board={data} value={filter} onChange={setFilter} />
+        <StatusSelect board={data} value={filter} onChange={setFilter} />
         {(anyStale || severity !== null) && (
           <SeverityFilter value={severity} onChange={setSeverity} />
         )}
@@ -658,7 +442,9 @@ export function BoardTab({ launchId }: { launchId: string }) {
           No assets are planned yet. Set a tier on each solution to plan its assets.
         </p>
       )}
-      <BoardGrid
+      <WhoApprovesWhat columns={data.columns} />
+      {data.columns.length > 0 && <BoardKey />}
+      <BoardMatrix
         board={data}
         rows={shown}
         matches={matches}

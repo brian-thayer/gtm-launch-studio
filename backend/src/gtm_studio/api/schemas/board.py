@@ -12,7 +12,13 @@ from gtm_studio.catalog.families import format_label
 from gtm_studio.domain.freshness import Severity
 from gtm_studio.domain.jobs import JobStatus
 from gtm_studio.domain.launch import Launch
-from gtm_studio.domain.readiness import CellStatus, Column, Readiness
+from gtm_studio.domain.readiness import (
+    CellStatus,
+    Column,
+    Readiness,
+    RoleSummary,
+    TierSummary,
+)
 from gtm_studio.services.board import (
     Board,
     BoardCell,
@@ -224,6 +230,38 @@ class CoverageResponse(BaseModel):
         )
 
 
+class TierSummaryResponse(BaseModel):
+    """The counts over the cells of the solutions at one tier."""
+
+    tier_key: str | None = Field(description="Null for the solutions with no tier set.")
+    tier_label: str = Field(description="The tier as a person reads it; `No tier set` for none.")
+    solutions: int = Field(description="How many solutions of the launch are at this tier.")
+    readiness: ReadinessResponse
+
+    @classmethod
+    def from_summary(cls, item: TierSummary) -> "TierSummaryResponse":
+        return cls(
+            tier_key=item.tier_key,
+            tier_label=item.tier_label,
+            solutions=item.solutions,
+            readiness=ReadinessResponse.from_readiness(item.readiness),
+        )
+
+
+class RoleSummaryResponse(BaseModel):
+    """The counts over the cells of the assets one approver role may approve."""
+
+    role: RoleRefResponse
+    readiness: ReadinessResponse
+
+    @classmethod
+    def from_summary(cls, item: RoleSummary) -> "RoleSummaryResponse":
+        return cls(
+            role=RoleRefResponse(key=item.role.key, label=item.role.label),
+            readiness=ReadinessResponse.from_readiness(item.readiness),
+        )
+
+
 class BoardResponse(BaseModel):
     """Solutions by assets. `columns` are the assets any solution's plan asks for, in catalog order with the
     foundation first; `rows` are the solutions by name; each of `cells` is one solution and one column."""
@@ -233,6 +271,15 @@ class BoardResponse(BaseModel):
     cells: list[BoardCellResponse]
     summary: ReadinessResponse
     coverage: list[CoverageResponse]
+    by_tier: list[TierSummaryResponse] = Field(
+        description="The summary by tier, in the catalog's order with no tier last. Only tiers that have a "
+        "solution in the launch are listed."
+    )
+    by_role: list[RoleSummaryResponse] = Field(
+        description="The summary by approver role, in the order the columns first name them. A cell that two "
+        "roles may approve counts under each, so the rows can add up to more than `summary`. A column with "
+        "no approver is in no row."
+    )
 
     @classmethod
     def from_board(cls, board: Board) -> "BoardResponse":
@@ -242,6 +289,8 @@ class BoardResponse(BaseModel):
             cells=[BoardCellResponse.from_cell(cell) for cell in board.cells],
             summary=ReadinessResponse.from_readiness(board.summary),
             coverage=[CoverageResponse.from_coverage(item) for item in board.coverage],
+            by_tier=[TierSummaryResponse.from_summary(item) for item in board.by_tier],
+            by_role=[RoleSummaryResponse.from_summary(item) for item in board.by_role],
         )
 
 

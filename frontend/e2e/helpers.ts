@@ -14,6 +14,28 @@ export async function logOut(page: Page, displayName: string) {
   await expect(page).toHaveURL(/\/login$/);
 }
 
+// ---- The launch board's cells (S46d). A cell is an icon link, so its status is read from its accessible name:
+// "GTM Brief. Markdown (.md). Ready for review, by Priya Marketing, 2 minutes ago. Approved by Product marketing."
+// Use these with `row.getByRole("link", { name: cellStatus.ready })`. Each starts at ". " so it can't match the
+// asset's own name or the "Approved by ..." words every cell ends with.
+
+const SEVERITIES = "minor|moderate|major";
+
+export const cellStatus = {
+  toDraft: /\. To draft\./,
+  drafting: /\. Drafting\./,
+  ready: /\. Ready for review[,.]/,
+  approved: /\. Approved, by /,
+  /** A stale draft that is not deferred, at any severity or the one given ("minor"). */
+  needsUpdate: (severity = SEVERITIES) =>
+    new RegExp(`\\. Needs update, (?:${severity}), (?!deferred)`),
+  /** A stale approval that was not kept. */
+  approvedNeedsUpdate: (severity = SEVERITIES) =>
+    new RegExp(`\\. Approved, needs update, (?:${severity})`),
+  /** A stale draft a person chose to wait on. */
+  deferred: new RegExp(`\\. Needs update, (?:${SEVERITIES}), deferred`),
+};
+
 // ---- The Aha! import wizard (S27d). Shared by the specs that import a file from the dashboard or a launch.
 
 export type ImportFile = { name: string; mimeType: string; buffer: Buffer };

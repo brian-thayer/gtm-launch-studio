@@ -28,6 +28,9 @@
       "Bash(uv run gtm db current:*)",
       "Bash(uv run gtm version:*)",
       "Bash(uv run gtm seed dev-users:*)",
+      "Bash(*/uv* run)",
+      "PowerShell(*/uv* run)",
+      "Bash(*/uv* run *)",
       "Bash(npm run format:*)",
       "Bash(pdftotext:*)"
     ],

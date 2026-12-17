@@ -1023,6 +1023,22 @@
       "BoardResponse": {
         "description": "Solutions by assets. `columns` are the assets any solution's plan asks for, in catalog order with the\nfoundation first; `rows` are the solutions by name; each of `cells` is one solution and one column.",
         "properties": {
+          "by_role": {
+            "description": "The summary by approver role, in the order the columns first name them. A cell that two roles may approve counts under each, so the rows can add up to more than `summary`. A column with no approver is in no row.",
+            "items": {
+              "$ref": "#/components/schemas/RoleSummaryResponse"
+            },
+            "title": "By Role",
+            "type": "array"
+          },
+          "by_tier": {
+            "description": "The summary by tier, in the catalog's order with no tier last. Only tiers that have a solution in the launch are listed.",
+            "items": {
+              "$ref": "#/components/schemas/TierSummaryResponse"
+            },
+            "title": "By Tier",
+            "type": "array"
+          },
           "cells": {
             "items": {
               "$ref": "#/components/schemas/BoardCellResponse"
@@ -1060,7 +1076,9 @@
           "rows",
           "cells",
           "summary",
-          "coverage"
+          "coverage",
+          "by_tier",
+          "by_role"
         ],
         "title": "BoardResponse",
         "type": "object"
@@ -4914,6 +4932,23 @@
         "title": "RoleRefResponse",
         "type": "object"
       },
+      "RoleSummaryResponse": {
+        "description": "The counts over the cells of the assets one approver role may approve.",
+        "properties": {
+          "readiness": {
+            "$ref": "#/components/schemas/ReadinessResponse"
+          },
+          "role": {
+            "$ref": "#/components/schemas/RoleRefResponse"
+          }
+        },
+        "required": [
+          "role",
+          "readiness"
+        ],
+        "title": "RoleSummaryResponse",
+        "type": "object"
+      },
       "RowChoiceBody": {
         "properties": {
           "apply_tier": {
@@ -5845,6 +5880,44 @@
           "tier_key"
         ],
         "title": "TierSetResponse",
+        "type": "object"
+      },
+      "TierSummaryResponse": {
+        "description": "The counts over the cells of the solutions at one tier.",
+        "properties": {
+          "readiness": {
+            "$ref": "#/components/schemas/ReadinessResponse"
+          },
+          "solutions": {
+            "description": "How many solutions of the launch are at this tier.",
+            "title": "Solutions",
+            "type": "integer"
+          },
+          "tier_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for the solutions with no tier set.",
+            "title": "Tier Key"
+          },
+          "tier_label": {
+            "description": "The tier as a person reads it; `No tier set` for none.",
+            "title": "Tier Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tier_key",
+          "tier_label",
+          "solutions",
+          "readiness"
+        ],
+        "title": "TierSummaryResponse",
         "type": "object"
       },
       "TimingOut": {

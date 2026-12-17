@@ -42,13 +42,17 @@ from gtm_studio.domain.readiness import (
     JobInfo,
     Readiness,
     RoleRef,
+    RoleSummary,
     StaleInfo,
+    TierSummary,
     VersionInfo,
     approver_coverage,
     board_columns,
     can_review,
     cell_status,
     summarize,
+    summarize_by_role,
+    summarize_by_tier,
 )
 from gtm_studio.domain.review import ReviewRecord, reviewable_asset_keys
 from gtm_studio.domain.solution import Solution
@@ -121,6 +125,8 @@ class Board:
     cells: tuple[BoardCell, ...]
     summary: Readiness
     coverage: tuple[BoardCoverage, ...]
+    by_tier: tuple[TierSummary, ...] = ()
+    by_role: tuple[RoleSummary, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -252,12 +258,23 @@ class BoardService:
             )
             for item in approver_coverage([column.asset_key for column in columns], catalog, member_roles)
         ]
+        # The summary's groups come from what is already loaded: no query of their own, whatever the number
+        # of tiers and roles.
+        by_tier = summarize_by_tier(
+            ((entry.solution.id, entry.solution.tier_key) for entry in entries),
+            ((tier.key, tier.label) for tier in catalog.tiers_by_rank()),
+            ((item.solution_id, item.cell) for item in cells),
+            reviewable,
+        )
+        by_role = summarize_by_role(columns, (item.cell for item in cells), reviewable)
         return Board(
             columns=tuple(columns),
             rows=tuple(_row(entry, last.get(entry.solution.id)) for entry in entries),
             cells=tuple(cells),
             summary=summarize((cell.cell for cell in cells), reviewable),
             coverage=tuple(coverage),
+            by_tier=by_tier,
+            by_role=by_role,
         )
 
     def summaries(self, actor: Actor, launch_ids: Collection[str]) -> dict[str, Readiness]:

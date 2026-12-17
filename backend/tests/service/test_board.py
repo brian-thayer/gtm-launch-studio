@@ -280,6 +280,82 @@ def test_a_solution_whose_tier_left_the_catalog_is_a_row_with_no_cells(world: Wo
     assert board.cells == () and board.columns == ()
 
 
+def _status_counts(readiness: Any) -> dict[CellStatus, int]:
+    return {part.status: part.count for part in readiness.counts_by_status if part.count}
+
+
+def test_the_summary_by_tier_follows_the_catalogs_order_and_adds_up_to_the_launch(
+    world: World, pmm: Actor
+) -> None:
+    """S46d: 4 big, 4 small and 3 with no tier set (_eleven), counted from the cells already loaded."""
+    launch, _made = _eleven(world, pmm)
+
+    board = world.board.board(pmm, launch.id)
+
+    assert [(t.tier_key, t.tier_label, t.solutions) for t in board.by_tier] == [
+        ("tier_big", "Big", 4),
+        ("tier_small", "Small", 4),
+        (None, "No tier set", 3),
+    ]
+    assert [t.readiness.plannable for t in board.by_tier] == [12, 8, 3]
+    assert sum(t.readiness.plannable for t in board.by_tier) == board.summary.plannable == 23
+    assert [t.solutions for t in board.by_tier] == [4, 4, 3] and sum(t.solutions for t in board.by_tier) == 11
+
+
+def test_the_summary_by_tier_lists_only_tiers_with_a_solution_and_reads_a_lost_tier_as_none(
+    world: World, pmm: Actor
+) -> None:
+    launch = world.launch(pmm)
+    world.solution(pmm, launch, "Small", "tier_small")
+    lost = world.solution(pmm, launch, "Lost", None)
+    with world.uow_factory() as uow:
+        uow.solutions.set_tier(lost.id, "tier_gone", PMM_ID, at=utcnow())
+
+    board = world.board.board(pmm, launch.id)
+
+    assert [(t.tier_key, t.solutions) for t in board.by_tier] == [("tier_small", 1), (None, 1)]
+    assert board.by_tier[1].readiness.plannable == 0  # the lost tier has no plan, so no cells
+
+
+def test_the_summary_by_role_counts_a_shared_asset_under_each_role(world: World, pmm: Actor) -> None:
+    """``brief`` is gate one (pmm), ``deep_dive`` gate two (enablement) and ``classify`` either: so the rows
+    add up to more than the launch's own cells."""
+    launch, _made = _eleven(world, pmm)
+
+    board = world.board.board(pmm, launch.id)
+
+    assert [(r.role.key) for r in board.by_role] == ["pmm", "enablement"]  # the order the columns name them
+    by_role = {r.role.key: r.readiness for r in board.by_role}
+    assert by_role["pmm"].plannable == 8 + 11  # brief (8) and classify (11)
+    assert by_role["enablement"].plannable == 11 + 4  # classify (11) and deep_dive (4)
+    assert by_role["pmm"].plannable + by_role["enablement"].plannable > board.summary.plannable == 23
+    assert all(r.role.label for r in board.by_role)
+
+
+def test_the_summary_by_role_counts_the_readers_own_queue_per_row(
+    world: World, pmm: Actor, peyton: Actor
+) -> None:
+    launch = world.launch(pmm)
+    solution = world.solution(pmm, launch, "Recording pause", "tier_big")
+    world.jobs.enqueue_generation(pmm, solution.id, None)
+    world.work(3)
+
+    as_pmm = {r.role.key: r.readiness for r in world.board.board(pmm, launch.id).by_role}
+    as_peyton = {r.role.key: r.readiness for r in world.board.board(peyton, launch.id).by_role}
+
+    assert _status_counts(as_pmm["pmm"]) == {CellStatus.READY_FOR_REVIEW: 2}  # brief and classify
+    assert as_pmm["pmm"].ready_for_my_review == 2
+    assert as_pmm["enablement"].ready_for_my_review == 1  # pmm may review classify, not deep_dive
+    assert as_peyton["enablement"].ready_for_my_review == 2  # classify and deep_dive
+    assert as_peyton["pmm"].ready_for_my_review == 1  # classify
+    assert world.board.board(pmm, launch.id).summary.ready_for_my_review == 2
+
+
+def test_the_summary_by_role_has_no_row_for_assets_nobody_approves(world: World, pmm: Actor) -> None:
+    launch = world.launch(pmm)
+    assert world.board.board(pmm, launch.id).by_role == ()  # an empty launch
+
+
 def test_a_cell_follows_its_job_and_its_draft(world: World, pmm: Actor) -> None:
     launch = world.launch(pmm)
     solution = world.solution(pmm, launch, "Recording pause", "tier_small")
@@ -614,6 +690,29 @@ def test_the_board_runs_the_same_queries_for_3_solutions_as_for_12(
     assert len(few) == len(many), f"{len(few)} statements for 3 solutions, {len(many)} for 12"
     assert len(few) <= 25  # a bound, not a target: it would take a loop over solutions to break it
     assert len(one) == len(both)
+
+
+def test_the_summary_by_tier_and_role_adds_no_query_as_tiers_grow(
+    world: World, pmm: Actor, migrated_engine: Engine
+) -> None:
+    """S46d: one tier against three (no tier set included) runs the same statements, because the groups are
+    made from the rows, columns and cells already loaded. The roles come from the columns the same way, so
+    they have no query to add either: this catalog has two approver roles, and both launches show them."""
+    one_tier = world.launch(pmm, "R1.2027")
+    mixed = world.launch(pmm, "R2.2027")
+    for n in range(3):
+        world.solution(pmm, one_tier, f"Small {n}", "tier_small")
+    for n, tier in enumerate(["tier_big", "tier_small", None, "tier_big", None, "tier_small"]):
+        world.solution(pmm, mixed, f"Mixed {n}", tier)
+
+    with _statements(migrated_engine) as few:
+        narrow = world.board.board(pmm, one_tier.id)
+    with _statements(migrated_engine) as many:
+        wide = world.board.board(pmm, mixed.id)
+
+    assert (len(narrow.by_tier), len(wide.by_tier)) == (1, 3)
+    assert len(narrow.by_role) == len(wide.by_role) == 2
+    assert len(few) == len(many), f"{len(few)} statements for 1 tier, {len(many)} for 3"
 
 
 # ------------------------------------------------------------------ generate: counted, capped, scoped

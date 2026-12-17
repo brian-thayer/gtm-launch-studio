@@ -1,6 +1,6 @@
 # S46d: Board layout build
 
-Status: todo (card written 2026-12-17 from the user's pick in S46c)
+Status: done (2026-12-17)
 Milestone: ML
 Depends on: S46c, S46b
 Human in the loop: no
@@ -55,15 +55,15 @@ Rebuild the grid in `BoardTab.tsx` (split it into components under `components/l
 - **Colours:** a status keeps its theme token. If any status colour or tint changes, run the dataviz validator again (see the S38b note in `frontend/CLAUDE.md`) and record the result.
 
 ## Acceptance criteria
-- [ ] At 1280 px the demo launch `R1.2099` on the real catalog (`gtm_catalog/`, 15 columns) shows its whole grid with **no horizontal scroll** (measured in headless Edge: the table is no wider than its container), and at 1920 px as well. A T1 solution's 14 assets are visible together. **A launch whose solutions plan 16 or 17 defined columns also fits at 1280 px**, with the "Not defined yet" group closed.
-- [ ] A generated 76-solution launch (8 T1, 22 T2, 46 T3; build it in a test or an e2e helper, not as a committed fixture file) renders, filters and ticks correctly, with the grid about 4,440 px tall rather than 7,227 px; tiers collapse and the headers stay in view.
-- [ ] Every status, severity, deferred and not-available cell has an icon and an accessible name with the status in words; no status is told by colour alone; the focus card shows on keyboard focus and closes on Esc.
-- [ ] Every board behaviour has a test that still passes or a replacement: the filters (one Status select with the API's counts, severity, Deferred, search, Ready for my review), "Draft missing assets", "Update drafts" and their ticks, polling while a cell is drafting, links to the draft or the plan, the accessible names, and "Who approves what" (now closed by default).
-- [ ] The filters are in the URL and survive a trip to a solution and back through the breadcrumb (an e2e check).
-- [ ] The summary shows the API's counts by status, tier and role, and "Waiting for your review: n" applies the filter; the UI sums nothing (a unit test feeds a `by_role` whose rows do not add up to the total and checks the numbers shown are the API's).
-- [ ] The board runs the same number of queries whatever the solutions, tiers and roles; `frontend/openapi.json` and `schema.d.ts` match the backend.
-- [ ] The e2e specs that read the board pass (`freshness`, `launch-team`, `launches`, `review`), changed where a selector read status text from the cell.
-- [ ] Copy follows `docs/ux-content-rules.md`; no directional words.
+- [x] At 1280 px the demo launch `R1.2099` on the real catalog (`gtm_catalog/`, 15 columns) shows its whole grid with **no horizontal scroll** (measured in headless Edge: the table is no wider than its container), and at 1920 px as well. A T1 solution's 14 assets are visible together. **A launch whose solutions plan 16 or 17 defined columns also fits at 1280 px**, with the "Not defined yet" group closed.
+- [x] A generated 76-solution launch (8 T1, 22 T2, 46 T3; build it in a test or an e2e helper, not as a committed fixture file) renders, filters and ticks correctly, with the grid about 4,440 px tall rather than 7,227 px; tiers collapse and the headers stay in view.
+- [x] Every status, severity, deferred and not-available cell has an icon and an accessible name with the status in words; no status is told by colour alone; the focus card shows on keyboard focus and closes on Esc.
+- [x] Every board behaviour has a test that still passes or a replacement: the filters (one Status select with the API's counts, severity, Deferred, search, Ready for my review), "Draft missing assets", "Update drafts" and their ticks, polling while a cell is drafting, links to the draft or the plan, the accessible names, and "Who approves what" (now closed by default).
+- [x] The filters are in the URL and survive a trip to a solution and back through the breadcrumb (an e2e check).
+- [x] The summary shows the API's counts by status, tier and role, and "Waiting for your review: n" applies the filter; the UI sums nothing (a unit test feeds a `by_role` whose rows do not add up to the total and checks the numbers shown are the API's).
+- [x] The board runs the same number of queries whatever the solutions, tiers and roles; `frontend/openapi.json` and `schema.d.ts` match the backend.
+- [x] The e2e specs that read the board pass (`freshness`, `launch-team`, `launches`, `review`), changed where a selector read status text from the cell.
+- [x] Copy follows `docs/ux-content-rules.md`; no directional words.
 
 ## Verification
 ```bash
@@ -84,3 +84,47 @@ Check the ports first (the e2e run reuses an API on 8000 and writes test data in
 - The pick, the measurement and the reasons are in S46c's Notes.
 - Assumptions in the mockup that the build must check against real data: the 76-solution mix (8 T1, 22 T2, 46 T3) is assumed, because the real launch `R1.2027` has set only one tier; names and statuses in it are invented.
 - Contrast was measured in S46c: icon on tint 15 to 16:1 (primary, success, warning, destructive) and 6:1 (muted); the dashed "to draft" border 3.3:1 and the outline 5.7:1, both above the 3:1 non-text minimum. The old board's bare warning icon on white was 2.7:1, which the chip fixes.
+
+### Built (S46d, 2026-12-17)
+- **Measured in headless Edge** (the real catalog, MockLLM, a scratch database; the numbers are S46c's baseline against today's build):
+
+  | Case | Before | After |
+  |---|---|---|
+  | Demo launch `R1.2099`, 1280 px: table width | 2,458 px in a 976 px area | 908 px in 976 px, page `scrollWidth` 1280 = `clientWidth` 1280 |
+  | Same, 1920 px | 2,458 px in 1,088 px | 908 px in 1,088 px, no overflow |
+  | 76 solutions (8 T1, 22 T2, 46 T3): grid height | 7,227 px | 4,443 px at both widths |
+  | Same: sticky header after scrolling 1,111 px | not tested | `thead` top 0 (header rows 38 + 149 + 44 px) |
+
+  Wider grids (extra columns injected through `page.route`): 14 defined columns 908 px; 16 closed 932 / open 948; 17 closed 972 / open 988 (the wrapper becomes `overflow-x-auto` only at 17 open); 18 closed 1,012 / open 1,028. The page never overflows.
+- Part 1 (grid) and part 2 (summary) are both in. Part 2 adds `by_tier` and `by_role` to `BoardResponse` (additive; no endpoint, permission or audit change; `openapi.json` and `schema.d.ts` regenerated).
+
+### Deviations from the card
+- **Branch.** `step/S46d-board-layout-build` was made from the tip of `step/S46c-board-layout-design`, not from `main`: `main` has no S46c commit, and the mockups the card names are in it. A later fast-forward of `main` carries both steps.
+- **Widths.** The card's 32 px tick column and 244 px solution column are 28 px and 240 px, and the folded "Not defined yet" slot is 24 px, so that 17 defined columns still fit a 1280 px window (972 px closed). 17 columns with the fold open scroll inside the table's own container (988 px), as the card allowed.
+- **Overflow only when needed.** The wrapper gets `overflow-x-auto` only while the grid is wider than its container (a `ResizeObserver`), because an element that scrolls takes `position: sticky` away from the page's scroll and the headers would stop following.
+- **Rows.** The tier is in the tier heading and is not repeated on each solution row. The second line is the Aha! reference and the "Changed in the last import" badge.
+- **Shared assets.** The column header has screen-reader text "Also approved by {role}" and a column goes under the first of its roles; the hover card says "Approved by A or B", not "also {role}". "Who approves what" keeps the "(also {role})" wording.
+- **Cells have an `aria-label` and no `title`** (the card replaces the native tooltip, and a `title` would repeat the name).
+- **The summary's role table** has one column for each API status that is not zero in **any** role row, not "zero for the whole launch" as the card words it. The two differ only for `not_available`, which the launch total counts and no role row may. It sums nothing.
+- **Collapsed tiers are not in the URL** (the card said "if cheap"). The filters (`status`, `severity`, `mine`, `q`) are, and they survive a trip to a solution and back through the breadcrumb. The memory behind the breadcrumb is a module-level `Map` in `lib/boardFilters.ts`: it holds only filter text, is cleared on login and logout, and is lost on reload (the board's own address still has the filters). No ADR was written for it; say so if it needs one.
+- **Select-all and the folded tiers.** The select-all tick covers the solutions drawn, so a folded tier's solutions are not ticked behind the person's back. The "hidden by the filters" help text counts only the solutions a filter hides, not those in a folded tier.
+- **Response model names** are `TierSummaryResponse` and `RoleSummaryResponse` (OpenAPI schema names are global).
+- **The "roles don't add queries" test proves tiers only.** `test_the_summary_by_tier_and_role_adds_no_query_as_tiers_grow` shows the query count stays level as tiers grow; roles need no query by construction (both summaries are computed in memory from rows, columns and cells already loaded), and the test's docstring says so.
+- **Colours.** No status colour or tint changed, so the dataviz validator was not run again; S46c's `board.css` contrast figures apply. Nothing was machine-tested for contrast in the build.
+
+### Found and fixed while building
+- The filters were remembered for the breadcrumb only when they changed, so a board opened from a link carried the **previous** board's filters back through the breadcrumb. `BoardTab` now records the address's values on every render (a test caught it).
+- The hover card was a snapshot of the cell when it opened. It now re-reads the cell from the polled board and goes with it.
+- The first select-all drew ticks on solutions inside a folded tier.
+
+### Follow-ups
+- **Arrow-key roving focus** in the grid (Tab visits every cell link; a "Skip the board" link lets a keyboard user pass the rows). Per-asset selection of single cells (the generate requests take solutions x assets).
+- **More than 17 defined columns:** a column set per tier, or a fold per role, as the card said. 10 asset keys have no folder yet, so this arrives as `/add-asset-type` adds them.
+- **Option B's review list** ("Ready for you to review" as a list of rows), if reviewers want one.
+- A user setting that remembers folded tiers between visits.
+- A tier heading counts the solutions drawn after the filters ("3 solutions"), while the summary's tier table shows the API's total (22). Word the heading "3 of 22" or "3 shown" if that confuses (the API's `by_tier[].solutions` has the total).
+- "No tier set" is the backend's `NO_TIER_LABEL` and a frontend fallback for a row missing from `by_tier` (`NO_TIER_LABEL` in `lib/board.ts`); the two can drift.
+- The breadcrumb's filter memory is a module-level `Map`, and `frontend/CLAUDE.md` says no global stores without an ADR. It holds only filter text and is cleared on login and logout. Decide whether it needs an ADR or a sentence in an existing one.
+- The select-all and "hidden by the filters" wording could count the solutions in folded tiers.
+- There is **no e2e for the 76-solution launch**: a unit test (`BoardMatrix.test.tsx`, "a large launch") and the browser measurement above cover it.
+- `storage/s46d-scratch*` (git-ignored: a scratch database, the measurement scripts and screenshots) can be deleted when convenient.
