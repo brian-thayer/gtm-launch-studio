@@ -387,6 +387,7 @@ export function PlanTab({ solution, jobs }: { solution: Solution; jobs: Job[] | 
                 <TableRow>
                   <TableHead>Asset</TableHead>
                   <TableHead>Audience</TableHead>
+                  <TableHead>Deliverable</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Draft</TableHead>
                 </TableRow>
@@ -409,6 +410,9 @@ export function PlanTab({ solution, jobs }: { solution: Solution; jobs: Job[] | 
                       </TableCell>
                       <TableCell className="align-top capitalize">
                         {item.audience ?? "(None)"}
+                      </TableCell>
+                      <TableCell className="align-top whitespace-normal">
+                        {item.primary_format_label ?? "(None)"}
                       </TableCell>
                       <TableCell className="align-top">
                         <Badge variant={variant}>

@@ -18,6 +18,7 @@ import {
 } from "@/components/launches/DraftMissingDialog";
 import { ErrorAlert, FieldLabel, PermissionNote } from "@/components/solutions/shared";
 import { UpdateDraftsDialog, type UpdateSelection } from "@/components/launches/UpdateDraftsDialog";
+import { WhoApprovesWhat } from "@/components/launches/WhoApprovesWhat";
 import { StatusLabel } from "@/components/StatusLabel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -33,6 +34,7 @@ import {
 } from "@/components/ui/table";
 import { useBoard, useDraftMissing, useUpdateDrafts } from "@/hooks/useBoard";
 import { can, useMe } from "@/hooks/useMe";
+import { columnLabel, columnTitle } from "@/lib/approvers";
 import {
   cellDescription,
   cellFilter,
@@ -363,6 +365,10 @@ function BoardGrid({
             <TableHead
               key={column.asset_key}
               scope="col"
+              // The deliverable and who approves it: the tooltip says both, and the accessible name adds the
+              // approvers to the visible text (S46b). The header's text is unchanged.
+              title={columnTitle(column)}
+              aria-label={columnLabel(column)}
               className="min-w-36 align-bottom whitespace-normal"
             >
               {column.name}
@@ -542,6 +548,7 @@ export function BoardTab({ launchId }: { launchId: string }) {
 
   return (
     <div className="space-y-4">
+      <WhoApprovesWhat columns={data.columns} />
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-64 space-y-1">
           <FieldLabel htmlFor="board-search">Search solutions</FieldLabel>

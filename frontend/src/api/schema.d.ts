@@ -1372,6 +1372,13 @@ export interface components {
              * @description True when the signed-in person holds one of the approver roles and has a decision open on the latest draft: it is ready for review (approve or ask for changes) or approved (reopen). It does not look at jobs: a draft being redrafted is still refused (409) when decided on.
              */
             can_review: boolean;
+            /**
+             * Format Labels
+             * @description Each of `formats` as a person reads it, so a screen keeps no list of file types.
+             */
+            format_labels: {
+                [key: string]: string;
+            };
             /** Formats */
             formats: string[];
             latest: components["schemas"]["VersionSummaryResponse"];
@@ -1379,6 +1386,11 @@ export interface components {
             name: string;
             /** Primary Format */
             primary_format: string | null;
+            /**
+             * Primary Format Label
+             * @description `primary_format` as a person reads it, with its extension: `PowerPoint (.pptx)`. Null when the catalog no longer defines the asset type.
+             */
+            primary_format_label: string | null;
             /** Renderable Formats */
             renderable_formats: string[];
             /** @description The latest version's state: approval belongs to one version. */
@@ -1565,6 +1577,11 @@ export interface components {
          * @description One asset on the board, shared by every solution whose plan has it.
          */
         BoardColumnResponse: {
+            /**
+             * Approver Roles
+             * @description The roles that may approve this asset: a person who holds any one of them can. Empty for an asset type that is not defined yet.
+             */
+            approver_roles: components["schemas"]["RoleRefResponse"][];
             /** Asset Key */
             asset_key: string;
             /** Audience */
@@ -1578,6 +1595,16 @@ export interface components {
             gate: string | null;
             /** Name */
             name: string;
+            /**
+             * Primary Format
+             * @description The file the asset is meant to be, such as `pptx`. Null for an asset type that is not defined yet.
+             */
+            primary_format: string | null;
+            /**
+             * Primary Format Label
+             * @description `primary_format` as a person reads it, with its extension: `PowerPoint (.pptx)`.
+             */
+            primary_format_label: string | null;
         };
         /**
          * BoardResponse
@@ -2911,6 +2938,16 @@ export interface components {
              * @enum {string}
              */
             origin: "core" | "trigger" | "opt_in";
+            /**
+             * Primary Format
+             * @description The file the asset is meant to be, such as `pptx`. Null for an asset type that is not defined yet.
+             */
+            primary_format: string | null;
+            /**
+             * Primary Format Label
+             * @description `primary_format` as a person reads it, with its extension: `PowerPoint (.pptx)`.
+             */
+            readonly primary_format_label: string | null;
             /** Reason */
             reason: string | null;
             /** Required Context */

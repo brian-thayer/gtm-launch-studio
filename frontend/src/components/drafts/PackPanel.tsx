@@ -31,8 +31,9 @@ export function PackPanel({ solutionId }: { solutionId: string }) {
             Asset pack
           </h3>
           <p className="text-sm text-muted-foreground">
-            {drafts === 1 ? "1 draft" : `${drafts} drafts`}, in a zip with a manifest. The manifest
-            lists any file that could not be made.
+            {drafts === 1 ? "1 draft" : `${drafts} drafts`}, in a zip with a manifest. Each file is
+            the asset&apos;s main format; the all-formats pack adds the others. The manifest lists
+            any file that could not be made.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

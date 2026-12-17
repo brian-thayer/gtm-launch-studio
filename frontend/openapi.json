@@ -359,6 +359,14 @@
             "title": "Can Review",
             "type": "boolean"
           },
+          "format_labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Each of `formats` as a person reads it, so a screen keeps no list of file types.",
+            "title": "Format Labels",
+            "type": "object"
+          },
           "formats": {
             "items": {
               "type": "string"
@@ -383,6 +391,18 @@
               }
             ],
             "title": "Primary Format"
+          },
+          "primary_format_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`primary_format` as a person reads it, with its extension: `PowerPoint (.pptx)`. Null when the catalog no longer defines the asset type.",
+            "title": "Primary Format Label"
           },
           "renderable_formats": {
             "items": {
@@ -442,6 +462,8 @@
           "tier_recommendation",
           "formats",
           "primary_format",
+          "primary_format_label",
+          "format_labels",
           "renderable_formats",
           "review_state",
           "reviewed_by",
@@ -913,6 +935,14 @@
       "BoardColumnResponse": {
         "description": "One asset on the board, shared by every solution whose plan has it.",
         "properties": {
+          "approver_roles": {
+            "description": "The roles that may approve this asset: a person who holds any one of them can. Empty for an asset type that is not defined yet.",
+            "items": {
+              "$ref": "#/components/schemas/RoleRefResponse"
+            },
+            "title": "Approver Roles",
+            "type": "array"
+          },
           "asset_key": {
             "title": "Asset Key",
             "type": "string"
@@ -951,6 +981,30 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "primary_format": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The file the asset is meant to be, such as `pptx`. Null for an asset type that is not defined yet.",
+            "title": "Primary Format"
+          },
+          "primary_format_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`primary_format` as a person reads it, with its extension: `PowerPoint (.pptx)`.",
+            "title": "Primary Format Label"
           }
         },
         "required": [
@@ -958,7 +1012,10 @@
           "name",
           "audience",
           "gate",
-          "foundation"
+          "foundation",
+          "approver_roles",
+          "primary_format",
+          "primary_format_label"
         ],
         "title": "BoardColumnResponse",
         "type": "object"
@@ -4355,6 +4412,31 @@
             "title": "Origin",
             "type": "string"
           },
+          "primary_format": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The file the asset is meant to be, such as `pptx`. Null for an asset type that is not defined yet.",
+            "title": "Primary Format"
+          },
+          "primary_format_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`primary_format` as a person reads it, with its extension: `PowerPoint (.pptx)`.",
+            "readOnly": true,
+            "title": "Primary Format Label"
+          },
           "reason": {
             "anyOf": [
               {
@@ -4393,7 +4475,9 @@
           "required_context",
           "status",
           "origin",
-          "reason"
+          "reason",
+          "primary_format",
+          "primary_format_label"
         ],
         "title": "PlanItemResponse",
         "type": "object"

@@ -221,64 +221,83 @@ function CitationsSection({
   );
 }
 
-// Each format is named in full, with its extension (docs/ux-content-rules.md).
-const FORMAT_LABEL: Record<string, string> = {
-  html: "HTML (.html)",
-  md: "Markdown (.md)",
-  json: "JSON (.json)",
-  docx: "Word (.docx)",
-  pptx: "PowerPoint (.pptx)",
-  pdf: "PDF (.pdf)",
-};
-
 // The server can be too busy to make these right now (only a few PDFs print at once, so it answers 503). They
 // are fetched first, so a refusal shows in the page. Every other format is a plain link.
 const FETCHED_FIRST = new Set(["pdf"]);
 
+const renderUrl = (versionId: string, format: string) =>
+  `/api/drafts/${versionId}/render?format=${format}`;
+
 /**
- * The download menu: the formats the asset's spec offers and the server can render now, main format first.
- * `onFetch` is called for a format in `FETCHED_FIRST`.
+ * What the asset is meant to be, and how to get it (S46b). The main file is the first action, named in full
+ * ("Download PowerPoint (.pptx)"); the other formats the server can render now are in "More formats". The
+ * names are the API's (`primary_format_label`, `format_labels`): this keeps no list of file types. A main
+ * format with no renderer yet shows its name and "Not available yet" and has no button. `onFetch` is called for
+ * a format in `FETCHED_FIRST`.
  */
-function DownloadMenu({
+function Downloads({
+  asset,
   versionId,
-  formats,
-  primary,
   fetching,
   onFetch,
 }: {
+  asset: AssetSummary;
   versionId: string;
-  formats: string[];
-  primary: string | null;
   fetching: boolean;
   onFetch: (format: string) => void;
 }) {
-  if (formats.length === 0) return null;
+  const { primary_format: primary, primary_format_label: label, format_labels: labels } = asset;
+  const available = primary !== null && asset.renderable_formats.includes(primary);
+  const others = asset.renderable_formats.filter((format) => format !== primary);
+  const labelOf = (format: string) => labels[format] ?? format;
+
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="outline">
+    <>
+      {primary !== null && available && FETCHED_FIRST.has(primary) && (
+        <Button disabled={fetching} onClick={() => onFetch(primary)}>
           <Download aria-hidden />
-          Download
-          <ChevronDown aria-hidden />
+          Download {label ?? labelOf(primary)}
         </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
-        {formats.map((format) => {
-          const label = `${FORMAT_LABEL[format] ?? format.toUpperCase()}${format === primary ? ", main format" : ""}`;
-          return FETCHED_FIRST.has(format) ? (
-            <DropdownMenuItem key={format} disabled={fetching} onSelect={() => onFetch(format)}>
-              {label}
-            </DropdownMenuItem>
-          ) : (
-            <DropdownMenuItem key={format} asChild>
-              <a href={`/api/drafts/${versionId}/render?format=${format}`} download>
-                {label}
-              </a>
-            </DropdownMenuItem>
-          );
-        })}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      )}
+      {primary !== null && available && !FETCHED_FIRST.has(primary) && (
+        <Button asChild>
+          <a href={renderUrl(versionId, primary)} download>
+            <Download aria-hidden />
+            Download {label ?? labelOf(primary)}
+          </a>
+        </Button>
+      )}
+      {primary !== null && !available && (
+        <span className="self-center text-sm text-muted-foreground">
+          {label ?? labelOf(primary)}: Not available yet
+        </span>
+      )}
+      {others.length > 0 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline">
+              More formats
+              <ChevronDown aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            {others.map((format) =>
+              FETCHED_FIRST.has(format) ? (
+                <DropdownMenuItem key={format} disabled={fetching} onSelect={() => onFetch(format)}>
+                  {labelOf(format)}
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem key={format} asChild>
+                  <a href={renderUrl(versionId, format)} download>
+                    {labelOf(format)}
+                  </a>
+                </DropdownMenuItem>
+              ),
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </>
   );
 }
 
@@ -369,6 +388,11 @@ export function DraftViewer({
   const detail = asset.data;
   const { latest } = detail.asset;
   const badge = freshnessBadge(latest.freshness);
+  // The main file exists as a download: only then does the note say it is built from this text.
+  const mainFileReady =
+    detail.asset.primary_format !== null &&
+    detail.asset.primary_format_label !== null &&
+    detail.asset.renderable_formats.includes(detail.asset.primary_format);
   // `navigator.clipboard` is missing outside a secure context (plain HTTP on a hosted address).
   const copy = () => {
     setCopied(null);
@@ -392,6 +416,9 @@ export function DraftViewer({
           {detail.asset.name}
         </h3>
         <div className="flex flex-wrap items-center gap-2 text-sm">
+          {detail.asset.primary_format_label && (
+            <Badge variant="secondary">Deliverable: {detail.asset.primary_format_label}</Badge>
+          )}
           <Badge variant="outline">
             {latest.tier_key ? `Tier: ${tierLabel(latest.tier_key)}` : "No tier"}
           </Badge>
@@ -424,10 +451,9 @@ export function DraftViewer({
             <Copy aria-hidden />
             Copy
           </Button>
-          <DownloadMenu
+          <Downloads
+            asset={detail.asset}
             versionId={latest.id}
-            formats={detail.asset.renderable_formats}
-            primary={detail.asset.primary_format}
             fetching={download.isPending}
             onFetch={(format) => download.mutate({ versionId: latest.id, format })}
           />
@@ -486,6 +512,12 @@ export function DraftViewer({
       )}
 
       <Section id={ids("content")} title="Draft">
+        <p className="text-sm text-muted-foreground">
+          This is the working text.{" "}
+          {mainFileReady
+            ? `The ${detail.asset.primary_format_label} file is built from this version.`
+            : "Any file you download is built from this version."}
+        </p>
         <div className="rounded-md border p-4">
           <Markdown>{detail.rendered_md}</Markdown>
         </div>

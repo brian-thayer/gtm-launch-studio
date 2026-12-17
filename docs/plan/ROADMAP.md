@@ -107,7 +107,7 @@ The dashboard lists the user's launches with aggregate readiness. Every signed-i
 | S37 | Freshness: impact and severity, Keep current draft, Defer, Update with what changed (moved from M5) | done | S36, S17c | **set the severity thresholds** (the card's defaults are in; tune `config/freshness.yaml`) |
 | S38c | Freshness in the app: severity on the board, import impact, keep, defer, selective update | done | S37, S38b | |
 | S46a | Team launch demo story, seed and multi-user e2e (**checkpoint L2**) | done (2026-12-16; checkpoint L2 walked through, the real Bedrock run done (22 drafts, all ok); feedback became S46b to S46d, see the card) | S38c | |
-| S46b | Orientation from checkpoint L2: who approves what on the board, a way back from a solution to its launch, and the file type of every asset | todo | S46a, S46f | |
+| S46b | Orientation from checkpoint L2: who approves what on the board, a way back from a solution to its launch, and the file type of every asset | done (2026-12-17) | S46a, S46f | |
 | S46c | Board layout design: mockups, no code (from checkpoint L2: too much horizontal scrolling) | todo | S46a | **pick a board layout** |
 | S46d | Board layout build | todo (card written after S46c) | S46c, S46b | |
 | S46e | Real Claude mode: one switch, a preflight, and the UI says when a call costs money (from checkpoint L2) | todo | S46a | **an AWS sign-in and the user's say-so for one small real call** |

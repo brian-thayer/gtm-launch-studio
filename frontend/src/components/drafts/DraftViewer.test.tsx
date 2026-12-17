@@ -320,19 +320,91 @@ describe("Draft viewer", () => {
     );
   });
 
-  it("offers each format the server can render, main format first, as a download link", async () => {
+  it("makes the main file the first action and puts the other formats under More formats", async () => {
     const { user } = await openDrafts(solutionWorld({ assets: [brief] }));
 
-    await user.click(screen.getByRole("button", { name: "Download" }));
+    // The main format is a link styled as a button, named in full, and not repeated in the menu.
+    const main = screen.getByRole("link", { name: "Download Web page (.html)" });
+    expect(main).toHaveAttribute("href", "/api/drafts/version-brief/render?format=html");
+    expect(main).toHaveAttribute("download");
+    expect(screen.queryByRole("button", { name: "Download" })).not.toBeInTheDocument();
 
+    await user.click(screen.getByRole("button", { name: "More formats" }));
     const items = await screen.findAllByRole("menuitem");
-    expect(items.map((item) => item.textContent)).toEqual([
-      "HTML (.html), main format",
+    expect(items.map((item) => item.textContent)).toEqual(["Markdown (.md)"]);
+    expect(items[0]).toHaveAttribute("href", "/api/drafts/version-brief/render?format=md");
+    expect(items[0]).toHaveAttribute("download");
+  });
+
+  it("says in the header what file the asset is, from the API's label", async () => {
+    await openDrafts(solutionWorld({ assets: [brief] }));
+
+    expect(screen.getByText("Deliverable: Web page (.html)")).toBeInTheDocument();
+  });
+
+  it.each([
+    { name: "Pitch deck", format: "pptx", label: "PowerPoint (.pptx)" },
+    { name: "Sales play", format: "docx", label: "Word (.docx)" },
+  ])("names a $name a $label file and offers it first", async ({ name, format, label }) => {
+    const asset = draftSummary("brief", name, {
+      formats: [format, "html", "md"],
+      primary_format: format,
+      renderable_formats: [format, "html", "md"],
+    });
+    const { user } = await openDrafts(solutionWorld({ assets: [asset] }));
+
+    expect(screen.getByText(`Deliverable: ${label}`)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: `Download ${label}` })).toHaveAttribute(
+      "href",
+      `/api/drafts/version-brief/render?format=${format}`,
+    );
+    // The main file is not offered twice: the menu holds the others.
+    await user.click(screen.getByRole("button", { name: "More formats" }));
+    expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual([
+      "Web page (.html)",
       "Markdown (.md)",
     ]);
-    expect(items[0]).toHaveAttribute("href", "/api/drafts/version-brief/render?format=html");
-    expect(items[0]).toHaveAttribute("download");
-    expect(items[1]).toHaveAttribute("href", "/api/drafts/version-brief/render?format=md");
+  });
+
+  it("says the text is the working text and that the file is built from this version", async () => {
+    const deck = draftSummary("brief", "Pitch deck", {
+      formats: ["pptx", "md"],
+      primary_format: "pptx",
+      renderable_formats: ["pptx", "md"],
+    });
+    await openDrafts(solutionWorld({ assets: [deck] }));
+
+    expect(
+      screen.getByText(
+        "This is the working text. The PowerPoint (.pptx) file is built from this version.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the main format and 'Not available yet', with no button, when nothing can make it", async () => {
+    const video = draftSummary("brief", "Launch video", {
+      formats: ["mp4", "md"],
+      primary_format: "mp4",
+      renderable_formats: ["md"],
+    });
+    const { user } = await openDrafts(solutionWorld({ assets: [video] }));
+
+    const draft = within(screen.getByRole("article", { name: "Launch video" }));
+    expect(draft.getByText("Deliverable: Video (.mp4)")).toBeInTheDocument();
+    expect(draft.getByText("Video (.mp4): Not available yet")).toBeInTheDocument();
+    expect(draft.queryByRole("link", { name: /^Download/ })).not.toBeInTheDocument();
+    expect(draft.queryByRole("button", { name: /^Download/ })).not.toBeInTheDocument();
+    // It no longer says a file is built from this text: none can be.
+    expect(
+      screen.getByText(
+        "This is the working text. Any file you download is built from this version.",
+      ),
+    ).toBeInTheDocument();
+    // The formats that do work are still there.
+    await user.click(screen.getByRole("button", { name: "More formats" }));
+    expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual([
+      "Markdown (.md)",
+    ]);
   });
 
   it("fetches a PDF first and saves it under the name the server chose", async () => {
@@ -351,19 +423,45 @@ describe("Draft viewer", () => {
     );
     const { user } = await openDrafts(solutionWorld({ assets: [pdfBrief] }));
 
-    await user.click(screen.getByRole("button", { name: "Download" }));
+    // The main format (HTML) is still a plain link, and PDF, in the menu, is an action: the page fetches it.
+    expect(screen.getByRole("link", { name: "Download Web page (.html)" })).toHaveAttribute("href");
+    await user.click(screen.getByRole("button", { name: "More formats" }));
     const items = await screen.findAllByRole("menuitem");
-    expect(items.map((item) => item.textContent)).toEqual([
-      "HTML (.html), main format",
-      "PDF (.pdf)",
-    ]);
-    expect(items[0]).toHaveAttribute("href"); // HTML is still a plain link
-    expect(items[1]).not.toHaveAttribute("href"); // PDF is an action: the page fetches it
+    expect(items.map((item) => item.textContent)).toEqual(["PDF (.pdf)"]);
+    expect(items[0]).not.toHaveAttribute("href");
     await user.click(screen.getByRole("menuitem", { name: "PDF (.pdf)" }));
 
     await waitFor(() => expect(saved).toEqual([{ fileName: "brief-v1.pdf", href: "blob:draft" }]));
     expect(asked).toEqual(["pdf"]);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("fetches the main file first too when it is a PDF", async () => {
+    const saved = captureDownloads();
+    const asked: (string | null)[] = [];
+    server.use(
+      http.get(PDF_URL, ({ request }) => {
+        asked.push(new URL(request.url).searchParams.get("format"));
+        return new HttpResponse(new Uint8Array([0x25, 0x50, 0x44, 0x46]), {
+          headers: { "Content-Disposition": 'attachment; filename="datasheet-v1.pdf"' },
+        });
+      }),
+    );
+    const datasheet = draftSummary("brief", "Datasheet", {
+      formats: ["pdf", "html"],
+      primary_format: "pdf",
+      renderable_formats: ["pdf", "html"],
+    });
+    const { user } = await openDrafts(solutionWorld({ assets: [datasheet] }));
+
+    // A busy server answers 503, so even the main PDF is a button the page handles, not a plain link.
+    expect(screen.queryByRole("link", { name: "Download PDF (.pdf)" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Download PDF (.pdf)" }));
+
+    await waitFor(() =>
+      expect(saved).toEqual([{ fileName: "datasheet-v1.pdf", href: "blob:draft" }]),
+    );
+    expect(asked).toEqual(["pdf"]);
   });
 
   it("says so in the page when the server is too busy to print a PDF, and lets the user try again", async () => {
@@ -383,7 +481,7 @@ describe("Draft viewer", () => {
     );
     const { user } = await openDrafts(solutionWorld({ assets: [pdfBrief] }));
 
-    await user.click(screen.getByRole("button", { name: "Download" }));
+    await user.click(screen.getByRole("button", { name: "More formats" }));
     await user.click(await screen.findByRole("menuitem", { name: "PDF (.pdf)" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -392,17 +490,20 @@ describe("Draft viewer", () => {
     expect(saved).toEqual([]); // not the browser's failed download, and nothing saved
 
     busy = false;
-    await user.click(screen.getByRole("button", { name: "Download" }));
+    await user.click(screen.getByRole("button", { name: "More formats" }));
     await user.click(await screen.findByRole("menuitem", { name: "PDF (.pdf)" }));
     await waitFor(() => expect(saved).toHaveLength(1));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument(); // the old error is gone
   });
 
-  it("shows no Download menu when no format can be rendered", async () => {
+  it("offers no download when no format can be rendered, and says the main file isn't available", async () => {
     const none = draftSummary("brief", "Brief", { renderable_formats: [] });
     await openDrafts(solutionWorld({ assets: [none] }));
 
-    expect(screen.queryByRole("button", { name: "Download" })).not.toBeInTheDocument();
+    const draft = within(screen.getByRole("article", { name: "Brief" }));
+    expect(draft.queryByRole("link", { name: /^Download/ })).not.toBeInTheDocument();
+    expect(draft.queryByRole("button", { name: "More formats" })).not.toBeInTheDocument();
+    expect(draft.getByText("Web page (.html): Not available yet")).toBeInTheDocument();
   });
 
   it("lets a reader read, copy and download, but not regenerate", async () => {
@@ -414,7 +515,8 @@ describe("Draft viewer", () => {
       "You can read this draft but not regenerate it. Contact your administrator to get access.",
     );
     expect(screen.getByRole("button", { name: "Copy" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Download" })).toBeEnabled();
+    expect(screen.getByRole("link", { name: "Download Web page (.html)" })).toHaveAttribute("href");
+    expect(screen.getByRole("button", { name: "More formats" })).toBeEnabled();
   });
 });
 

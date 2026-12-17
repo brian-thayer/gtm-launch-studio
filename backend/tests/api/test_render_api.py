@@ -91,6 +91,28 @@ def test_the_asset_listing_says_which_formats_can_be_downloaded(
     assert listing["classify"]["formats"] == ["md"]
 
 
+def test_the_asset_listing_names_every_format_in_words(login_as: LoginAs, settings: Settings) -> None:
+    """S46b: the screens keep no list of file types. The main format has its own label, and each offered
+    format has one, so the download menu reads them from here."""
+    pmm = login_as("pmm")
+    solution_id = _drafted(pmm, settings)
+    listing = {a["asset_key"]: a for a in pmm.get(f"/api/solutions/{solution_id}/assets").json()}
+    detail = pmm.get(f"/api/solutions/{solution_id}/assets/brief").json()["asset"]
+
+    assert listing["brief"]["primary_format_label"] == "Markdown (.md)"
+    assert listing["brief"]["format_labels"] == {
+        "md": "Markdown (.md)",
+        "html": "Web page (.html)",
+        "docx": "Word (.docx)",
+        "pdf": "PDF (.pdf)",
+    }
+    assert listing["classify"]["format_labels"] == {"md": "Markdown (.md)"}
+    assert (
+        detail["primary_format_label"] == "Markdown (.md)"
+        and detail["format_labels"] == (listing["brief"]["format_labels"])
+    )
+
+
 def test_a_brief_downloads_as_docx_and_pdf_needs_edge(
     login_as: LoginAs, settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:

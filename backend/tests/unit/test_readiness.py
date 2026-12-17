@@ -201,6 +201,60 @@ def test_no_plans_no_columns(catalog_min: Catalog) -> None:
     assert board_columns(catalog_min, [[], []]) == []
 
 
+def test_a_column_lists_who_approves_it_with_their_labels(catalog_min: Catalog) -> None:
+    """S46b: an asset's own approver roles, else its gate's, each with the label a person reads."""
+    brief, deep_dive = item("brief"), item("deep_dive")
+    labels = {"role_a": "Role A label", "role_b": "Role B label"}
+
+    columns = {c.asset_key: c for c in board_columns(catalog_min, [[brief, deep_dive]], labels)}
+
+    assert [(r.key, r.label) for r in columns["brief"].approver_roles] == [("role_a", "Role A label")]
+    assert [r.key for r in columns["deep_dive"].approver_roles] == ["role_a", "role_b"]  # gate two: either
+
+
+def test_a_role_with_no_label_shows_its_key(catalog_min: Catalog) -> None:
+    (column,) = board_columns(catalog_min, [[item("brief")]], {"other": "Other"})
+
+    assert [(r.key, r.label) for r in column.approver_roles] == [("role_a", "role_a")]
+    assert [r.label for r in board_columns(catalog_min, [[item("brief")]])[0].approver_roles] == ["role_a"]
+
+
+def test_an_asset_with_its_own_approver_roles_is_a_column_with_those_roles(catalog_min: Catalog) -> None:
+    spec = catalog_min.asset_types["brief"].spec.model_copy(update={"approver_roles": ["role_b"]})
+    changed = catalog_min.model_copy(
+        update={
+            "asset_types": {
+                **catalog_min.asset_types,
+                "brief": catalog_min.asset_types["brief"].model_copy(update={"spec": spec}),
+            }
+        }
+    )
+
+    (column,) = board_columns(changed, [[item("brief")]])
+
+    assert [r.key for r in column.approver_roles] == ["role_b"]
+
+
+def test_an_asset_the_catalog_doesnt_define_has_no_approver_roles_and_no_format(
+    catalog_min: Catalog,
+) -> None:
+    ghost = PlanItem("zzz_ghost", "zzz_ghost", None, None, None, False, (), "not_defined")
+
+    (column,) = board_columns(catalog_min, [[ghost]], {"role_a": "Role A"})
+
+    assert column.approver_roles == () and column.primary_format is None
+
+
+def test_a_column_carries_the_planned_files_format(catalog_min: Catalog) -> None:
+    planned = PlanItem(
+        "brief", "Brief", "internal", "generic_doc", "gate_one", False, (), "plannable", primary_format="pptx"
+    )
+
+    (column,) = board_columns(catalog_min, [[planned]])
+
+    assert column.primary_format == "pptx"
+
+
 # ------------------------------------------------------------------ approver coverage
 def test_an_asset_is_covered_when_a_member_holds_one_of_its_approver_roles(catalog_min: Catalog) -> None:
     # brief is in gate_one (role_a); deep_dive is in gate_two (role_a or role_b)

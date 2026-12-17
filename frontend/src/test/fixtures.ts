@@ -41,6 +41,7 @@ import type {
   Readiness,
   ReloadResponse,
   ReviewState,
+  RoleRef,
   Solution,
   SolutionChanges,
   SolutionImpact,
@@ -383,10 +384,25 @@ export const solutionFacts: Fact[] = [
   },
 ];
 
+/**
+ * What the API calls each file format (the backend's `FORMAT_LABELS`). Test data only: the UI keeps no such
+ * list, it prints the labels it is sent.
+ */
+export const FORMAT_NAMES: Record<string, string> = {
+  html: "Web page (.html)",
+  md: "Markdown (.md)",
+  json: "JSON (.json)",
+  docx: "Word (.docx)",
+  pptx: "PowerPoint (.pptx)",
+  pdf: "PDF (.pdf)",
+  mp4: "Video (.mp4)",
+};
+
 export const planItem = (
   asset_key: string,
   name: string,
   status: Plan["items"][number]["status"],
+  primary_format: string | null = status === "not_defined" ? null : "md",
 ) => ({
   asset_key,
   name,
@@ -398,6 +414,8 @@ export const planItem = (
   required_context: [],
   origin: "core" as const,
   reason: null,
+  primary_format,
+  primary_format_label: primary_format ? (FORMAT_NAMES[primary_format] ?? primary_format) : null,
 });
 
 /** What the backend plans with no tier: only the asset that recommends one. */
@@ -456,51 +474,63 @@ export const draftSummary = (
     freshness,
     ...overrides
   }: Partial<AssetSummary> & { freshness?: Partial<FreshnessSummary> } = {},
-): AssetSummary => ({
-  asset_key,
-  name,
-  audience: "internal",
-  tier_recommendation: null,
-  version_count: 1,
-  formats: ["html", "md"],
-  primary_format: "html",
-  renderable_formats: ["html", "md"],
-  review_state: "ready_for_review",
-  reviewed_by: null,
-  reviewed_at: null,
-  // Who may review it (a role of the fixtures' catalog) and whether the signed-in person may. Nobody may by
-  // default: a test of a decision sets `can_review: true`.
-  approver_roles: [{ key: "pmm", label: "Product marketing" }],
-  can_review: false,
-  latest: {
-    id: `version-${asset_key}`,
-    version: 1,
-    created_at: "2026-12-03T09:01:00Z",
-    created_by_user_id: adminMe.id,
-    tier_key: "tier_big",
-    missing_inputs: 0,
-    checks: {
-      grounding_ok: true,
-      unknown_ids: 0,
-      uncited_claims: 0,
-      brand_hard: 0,
-      brand_soft: 0,
-      tier_ok: null,
-    },
-    freshness: {
-      stale: false,
-      severity: null,
-      changed_count: 0,
-      cited_total: 1,
-      deferred: false,
-      ...freshness,
-    },
+): AssetSummary => {
+  const formats = overrides.formats ?? ["html", "md"];
+  const primary = overrides.primary_format === undefined ? "html" : overrides.primary_format;
+  return {
+    asset_key,
+    name,
+    audience: "internal",
+    tier_recommendation: null,
+    version_count: 1,
+    formats,
+    primary_format: primary,
+    // The names the API would send for these formats, unless a test sets them.
+    primary_format_label: primary ? (FORMAT_NAMES[primary] ?? primary) : null,
+    format_labels: Object.fromEntries(
+      [...new Set([...formats, ...(overrides.renderable_formats ?? [])])].map((format) => [
+        format,
+        FORMAT_NAMES[format] ?? format,
+      ]),
+    ),
+    renderable_formats: ["html", "md"],
     review_state: "ready_for_review",
     reviewed_by: null,
     reviewed_at: null,
-  },
-  ...overrides,
-});
+    // Who may review it (a role of the fixtures' catalog) and whether the signed-in person may. Nobody may by
+    // default: a test of a decision sets `can_review: true`.
+    approver_roles: [{ key: "pmm", label: "Product marketing" }],
+    can_review: false,
+    latest: {
+      id: `version-${asset_key}`,
+      version: 1,
+      created_at: "2026-12-03T09:01:00Z",
+      created_by_user_id: adminMe.id,
+      tier_key: "tier_big",
+      missing_inputs: 0,
+      checks: {
+        grounding_ok: true,
+        unknown_ids: 0,
+        uncited_claims: 0,
+        brand_hard: 0,
+        brand_soft: 0,
+        tier_ok: null,
+      },
+      freshness: {
+        stale: false,
+        severity: null,
+        changed_count: 0,
+        cited_total: 1,
+        deferred: false,
+        ...freshness,
+      },
+      review_state: "ready_for_review",
+      reviewed_by: null,
+      reviewed_at: null,
+    },
+    ...overrides,
+  };
+};
 
 /** The tier decider's draft: it recommends `tier_small` (a person still sets the tier). */
 export const recommendationDraft = draftSummary("classify", "Classify", {
@@ -1088,14 +1118,34 @@ export const withCells = (board: Board, cells: BoardCell[]): Board => ({
   summary: readinessOf(cells),
 });
 
+const PMM: RoleRef = { key: "pmm", label: "Product marketing" };
+const ENABLEMENT: RoleRef = { key: "enablement", label: "Enablement" };
+
+/**
+ * The launch board's columns, each with who approves it and the file it is meant to be, as the API sends them.
+ * Nobody in the launch holds the Battlecard's role, and the Webinar's asset type is not defined yet (no
+ * approver, no file).
+ */
 export const boardColumns: BoardColumn[] = [
-  { asset_key: "brief", name: "Brief", audience: "internal", gate: "g1", foundation: true },
+  {
+    asset_key: "brief",
+    name: "Brief",
+    audience: "internal",
+    gate: "g1",
+    foundation: true,
+    approver_roles: [PMM],
+    primary_format: "md",
+    primary_format_label: FORMAT_NAMES.md!,
+  },
   {
     asset_key: "datasheet",
     name: "Datasheet",
     audience: "external",
     gate: "g1",
     foundation: false,
+    approver_roles: [PMM, ENABLEMENT],
+    primary_format: "pdf",
+    primary_format_label: FORMAT_NAMES.pdf!,
   },
   {
     asset_key: "battlecard",
@@ -1103,8 +1153,20 @@ export const boardColumns: BoardColumn[] = [
     audience: "internal",
     gate: "g1",
     foundation: false,
+    approver_roles: [{ key: "ops", label: "Operations" }],
+    primary_format: "pptx",
+    primary_format_label: FORMAT_NAMES.pptx!,
   },
-  { asset_key: "webinar", name: "Webinar", audience: null, gate: null, foundation: false },
+  {
+    asset_key: "webinar",
+    name: "Webinar",
+    audience: null,
+    gate: null,
+    foundation: false,
+    approver_roles: [],
+    primary_format: null,
+    primary_format_label: null,
+  },
 ];
 
 export function boardRow(id: string, name: string, overrides: Partial<BoardRow> = {}): BoardRow {

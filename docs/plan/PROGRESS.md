@@ -1396,3 +1396,25 @@ Built after four decisions by the user, all the recommended option (recorded in 
   - `uv run gtm catalog validate`: 0 errors, 57 warnings, 56 TODO(confirm); `--strict`: the same 26 gold-example errors as before the step, nothing new; `--path ../fixtures/demo/catalog`: 0 errors, 11 warnings, 0 TODO.
   - from `frontend/`: `npm run test` 32 files, 451 passed; `npm run lint`, `npm run typecheck` and `npm run format:check` clean; `npm run e2e` 18 passed (on spare ports 8001 and 5174 with its own database while the user's stack held 8000 and 5173; the reviewer ran it again on 8000 and 5173 once they were free: 18 passed; the review fixes touched only unit-test fixtures, a real-catalog comment and a test docstring, so it was not run a third time).
   - A seed on a database made from the old 16-user file: 12 dev users deactivated, then a second run changed nothing.
+
+## S46b Orientation: who approves what, a way back to the launch, the file type of every asset (2026-12-17)
+- Built:
+  - **Who approves what** (`WhoApprovesWhat.tsx`, `lib/approvers.ts`): an open `<details>` at the top of the Board tab that groups the board's assets by approver role, marks the roles the signed-in person holds "You" (an administrator or a viewer holds none, so nothing is marked), and notes an asset a second role also approves. Each column header carries "Deliverable: X. Approved by Y." as its `title` and "Name, Foundation, Approved by Y" as its accessible name; the header text is unchanged.
+  - **Breadcrumbs** (`Breadcrumbs.tsx`): "Launches › {launch} › {solution}" on a solution in a launch (the launch links to its Board tab), "Solutions › {solution}" otherwise, and "Launches › {launch}" on the launch page. `useLaunch` takes a nullable id.
+  - **The deliverable**: the draft viewer header says "Deliverable: {label}"; the main download is "Download {label}" (PDF still fetch-first) with the other renderable formats under "More formats"; a main format with no renderer says "Not available yet" and has no button; a line above the draft says it is the working text and the file is built from this version. The Plan tab has a Deliverable column, the board's column title carries it, and the pack panel says each file is the asset's main format.
+  - **Backend, additive**: `FORMAT_LABELS` and `format_label()` beside `KNOWN_FORMATS` (a test fails when a known format has no label); `Column.approver_roles` and `primary_format`, `PlanItem.primary_format`, and the labels in `BoardColumnResponse`, `PlanItemResponse` and `AssetSummaryResponse`. No endpoint, permission or audit change. `frontend/openapi.json` and `schema.d.ts` regenerated.
+  - **Tests**: 8 backend test files (new `test_format_labels.py`), the four frontend files for the board, the launch page, the solution page and the draft viewer, test fixtures, and e2e assertions in `launch-team.spec.ts`.
+- Deviations:
+  - The format labels are added in the API schemas, because `domain` and `services` can't import `catalog/`; the domain objects carry the format key. The response shapes are the ones the card lists.
+  - `AssetSummaryResponse.format_labels` (a `{format: label}` map) is not in the card. The "More formats" menu needs a label for every other format, and the UI keeps no list of formats.
+  - The card gave no wording for `html`: it reads "Web page (.html)".
+  - Header approvers use `title` and `aria-label` rather than a hidden span, to leave the header text alone. While the launch loads the breadcrumb says "Launch". The pack panel does not name Word or PowerPoint.
+- Follow-ups:
+  - `AssetTypeSheet.tsx` (catalog page) still shows the raw `primary_format` key.
+  - An asset with no known `primary_format` but renderable other formats shows only "More formats" (rare).
+  - Board filters in the URL, layout and scrolling stay with S46c and S46d. S46c needs the user to pick a board layout.
+- Reviewer (`code-reviewer`): **PASS WITH NITS**, nothing blocking. Fixed: the breadcrumb separators were `<li aria-hidden>` placeholders inside the `<ol>`; they now sit inside each earlier item. The deviations above were the reviewer's other points, and the rest are the follow-ups.
+- Verification:
+  - from `backend/`: `uv run pytest -q` exit 0, 2392 tests collected (the summary line was not captured; the reviewer ran the full suite again and it passed); `uv run ruff check .`, `uv run ruff format --check .` (324 files), `uv run pyright` (0 errors) and `uv run lint-imports` (5 kept, 0 broken) clean; `uv run gtm openapi` matches `frontend/openapi.json`.
+  - from `frontend/`: `npm run test` 32 files, 470 passed; `npm run lint`, `npm run typecheck` and `npm run format:check` clean (run again after the review fix, with `SolutionPage` and `LaunchPage` tests: 76 passed).
+  - `npm run e2e` 18 passed on ports 8000 and 5173 (both free beforehand, so the run used its own database).

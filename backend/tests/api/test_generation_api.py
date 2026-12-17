@@ -118,6 +118,19 @@ def test_the_plan_for_each_tier(login_as: LoginAs) -> None:
     assert none["available_later"] == []
 
 
+def test_each_plan_item_names_the_file_it_produces(login_as: LoginAs) -> None:
+    """S46b: the plan says what each asset is meant to be, in words (the label), not only the format's key."""
+    pmm = login_as("pmm")
+
+    plan = pmm.get(f"/api/solutions/{_solution(pmm, tier='tier_big')}/plan").json()
+
+    assert {(i["asset_key"], i["primary_format"], i["primary_format_label"]) for i in plan["items"]} == {
+        ("brief", "md", "Markdown (.md)"),
+        ("classify", "md", "Markdown (.md)"),
+        ("deep_dive", "md", "Markdown (.md)"),
+    }
+
+
 def test_each_plan_item_says_where_it_came_from_and_which_later_assets_can_be_opted_into(
     login_as: LoginAs, migrated_engine: Engine, settings: Settings
 ) -> None:

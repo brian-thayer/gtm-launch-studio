@@ -4,10 +4,11 @@ its state, and who decided last and when (ADR-0010)."""
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 from gtm_studio.api.schemas.freshness import FreshnessSummaryResponse
 from gtm_studio.api.schemas.reviews import PersonResponse, RoleRefResponse
+from gtm_studio.catalog.families import format_label
 from gtm_studio.domain.drafting import TierRecommendation
 from gtm_studio.domain.jobs import JobStatus, JobView
 from gtm_studio.domain.planner import Plan, PlanOrigin, PlanStatus
@@ -37,6 +38,17 @@ class PlanItemResponse(_FromDomain):
     status: PlanStatus
     origin: PlanOrigin  # core, planned by an applied trigger, or opted into by a person
     reason: str | None  # why a trigger or an opt-in planned it ("Planned because: ..."); None for core
+    primary_format: str | None = Field(
+        description="The file the asset is meant to be, such as `pptx`. Null for an asset type that is not "
+        "defined yet."
+    )
+
+    @computed_field(  # type: ignore[prop-decorator]
+        description="`primary_format` as a person reads it, with its extension: `PowerPoint (.pptx)`."
+    )
+    @property
+    def primary_format_label(self) -> str | None:
+        return format_label(self.primary_format)
 
 
 class AvailableLaterResponse(_FromDomain):
@@ -147,6 +159,13 @@ class AssetSummaryResponse(_FromDomain):
     tier_recommendation: TierRecommendation | None
     formats: list[str]  # the spec's formats, primary first
     primary_format: str | None
+    primary_format_label: str | None = Field(
+        description="`primary_format` as a person reads it, with its extension: `PowerPoint (.pptx)`. Null "
+        "when the catalog no longer defines the asset type."
+    )
+    format_labels: dict[str, str] = Field(
+        description="Each of `formats` as a person reads it, so a screen keeps no list of file types."
+    )
     renderable_formats: list[str]  # the ones of `formats` that can be downloaded now (S39; S40 adds more)
     review_state: ReviewState = Field(
         description="The latest version's state: approval belongs to one version."
@@ -170,6 +189,8 @@ class AssetSummaryResponse(_FromDomain):
             {
                 **{name: getattr(summary, name) for name in cls.model_fields if hasattr(summary, name)},
                 "formats": formats,
+                "primary_format_label": format_label(summary.primary_format),
+                "format_labels": {fmt: format_label(fmt) or fmt for fmt in formats},
                 "renderable_formats": renderable_formats(summary.family, formats),
             }
         )

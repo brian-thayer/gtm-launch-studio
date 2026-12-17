@@ -194,7 +194,14 @@ def test_the_board_of_eleven_imported_solutions_at_mixed_tiers(login_as: LoginAs
         "audience": "internal",
         "gate": "gate_one",
         "foundation": True,
+        "approver_roles": [{"key": "pmm", "label": "Product marketing"}],
+        "primary_format": "md",
+        "primary_format_label": "Markdown (.md)",
     }
+    # S46b: each column says who approves it (an asset's own override, else its gate's roles) and the file it
+    # is meant to be, so the board can answer "which of these are mine to review?" with no other call.
+    roles = {c["asset_key"]: [r["key"] for r in c["approver_roles"]] for c in board["columns"]}
+    assert roles == {"brief": ["pmm"], "classify": ["pmm", "enablement"], "deep_dive": ["enablement"]}
     assert [r["name"] for r in board["rows"]] == [f"Solution {n:02d}" for n in range(11)]
     first = board["rows"][0]
     assert (first["aha_solution_id"], first["aha_reference"]) == ("7100000000000000000", "SOL-0")

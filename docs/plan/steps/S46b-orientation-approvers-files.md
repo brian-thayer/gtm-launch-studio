@@ -1,6 +1,6 @@
 # S46b: Orientation: who approves what on the board, a way back to the launch, the file type of every asset
 
-Status: todo
+Status: done
 Milestone: ML
 Depends on: S46a, S46f (the approver roles it shows are the two working roles)
 Human in the loop: no (decided at checkpoint L2, 2026-12-16: see "Checkpoint L2 feedback" in the S46a card)
@@ -39,13 +39,13 @@ At L2 the user signed in as the PMM and the PM and could not tell which assets t
 - Nothing else changes. No new endpoint, no permission change, no audit event.
 
 ## Acceptance criteria
-- [ ] The board's columns carry their approver roles and file format, and `test_openapi_contract.py` passes.
-- [ ] On the board, as Priya (PMM) and as Peyton (Enablement), the "Who approves what" list shows the assets each role approves and marks the signed-in person's own role; an admin sees the same list.
-- [ ] Every column header names its approvers in its title and accessible name.
-- [ ] From the board, opening a solution shows "Launches › {launch} › {solution}", and the launch link lands on that launch's Board tab. A solution in no launch shows "Solutions › {solution}". The launch page has its own breadcrumb.
-- [ ] A pitch deck's viewer says "Deliverable: PowerPoint (.pptx)" and its first action is "Download PowerPoint (.pptx)"; a sales play says Word (.docx). The Plan tab and the board column title show the same.
-- [ ] A format table test fails when a known format has no label.
-- [ ] No new string breaks `docs/ux-content-rules.md`.
+- [x] The board's columns carry their approver roles and file format, and `test_openapi_contract.py` passes.
+- [x] On the board, as Priya (PMM) and as Peyton (Enablement), the "Who approves what" list shows the assets each role approves and marks the signed-in person's own role; an admin sees the same list.
+- [x] Every column header names its approvers in its title and accessible name.
+- [x] From the board, opening a solution shows "Launches › {launch} › {solution}", and the launch link lands on that launch's Board tab. A solution in no launch shows "Solutions › {solution}". The launch page has its own breadcrumb.
+- [x] A pitch deck's viewer says "Deliverable: PowerPoint (.pptx)" and its first action is "Download PowerPoint (.pptx)"; a sales play says Word (.docx). The Plan tab and the board column title show the same.
+- [x] A format table test fails when a known format has no label.
+- [x] No new string breaks `docs/ux-content-rules.md`.
 
 ## Verification
 ```bash
@@ -63,3 +63,17 @@ Check the ports first (the e2e adopts an API already on 8000 and writes into its
 - Any change to who may approve.
 
 ## Notes
+Done 2026-12-17. Deviations and decisions:
+- **The format labels are added in the API schemas, not in `domain` or `services`.** `Column`, `PlanItem` and `AssetSummary` carry only the format key, because `domain` and `services` can't import `catalog/`. `FORMAT_LABELS` and `format_label()` sit next to `KNOWN_FORMATS` in `catalog/families.py`, and `BoardColumnResponse`, `PlanItemResponse` (a `computed_field`) and `AssetSummaryResponse` turn the key into words. The response shapes are what the card lists.
+- **`AssetSummaryResponse.format_labels` is a field the card did not list.** The "More formats" menu needs a label for every other renderable format, and the card also says the UI keeps no list of formats, so the API sends `{format: label}` for the asset's renderable formats. The old UI-side `FORMAT_LABEL` map is removed.
+- **The card gave no wording for `html`.** It reads "Web page (.html)" (the other seven are as the card says). A word change is one line in `FORMAT_LABELS`.
+- **A column header's approvers go in `title` and `aria-label`, not in a hidden span,** so the header text stays as it was (S46c and S46d own the layout). The title reads "Deliverable: PowerPoint (.pptx). Approved by Operations." (two sentences, so each gets a full stop; one sentence gets none).
+- **"Who approves what" sits at the top of the Board tab,** above the status filters and the grid. A role with no label of its own shows its key; an asset type that has left the catalog has no approvers and is not listed.
+- **While the launch loads, the breadcrumb says "Launch"** (never another launch's name).
+- **The pack panel does not name Word or PowerPoint.** It says "Each file is the asset's main format; the all-formats pack adds the others." so no file type is hard-coded in the UI.
+- The e2e `launch-team.spec.ts` gained assertions: Peyton's list marks Enablement "You", the GTM Brief says "Deliverable: Web page (.html)" with a "Download Web page (.html)" link, the breadcrumb returns to the board, and Val's list marks nothing.
+
+Follow-ups (outside the card's scope):
+- `AssetTypeSheet.tsx` (the catalog page) still shows the raw `primary_format` key ("pptx"); it can use the same label from the API.
+- An asset whose `primary_format` is unknown (a type that has left the catalog) but whose other formats render shows only the "More formats" menu, with no primary control before it. Rare, and the wording still reads fine.
+- Board filters in the URL, the layout and the horizontal scroll stay with S46c and S46d, as the card says.

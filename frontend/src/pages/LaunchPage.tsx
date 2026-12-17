@@ -2,6 +2,7 @@ import { getRouteApi, Link } from "@tanstack/react-router";
 import { Rocket, SearchX } from "lucide-react";
 import { isApiError } from "@/api/client";
 import { BrandIcon, EmptyState, PageHeader } from "@/components/brand";
+import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { ForbiddenPage } from "@/components/ForbiddenPage";
 import { ImportWizard, ImportWizardButton } from "@/components/imports/ImportWizard";
 import { ActivityTab } from "@/components/launches/ActivityTab";
@@ -66,17 +67,14 @@ export function LaunchPage() {
   return (
     <ImportWizard launchId={launchId}>
       <section className="space-y-6">
-        <nav aria-label="Breadcrumb">
-          <ol className="flex items-center gap-2 text-sm text-muted-foreground">
-            <li>
-              <Link to="/" className="text-primary underline underline-offset-4">
-                Home
-              </Link>
-            </li>
-            <li aria-hidden>/</li>
-            <li aria-current="page">{launch?.name ?? "Launch"}</li>
-          </ol>
-        </nav>
+        <Breadcrumbs
+          items={[
+            <Link key="launches" to="/" className="text-primary underline underline-offset-4">
+              Launches
+            </Link>,
+            launch?.name ?? "Launch",
+          ]}
+        />
         <PageHeader
           eyebrow="Launch"
           title={launch?.name ?? "Launch"}

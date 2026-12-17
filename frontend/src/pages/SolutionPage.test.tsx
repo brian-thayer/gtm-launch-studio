@@ -6,6 +6,9 @@ import {
   catalogWithDecider,
   draftSummary,
   job,
+  launchDetailFixture,
+  launchFixture,
+  launchSolution,
   meWith,
   noTierPlan,
   noTierSolution,
@@ -17,6 +20,8 @@ import {
 } from "@/test/fixtures";
 import {
   catalogHandlers,
+  launchHandlers,
+  launchWorld,
   sessionHandlers,
   solutionHandlers,
   solutionWorld,
@@ -645,6 +650,8 @@ describe("Drafts tab", () => {
 
     const pack = await screen.findByRole("region", { name: "Asset pack" });
     expect(within(pack).getByText(/^2 drafts/)).toBeInTheDocument();
+    // S46b: each file in the pack is the asset's own main format, and the other pack adds the rest.
+    expect(within(pack).getByText(/Each file is the asset's main format/)).toBeInTheDocument();
     const statuses = within(pack).getByRole("list", { name: "Drafts by status" });
     expect(within(statuses).getByText("Draft, not approved: 2")).toBeInTheDocument();
     const main = within(pack).getByRole("link", { name: "Download pack" });
@@ -829,5 +836,88 @@ describe("permissions", () => {
     expect(screen.getByText(/You can read this plan but not generate drafts/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Generate drafts" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Recommend a tier" })).toBeDisabled();
+  });
+});
+
+describe("Breadcrumb", () => {
+  const crumbs = () => screen.getByRole("navigation", { name: "Breadcrumb" });
+
+  it("leads from a solution in a launch back to that launch's board", async () => {
+    const world = solutionWorld({ solution: launchSolution });
+    const { user, router } = await openSolution({
+      world,
+      overrides: launchHandlers(launchWorld(), []),
+    });
+
+    // "Launches > R1.2027 > Widget launch": the launch's name comes from the launch itself.
+    expect(within(crumbs()).getByRole("link", { name: "Launches" })).toHaveAttribute("href", "/");
+    const launch = await within(crumbs()).findByRole("link", { name: "R1.2027" });
+    expect(launch).toHaveAttribute("href", `/launches/${launchFixture.id}?tab=board`);
+    expect(within(crumbs()).getByText("Widget launch")).toHaveAttribute("aria-current", "page");
+    expect(within(crumbs()).getAllByRole("listitem")).toHaveLength(3);
+
+    await user.click(launch);
+    expect(router.state.location.pathname).toBe(`/launches/${launchFixture.id}`);
+    expect(router.state.location.search).toEqual({ tab: "board" });
+    expect(await screen.findByRole("tab", { name: "Board", selected: true })).toBeVisible();
+  });
+
+  it("shows no launch name, and never another launch's, while the launch loads", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const world = solutionWorld({ solution: launchSolution });
+    await openSolution({
+      world,
+      overrides: [
+        http.get(`*/api/launches/${launchFixture.id}`, async () => {
+          await gate;
+          return HttpResponse.json(launchDetailFixture);
+        }),
+      ],
+    });
+
+    // The link is already the right one; only its name waits.
+    const waiting = within(crumbs()).getByRole("link", { name: "Launch" });
+    expect(waiting).toHaveAttribute("href", `/launches/${launchFixture.id}?tab=board`);
+    expect(within(crumbs()).queryByText("R1.2027")).not.toBeInTheDocument();
+
+    release();
+    expect(await within(crumbs()).findByRole("link", { name: "R1.2027" })).toBeInTheDocument();
+  });
+
+  it("starts from Solutions for a solution that is in no launch, and asks for no launch", async () => {
+    const asked: string[] = [];
+    await openSolution({
+      overrides: [
+        http.get("*/api/launches/:id", ({ params }) => {
+          asked.push(String(params.id));
+          return HttpResponse.json({}, { status: 404 });
+        }),
+      ],
+    });
+
+    expect(within(crumbs()).getByRole("link", { name: "Solutions" })).toHaveAttribute(
+      "href",
+      "/solutions",
+    );
+    expect(within(crumbs()).getByText("Widget launch")).toHaveAttribute("aria-current", "page");
+    expect(within(crumbs()).queryByRole("link", { name: "Launches" })).not.toBeInTheDocument();
+    expect(within(crumbs()).getAllByRole("listitem")).toHaveLength(2);
+    expect(asked).toEqual([]);
+  });
+});
+
+describe("Deliverable in the Plan tab", () => {
+  it("lists each planned asset's file, and (None) for one that is not defined yet", async () => {
+    await openSolution({ tab: "plan" });
+
+    const table = await screen.findByRole("table", { name: "Planned assets" });
+    expect(within(table).getByRole("columnheader", { name: "Deliverable" })).toBeInTheDocument();
+    // The cells of a row are Asset, Audience, Deliverable, Status and Draft.
+    const brief = within(table).getByRole("row", { name: /Brief/ });
+    expect(within(brief).getAllByRole("cell")[2]).toHaveTextContent("Markdown (.md)");
+    // Deep dive is "not defined yet": the API names no file for it.
+    const deep = within(table).getByRole("row", { name: /Deep dive/ });
+    expect(within(deep).getAllByRole("cell")[2]).toHaveTextContent("(None)");
   });
 });

@@ -201,7 +201,22 @@ test("a team takes a launch from an export to approved assets and through a chan
   // ---- 3. Peyton can't approve the GTM Brief, only the roles named can. They approve the Capability Summary. ----
   await logInAs(page, "Peyton Enablement");
   await openBoard(page, launchA);
+  // The board says who approves what, and marks the roles Peyton holds (S46b).
+  const roles = page.getByRole("list", { name: "Approver roles" });
+  await expect(
+    roles
+      .getByRole("listitem")
+      .filter({ has: page.getByRole("list", { name: "Assets Enablement approves" }) }),
+  ).toContainText("You");
+  await expect(
+    page.getByRole("list", { name: "Assets Enablement approves" }).getByText("Capability Summary"),
+  ).toBeVisible();
   await openDraft(page, "Team two", /^Ready for review/, "GTM Brief");
+  // The draft names the file it produces, and the main download is that file (S46b).
+  await expect(page.getByText("Deliverable: Web page (.html)")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Download Web page (.html)" })).toBeVisible();
+  const trail = page.getByRole("navigation", { name: "Breadcrumb" });
+  await expect(trail.getByRole("link", { name: launchA })).toBeVisible();
   const review = page.getByRole("region", { name: "Review" });
   const refused = review.getByRole("button", { name: "Approve draft" });
   await expect(refused).toBeDisabled();
@@ -215,12 +230,18 @@ test("a team takes a launch from an export to approved assets and through a chan
   await expect(review.getByRole("button", { name: "Approve draft" })).toBeEnabled();
   await review.getByRole("button", { name: "Approve draft" }).click();
   await expect(page.getByRole("note")).toContainText("Approved by Peyton Enablement,");
+  // The breadcrumb leads back to the launch's board.
+  await trail.getByRole("link", { name: launchA }).click();
+  await expect(board(page)).toBeVisible();
   await logOut(page, "Peyton Enablement");
 
   // ---- 4. Val, a viewer on no team, sees the launch and who approved what, and can't change anything. ----
   await logInAs(page, "Val Viewer");
   await expect(page.getByRole("link", { name: launchB })).toBeVisible();
   await openBoard(page, launchA);
+  // A viewer holds no approver role, so the list is shown with nothing marked.
+  await expect(page.getByRole("list", { name: "Approver roles" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Approver roles" }).getByText("You")).toHaveCount(0);
   await expect(rowOf(page, "Team one").getByRole("link", { name: /^Approved/ })).toHaveCount(1);
   const draftButton = page.getByRole("button", { name: "Draft missing assets" });
   await expect(draftButton).toBeDisabled();

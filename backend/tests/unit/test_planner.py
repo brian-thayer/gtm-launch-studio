@@ -145,6 +145,18 @@ def test_an_item_carries_what_the_ui_needs() -> None:
     assert brief.required_context == tuple(MIN.asset_types["brief"].spec.required_context)
 
 
+def test_an_item_names_the_file_the_asset_is_meant_to_be() -> None:
+    """S46b: ``primary_format`` is the spec's key (the API names it), and an undefined type has none."""
+    items = {item.asset_key: item for item in plan(REAL, "t1").items}
+
+    assert items["pitch_deck"].primary_format == "pptx"
+    assert items["sales_play"].primary_format == "docx"
+    assert items["customer_email"].status == "not_defined" and items["customer_email"].primary_format is None
+    # Every defined item names what its spec says.
+    for item in plan(MIN, "tier_small").items:
+        assert item.primary_format == MIN.asset_types[item.asset_key].spec.primary_format
+
+
 def test_optional_and_when_needed_assets_are_listed_but_not_planned() -> None:
     big = plan(MIN, "tier_big")
     later = {item.asset_key: item for item in big.available_later}

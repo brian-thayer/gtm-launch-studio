@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from gtm_studio.api.schemas.generation import AssetKey
 from gtm_studio.api.schemas.launches import LaunchResponse
 from gtm_studio.api.schemas.reviews import RoleRefResponse
+from gtm_studio.catalog.families import format_label
 from gtm_studio.domain.freshness import Severity
 from gtm_studio.domain.jobs import JobStatus
 from gtm_studio.domain.launch import Launch
@@ -76,6 +77,17 @@ class BoardColumnResponse(BaseModel):
     audience: Literal["internal", "external"] | None
     gate: str | None = Field(description="The gate's key. Null for an asset type that is not defined yet.")
     foundation: bool
+    approver_roles: list[RoleRefResponse] = Field(
+        description="The roles that may approve this asset: a person who holds any one of them can. Empty "
+        "for an asset type that is not defined yet."
+    )
+    primary_format: str | None = Field(
+        description="The file the asset is meant to be, such as `pptx`. Null for an asset type that is not "
+        "defined yet."
+    )
+    primary_format_label: str | None = Field(
+        description="`primary_format` as a person reads it, with its extension: `PowerPoint (.pptx)`."
+    )
 
     @classmethod
     def from_column(cls, column: Column) -> "BoardColumnResponse":
@@ -85,6 +97,11 @@ class BoardColumnResponse(BaseModel):
             audience=column.audience,
             gate=column.gate,
             foundation=column.foundation,
+            approver_roles=[
+                RoleRefResponse(key=role.key, label=role.label) for role in column.approver_roles
+            ],
+            primary_format=column.primary_format,
+            primary_format_label=format_label(column.primary_format),
         )
 
 

@@ -8,11 +8,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from gtm_studio.auth.dev_users import load_dev_users
-from gtm_studio.catalog.families import KNOWN_FORMATS
+from gtm_studio.catalog.families import KNOWN_FORMATS, format_label
 from gtm_studio.catalog.loader import load_catalog
 from gtm_studio.catalog.source import check_catalog
 from gtm_studio.domain.catalog import Catalog
 from gtm_studio.domain.identity import SYSTEM_ROLES
+from gtm_studio.domain.planner import plan
+from gtm_studio.domain.readiness import board_columns
 from gtm_studio.settings import REPO_ROOT, Settings
 
 REAL = REPO_ROOT / "gtm_catalog"
@@ -55,6 +57,27 @@ def test_one_asset_decides_the_tier_and_every_tier_plans_it(real: Catalog) -> No
     assert decider.spec.foundation
     for tier in real.tiers.tiers:
         assert decider.spec.key in real.core_assets(tier.key), tier.key
+
+
+def test_the_board_names_each_assets_approvers_and_the_file_it_is_meant_to_be(real: Catalog) -> None:
+    """S46b, on the real catalog: the pitch deck is a PowerPoint that PMM approves, the sales play a Word
+    document that Enablement approves, and the board's columns say so without a second lookup."""
+    labels = {role.key: role.label for role in real.lifecycle.roles}
+    columns = {c.asset_key: c for c in board_columns(real, [plan(real, "t1").items], labels)}
+
+    deck, play = columns["pitch_deck"], columns["sales_play"]
+    assert [r.key for r in deck.approver_roles] == ["pmm"]
+    assert [r.key for r in play.approver_roles] == ["enablement"]
+    assert [r.label for r in deck.approver_roles] == [labels["pmm"]]
+    assert (format_label(deck.primary_format), format_label(play.primary_format)) == (
+        "PowerPoint (.pptx)",
+        "Word (.docx)",
+    )
+    # A planned asset with no asset type yet has neither.
+    undefined = columns["customer_email"]
+    assert undefined.approver_roles == () and undefined.primary_format is None
+    # Everything the catalog defines has a person who can approve it (nothing is left without a reviewer).
+    assert all(c.approver_roles for key, c in columns.items() if key in real.asset_types)
 
 
 def test_every_rubric_checks_grounding_and_external_ones_also_brand_and_compliance(real: Catalog) -> None:

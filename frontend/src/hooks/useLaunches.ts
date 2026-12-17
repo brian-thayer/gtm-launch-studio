@@ -33,12 +33,18 @@ export function useLaunches() {
   });
 }
 
-/** One launch with its members, Aha! names and the warnings about its name. An unknown launch gets a 404. */
-export function useLaunch(id: string) {
+/**
+ * One launch with its members, Aha! names and the warnings about its name. An unknown launch gets a 404. With no
+ * `id` (a solution that is in no launch) nothing is asked.
+ */
+export function useLaunch(id: string | null | undefined) {
   return useQuery({
-    queryKey: launchKey(id),
+    queryKey: launchKey(id ?? ""),
+    enabled: Boolean(id),
     queryFn: async () =>
-      unwrap(await api.GET("/api/launches/{launch_id}", { params: { path: { launch_id: id } } })),
+      unwrap(
+        await api.GET("/api/launches/{launch_id}", { params: { path: { launch_id: id ?? "" } } }),
+      ),
   });
 }
 

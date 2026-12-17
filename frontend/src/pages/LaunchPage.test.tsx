@@ -59,15 +59,17 @@ function openLaunch({
 const manageNote = () => screen.getByText(/Only a launch owner or an administrator can rename/);
 
 describe("LaunchPage", () => {
-  it("shows the launch, its target date and a way back to Home", async () => {
+  it("shows the launch, its target date and a way back to the launches", async () => {
     openLaunch();
 
     expect(await screen.findByRole("heading", { level: 1, name: "R1.2027" })).toBeInTheDocument();
     expect(screen.getByText("The first release of 2027")).toBeInTheDocument();
     expect(screen.getByText("Target date: 1 Mar 2027")).toBeInTheDocument();
+    // "Launches > R1.2027": the first item goes to the launches (Home), the last is the page itself.
     const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
-    expect(within(crumbs).getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
+    expect(within(crumbs).getByRole("link", { name: "Launches" })).toHaveAttribute("href", "/");
     expect(within(crumbs).getByText("R1.2027")).toHaveAttribute("aria-current", "page");
+    expect(within(crumbs).getAllByRole("listitem", { hidden: false })).toHaveLength(2);
   });
 
   it("opens on the Board and keeps the open tab in the URL", async () => {

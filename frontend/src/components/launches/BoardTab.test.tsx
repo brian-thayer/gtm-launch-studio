@@ -3,6 +3,7 @@ import { http, HttpResponse, type HttpHandler } from "msw";
 import { describe, expect, it } from "vitest";
 import type { Me } from "@/api/types";
 import {
+  adminMe,
   boardCell,
   draftSummary,
   emptyBoard,
@@ -13,6 +14,7 @@ import {
   meWith,
   peytonMe,
   priyaMe,
+  viewerMe,
   withCells,
 } from "@/test/fixtures";
 import {
@@ -185,15 +187,123 @@ describe("BoardTab: the grid", () => {
     openBoard();
     const table = await board();
     expect(within(table).getAllByRole("rowheader")).toHaveLength(3);
-    expect(within(table).getByRole("columnheader", { name: "Battlecard" })).toHaveAttribute(
-      "scope",
-      "col",
-    );
+    expect(
+      within(table).getByRole("columnheader", { name: "Battlecard, Approved by Operations" }),
+    ).toHaveAttribute("scope", "col");
     expect(within(table).getByRole("columnheader", { name: "Internal" })).toHaveAttribute(
       "scope",
       "colgroup",
     );
     expect(within(table).getAllByRole("rowheader")[0]).toHaveAttribute("scope", "row");
+  });
+});
+
+describe("BoardTab: who approves what", () => {
+  /** The "Who approves what" list: the role's `li` for each role label. */
+  async function roleLists() {
+    const roles = await screen.findByRole("list", { name: "Approver roles" });
+    const labels = ["Product marketing", "Enablement", "Operations"];
+    return {
+      roles,
+      of: (label: string) => {
+        const item = within(roles)
+          .getAllByRole("listitem")
+          .find((entry) => entry.querySelector("p")?.textContent?.startsWith(label));
+        if (!item) throw new Error(`no role ${label} among ${labels.join(", ")}`);
+        return item;
+      },
+    };
+  }
+  const assetsOf = (item: HTMLElement) =>
+    within(item)
+      .getAllByRole("listitem")
+      .map((entry) => entry.textContent);
+
+  it("lists each approver role with the assets it approves, above the grid, open", async () => {
+    openBoard();
+    const { roles, of } = await roleLists();
+
+    const details = roles.closest("details");
+    expect(details).toHaveAttribute("open");
+    expect(within(details!).getByText("Who approves what")).toBeInTheDocument();
+    // An asset two roles may approve is under both, naming the other; the Webinar has no approver.
+    expect(assetsOf(of("Product marketing"))).toEqual(["Brief", "Datasheet (also Enablement)"]);
+    expect(assetsOf(of("Enablement"))).toEqual(["Datasheet (also Product marketing)"]);
+    expect(assetsOf(of("Operations"))).toEqual(["Battlecard"]);
+    expect(within(roles).queryByText("Webinar")).not.toBeInTheDocument();
+    // It comes before the grid.
+    const table = await board();
+    expect(details!.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it.each([
+    { who: "Priya (Product marketing)", me: priyaMe, mine: ["Product marketing"] },
+    { who: "Peyton (Enablement)", me: peytonMe, mine: ["Enablement"] },
+    { who: "an administrator, who holds no approver role", me: adminMe, mine: [] },
+    { who: "a viewer", me: viewerMe, mine: [] },
+  ])("shows $who the same list and marks only their own roles", async ({ me, mine }) => {
+    openBoard({ me });
+    const { of } = await roleLists();
+
+    for (const label of ["Product marketing", "Enablement", "Operations"]) {
+      const marked = within(of(label)).queryByText("You") !== null;
+      expect(marked, label).toBe(mine.includes(label));
+    }
+    expect(assetsOf(of("Operations"))).toEqual(["Battlecard"]);
+  });
+
+  it("says in each column's tooltip what file it is and who approves it", async () => {
+    openBoard();
+    const table = await board();
+
+    const header = (name: string) => within(table).getByRole("columnheader", { name });
+    expect(header("Brief, Foundation, Approved by Product marketing")).toHaveAttribute(
+      "title",
+      "Deliverable: Markdown (.md). Approved by Product marketing.",
+    );
+    // Either of two roles: "A or B", from the API's labels.
+    expect(header("Datasheet, Approved by Product marketing or Enablement")).toHaveAttribute(
+      "title",
+      "Deliverable: PDF (.pdf). Approved by Product marketing or Enablement.",
+    );
+    expect(header("Battlecard, Approved by Operations")).toHaveAttribute(
+      "title",
+      "Deliverable: PowerPoint (.pptx). Approved by Operations.",
+    );
+  });
+
+  it("leaves a column with no approver and no file as plain text", async () => {
+    openBoard();
+    const table = await board();
+
+    // The Webinar's asset type isn't defined yet: nothing to say, so its name and tooltip are unchanged.
+    const webinar = within(table).getByRole("columnheader", { name: "Webinar" });
+    expect(webinar).not.toHaveAttribute("title");
+    expect(webinar).not.toHaveAttribute("aria-label");
+    expect(webinar).toHaveTextContent("Webinar");
+  });
+
+  it("keeps the header text as it was", async () => {
+    openBoard();
+    const table = await board();
+    const [, columns] = within(table).getAllByRole("row");
+
+    expect(
+      within(columns!)
+        .getAllByRole("columnheader")
+        .map((h) => h.textContent),
+    ).toEqual(["BriefFoundation", "Battlecard", "Datasheet", "Webinar"]);
+  });
+
+  it("shows no list when no asset has an approver", async () => {
+    const unapproved = {
+      ...launchBoard,
+      columns: launchBoard.columns.map((column) => ({ ...column, approver_roles: [] })),
+    };
+    openBoard({ world: launchWorld({ boards: { [launchFixture.id]: unapproved } }) });
+    await board();
+
+    expect(screen.queryByText("Who approves what")).not.toBeInTheDocument();
   });
 });
 

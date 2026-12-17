@@ -229,7 +229,7 @@ class BoardService:
             if (user := users.get(member.user_id)) is not None and user.is_active
             for role in user.roles
         }
-        columns = board_columns(catalog, [entry.items for entry in entries])
+        columns = board_columns(catalog, [entry.items for entry in entries], labels)
         position = {column.asset_key: index for index, column in enumerate(columns)}
         reviewable = reviewable_asset_keys(actor, catalog)
         cells = [

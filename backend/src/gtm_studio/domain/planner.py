@@ -59,7 +59,9 @@ def true_context_keys(facts: Iterable[FactView]) -> frozenset[str]:
 class PlanItem:
     """One asset in the plan. A ``not_defined`` item (its key is in ``tiers.yaml`` but has no asset type
     folder) knows only its key; a ``family_not_supported`` item's output family has no schema yet. ``reason``
-    says why a trigger or an opt-in planned it (a core asset needs none)."""
+    says why a trigger or an opt-in planned it (a core asset needs none). ``primary_format`` is the file the
+    asset is meant to be (the spec's key, such as ``pptx``; None for an undefined type): a screen names it
+    through the format table, which is infrastructure and so not visible here (S46b)."""
 
     asset_key: str
     name: str
@@ -71,6 +73,7 @@ class PlanItem:
     status: PlanStatus
     origin: PlanOrigin = "core"
     reason: str | None = None
+    primary_format: str | None = None
 
 
 @dataclass(frozen=True)
@@ -171,6 +174,7 @@ def _item(
         status=status,
         origin=origin,
         reason=reason,
+        primary_format=spec.primary_format,
     )
 
 

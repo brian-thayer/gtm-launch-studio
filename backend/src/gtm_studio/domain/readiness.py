@@ -250,18 +250,37 @@ def summarize(cells: Iterable[Cell], reviewable: Collection[str] = frozenset()) 
 
 
 @dataclass(frozen=True)
+class RoleRef:
+    key: str
+    label: str
+
+
+@dataclass(frozen=True)
 class Column:
-    """One asset on the board: every solution whose plan has it shares the column."""
+    """One asset on the board: every solution whose plan has it shares the column. ``approver_roles`` is who
+    may approve it (its own override, else its gate's roles), each with the label a person reads; it is empty
+    for an asset type that is not defined yet. ``primary_format`` is the file it is meant to be (the key; the
+    API names it from the format table, S46b)."""
 
     asset_key: str
     name: str
     audience: Literal["internal", "external"] | None
     gate: str | None
     foundation: bool
+    approver_roles: tuple[RoleRef, ...] = ()
+    primary_format: str | None = None
 
     @classmethod
-    def of(cls, item: PlanItem) -> "Column":
-        return cls(item.asset_key, item.name, item.audience, item.gate, item.foundation)
+    def of(cls, item: PlanItem, approver_roles: tuple[RoleRef, ...] = ()) -> "Column":
+        return cls(
+            item.asset_key,
+            item.name,
+            item.audience,
+            item.gate,
+            item.foundation,
+            approver_roles,
+            item.primary_format,
+        )
 
 
 def asset_order(catalog: Catalog) -> list[str]:
@@ -287,9 +306,18 @@ def asset_order(catalog: Catalog) -> list[str]:
     return order
 
 
-def board_columns(catalog: Catalog, plans: Iterable[Iterable[PlanItem]]) -> list[Column]:
+def board_columns(
+    catalog: Catalog,
+    plans: Iterable[Iterable[PlanItem]],
+    role_labels: Mapping[str, str] | None = None,
+) -> list[Column]:
     """The union of the planned items of every solution, in catalog order with the foundation asset first (as
-    in each plan). An asset in some plan with a key the catalog doesn't know sorts last, by key."""
+    in each plan). An asset in some plan with a key the catalog doesn't know sorts last, by key.
+
+    Each column lists who may approve it (``Catalog.approver_roles_for``, empty for an asset type the catalog
+    doesn't define). ``role_labels`` maps a role key to the label a person reads; a role with no label shows
+    its key."""
+    labels = role_labels or {}
     by_key: dict[str, PlanItem] = {}
     for items in plans:
         for item in items:
@@ -299,13 +327,20 @@ def board_columns(catalog: Catalog, plans: Iterable[Iterable[PlanItem]]) -> list
         by_key.values(),
         key=lambda item: (not item.foundation, position.get(item.asset_key, len(position)), item.asset_key),
     )
-    return [Column.of(item) for item in ordered]
-
-
-@dataclass(frozen=True)
-class RoleRef:
-    key: str
-    label: str
+    return [
+        Column.of(
+            item,
+            tuple(
+                RoleRef(role, labels.get(role, role))
+                for role in (
+                    catalog.approver_roles_for(item.asset_key)
+                    if item.asset_key in catalog.asset_types
+                    else ()
+                )
+            ),
+        )
+        for item in ordered
+    ]
 
 
 @dataclass(frozen=True)
