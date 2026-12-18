@@ -16,7 +16,16 @@ from typing import Any
 
 import anthropic
 from anthropic.lib.bedrock import AnthropicBedrock, AnthropicBedrockMantle
-from botocore.exceptions import BotoCoreError
+from botocore.exceptions import (
+    BotoCoreError,
+    CredentialRetrievalError,
+    NoAuthTokenError,
+    NoCredentialsError,
+    PartialCredentialsError,
+    SSOTokenLoadError,
+    TokenRetrievalError,
+    UnauthorizedSSOTokenError,
+)
 from pydantic import BaseModel, ValidationError
 
 from gtm_studio.adapters.llm import BEDROCK_DISABLED
@@ -40,10 +49,29 @@ _REASON_LIMIT = 300
 _MAX_SCHEMA_PROBLEMS = 3
 _CUT_OFF = frozenset({"max_tokens", "model_context_window_exceeded"})
 
+# What a person sees when AWS will not sign the request (S46e). No request data and no secret in it.
+SIGN_IN_MESSAGE = "AWS sign-in is missing or has expired: run `aws sso login`, then try again"
+# botocore's own typed errors for "no credentials" and "the SSO or role token can't be refreshed".
+SIGN_IN_ERRORS = (
+    NoCredentialsError,
+    PartialCredentialsError,
+    CredentialRetrievalError,
+    TokenRetrievalError,
+    SSOTokenLoadError,
+    UnauthorizedSSOTokenError,
+    NoAuthTokenError,
+)
+# The Anthropic SDK raises a bare ``RuntimeError`` with this start when ``boto3`` finds no credentials at all.
+# It has no typed error for it, so this is the one place the adapter reads an SDK message, and
+# ``test_bedrock_adapter.py`` runs the SDK's own signing code to prove the text is still what it is.
+SDK_NO_CREDENTIALS = "Could not resolve AWS credentials"
+
 
 class BedrockLLM:
     """Builds the SDK client on the first call, so importing or constructing this needs no credentials and no
     region. ``sdk_client`` replaces the real one (a test passes a fake with a ``messages`` attribute)."""
+
+    provider = "bedrock"  # what a worker's heartbeat reports (``describe_client``)
 
     def __init__(self, routes: ModelRoutes, settings: Settings, *, sdk_client: Any | None = None) -> None:
         self._routes = routes
@@ -69,6 +97,12 @@ class BedrockLLM:
             raise LLMProviderError(
                 f"Could not reach Bedrock ({type(exc).__name__})", model=route.model
             ) from exc
+        except SIGN_IN_ERRORS as exc:
+            raise LLMProviderError(SIGN_IN_MESSAGE, model=route.model) from exc
+        except RuntimeError as exc:
+            if not str(exc).startswith(SDK_NO_CREDENTIALS):
+                raise
+            raise LLMProviderError(SIGN_IN_MESSAGE, model=route.model) from exc
         except (anthropic.AnthropicError, BotoCoreError) as exc:
             raise LLMProviderError(f"Bedrock call failed ({type(exc).__name__})", model=route.model) from exc
         latency_ms = round((time.perf_counter() - started) * 1000)

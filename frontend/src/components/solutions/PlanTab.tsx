@@ -10,6 +10,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { Job, Plan, PlanItem, Solution } from "@/api/types";
+import { useConfirmModelCalls } from "@/components/llm/ConfirmModelCalls";
+import { ModelCallNote } from "@/components/llm/ModelCallNote";
 import { StatusLabel } from "@/components/StatusLabel";
 import { ErrorAlert, FieldLabel, PermissionNote } from "@/components/solutions/shared";
 import { TierSelect } from "@/components/solutions/TierSelect";
@@ -29,6 +31,7 @@ import { isActive, useAssets, useGenerate, usePlan } from "@/hooks/useGeneration
 import { can, useMe } from "@/hooks/useMe";
 import { useSetOptionalAsset, useSetTier } from "@/hooks/useSolutions";
 import { couldNot, errorMessage } from "@/lib/errors";
+import { plural } from "@/lib/text";
 import { usableTier } from "@/lib/tiers";
 
 const PLAN_STATUS: Record<
@@ -87,6 +90,7 @@ function TierSection({
   const assets = useAssets(solution.id);
   const setTier = useSetTier(solution.id);
   const recommend = useGenerate(solution.id);
+  const { ask, dialog: confirmDialog } = useConfirmModelCalls();
   const [choice, setChoice] = useState<string | null>(null);
   const value = choice ?? solution.tier_key ?? "";
 
@@ -141,9 +145,15 @@ function TierSection({
           // Asking again after an earlier job (done or failed) is a new draft, not the same one back.
           onClick={() =>
             deciderKey &&
-            recommend.mutate({
-              assetKeys: [deciderKey],
-              regenerate: recommendation != null || deciderJob !== undefined,
+            ask({
+              title: "Recommend a tier with Claude?",
+              confirmLabel: "Recommend a tier with Claude",
+              calls: 1,
+              run: () =>
+                recommend.mutate({
+                  assetKeys: [deciderKey],
+                  regenerate: recommendation != null || deciderJob !== undefined,
+                }),
             })
           }
         >
@@ -153,6 +163,8 @@ function TierSection({
       <p id="tier-help" className="text-xs text-muted-foreground">
         The tier decides which assets are planned. Setting it does not start any drafts.
       </p>
+      {canGenerate && deciderKey && <ModelCallNote calls={1} />}
+      {confirmDialog}
       {setTier.isError && <ErrorAlert>{errorMessage(setTier.error, "set tier")}</ErrorAlert>}
       {setTier.isSuccess && (
         <p role="status" className="text-sm">
@@ -227,6 +239,7 @@ function JobCell({
           >
             Retry draft
           </Button>
+          {canGenerate && <ModelCallNote calls={1} />}
         </>
       )}
     </div>
@@ -321,6 +334,7 @@ export function PlanTab({ solution, jobs }: { solution: Solution; jobs: Job[] | 
   const { data: me } = useMe();
   const plan = usePlan(solution.id);
   const generate = useGenerate(solution.id);
+  const { ask, dialog: confirmDialog } = useConfirmModelCalls();
   const canWrite = can(me, "context:write");
   const canGenerate = can(me, "asset:generate");
   const note = permissionNote(canWrite, canGenerate);
@@ -352,6 +366,8 @@ export function PlanTab({ solution, jobs }: { solution: Solution; jobs: Job[] | 
 
   // Only what the card names. Whatever else the backend refuses (no context, nothing to draft) comes back as
   // its own reason in the alert under the button.
+  // The plan's own count of what a plain Generate drafts (planned assets with no draft yet): each is one call.
+  const toDraft = plan.data?.to_draft ?? null;
   const blockedReason = !canGenerate
     ? "You don't have permission to generate drafts."
     : !solution.tier_key
@@ -429,7 +445,13 @@ export function PlanTab({ solution, jobs }: { solution: Solution; jobs: Job[] | 
                           assetName={item.name}
                           noPermissionId={noPermissionId}
                           onRetry={() =>
-                            generate.mutate({ assetKeys: [item.asset_key], regenerate: true })
+                            ask({
+                              title: `Write the ${item.name} draft again with Claude?`,
+                              confirmLabel: "Retry with Claude",
+                              calls: 1,
+                              run: () =>
+                                generate.mutate({ assetKeys: [item.asset_key], regenerate: true }),
+                            })
                           }
                         />
                       </TableCell>
@@ -461,13 +483,25 @@ export function PlanTab({ solution, jobs }: { solution: Solution; jobs: Job[] | 
             disabled={blockedReason !== null || busy}
             aria-describedby="generate-help"
             onClick={() =>
-              generate.mutate(
-                {},
-                {
-                  onSuccess: (queued) =>
-                    setNothingNewFor(queued.jobs.length === 0 ? planSignature : null),
-                },
-              )
+              ask({
+                title:
+                  toDraft === null
+                    ? "Draft the planned assets with Claude?"
+                    : `Draft ${plural(toDraft, "asset")} with Claude?`,
+                confirmLabel:
+                  toDraft === null
+                    ? "Draft with Claude"
+                    : `Draft ${plural(toDraft, "asset")} with Claude`,
+                calls: toDraft,
+                run: () =>
+                  generate.mutate(
+                    {},
+                    {
+                      onSuccess: (queued) =>
+                        setNothingNewFor(queued.jobs.length === 0 ? planSignature : null),
+                    },
+                  ),
+              })
             }
           >
             {busy ? "Generating drafts..." : "Generate drafts"}
@@ -476,6 +510,7 @@ export function PlanTab({ solution, jobs }: { solution: Solution; jobs: Job[] | 
             {blockedReason ??
               "Drafts are written from this solution's context, for the assets that have none yet. To write a draft again, regenerate it from the Drafts tab. Check each one before you use it."}
           </p>
+          {blockedReason === null && <ModelCallNote calls={toDraft} />}
           {generate.isError && (
             <ErrorAlert>{errorMessage(generate.error, "generate drafts")}</ErrorAlert>
           )}
@@ -488,6 +523,7 @@ export function PlanTab({ solution, jobs }: { solution: Solution; jobs: Job[] | 
           </p>
         </div>
       </section>
+      {confirmDialog}
     </div>
   );
 }

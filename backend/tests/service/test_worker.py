@@ -12,6 +12,7 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from gtm_studio.adapters.llm import MockLLM
+from gtm_studio.adapters.llm.bedrock import SIGN_IN_MESSAGE
 from gtm_studio.adapters.llm.mock import default_responder
 from gtm_studio.catalog.source import FileCatalogSource
 from gtm_studio.db.models.asset import AssetVersion
@@ -174,6 +175,24 @@ def test_a_provider_failure_and_a_crash_fail_the_job_without_leaking_text(
     )
     assert (crashed.status, crashed.error) == ("failed", "unexpected ValueError")
     assert drafted.status == "succeeded"
+
+
+def test_an_expired_aws_sign_in_fails_the_job_with_the_plain_message_and_no_secret(
+    queue: Callable[..., tuple[Solution, JobService]], settings: Settings, migrated_engine: Engine, pmm: Actor
+) -> None:
+    """What the adapter raises for a missing or expired sign-in (S46e) is what the person reads on the job."""
+    solution, jobs = queue("tier_big")
+    jobs.enqueue_generation(pmm, solution.id, ["brief"])
+
+    _run(settings, MockLLM.raising(LLMProviderError(SIGN_IN_MESSAGE)))
+
+    [job] = _jobs(migrated_engine)
+    assert (job.status, job.error) == ("failed", f"the model call failed: {SIGN_IN_MESSAGE}")
+    assert "aws sso login" in (job.error or "")
+    with Session(migrated_engine) as session:
+        assert [call.status for call in session.scalars(select(LlmCall))] == [
+            "error"
+        ]  # the cost log says so too
 
 
 def test_start_up_fails_a_job_a_dead_worker_left_running(

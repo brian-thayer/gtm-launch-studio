@@ -52,6 +52,8 @@ catalog_app = typer.Typer(help="The GTM catalog (gtm_catalog/).", no_args_is_hel
 app.add_typer(catalog_app, name="catalog")
 solution_app = typer.Typer(help="Solutions: inspect one, draft an asset (for tuning).", no_args_is_help=True)
 app.add_typer(solution_app, name="solution")
+bedrock_app = typer.Typer(help="Check the real Claude setup (Amazon Bedrock).", no_args_is_help=True)
+app.add_typer(bedrock_app, name="bedrock")
 
 
 @app.callback()
@@ -546,3 +548,36 @@ def solution_generate(
     finally:
         engine.dispose()
     _print_result(result, show_draft=print_draft)
+
+
+# ------------------------------------------------------------------ bedrock
+@bedrock_app.command("check")
+def bedrock_check(
+    call: Annotated[
+        bool,
+        typer.Option(
+            "--call",
+            help="Also make ONE tiny real model call on the writer route. It costs a fraction of a cent.",
+        ),
+    ] = False,
+) -> None:
+    """Check the real Claude setup: provider, routes file, client, region and AWS sign-in.
+
+    Free: it asks AWS only who you are (`sts get-caller-identity`) and prints the role's name, never the
+    account. Set GTM_LLM_PROVIDER=bedrock and GTM_ALLOW_BEDROCK=1 first (and GTM_MODELS_PATH for a private
+    routes file), and run `aws sso login`. Exit 0 when every check passes, 1 otherwise, saying which setting
+    to change.
+    """
+    # Imported here: it loads the AWS and Anthropic SDKs, which no other command needs.
+    from gtm_studio.adapters.llm.preflight import run_preflight
+
+    report = run_preflight(Settings(), call=call)
+    for check in report.checks:
+        typer.echo(f"{'PASS' if check.ok else 'FAIL'}  {check.name}: {check.detail}")
+    if not report.ok:
+        raise typer.Exit(1)
+    typer.echo(
+        "Every check passed, and one real call was made."
+        if report.called
+        else "Every check passed. No model call was made: add --call to make one tiny real call."
+    )

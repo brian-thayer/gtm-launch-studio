@@ -1,6 +1,7 @@
 import { AlertTriangle } from "lucide-react";
 
 import type { LaunchGenerateResult } from "@/api/types";
+import { ModelCallNote } from "@/components/llm/ModelCallNote";
 import { ErrorAlert } from "@/components/solutions/shared";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,6 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useDraftMissing } from "@/hooks/useBoard";
+import { useLlmStatus } from "@/hooks/useLlmStatus";
 import { errorMessage } from "@/lib/errors";
 import { plural } from "@/lib/text";
 
@@ -87,6 +89,7 @@ export function DraftMissingDialog({
   onCloseAutoFocus: (event: Event) => void;
 }) {
   const draft = useDraftMissing(launchId);
+  const real = useLlmStatus().data?.mode === "bedrock";
   const total = preview?.total ?? 0;
   const solutions = Object.keys(preview?.counts_by_solution ?? {}).length;
 
@@ -110,6 +113,7 @@ export function DraftMissingDialog({
             draft, or are being drafted, are left alone.
           </DialogDescription>
         </DialogHeader>
+        <ModelCallNote calls={total} />
         {preview?.capped && (
           <ErrorAlert>
             {plural(total, "draft")} is more than one request can queue. The limit is {preview.cap}.
@@ -131,7 +135,9 @@ export function DraftMissingDialog({
             disabled={draft.isPending || preview?.capped !== false || total === 0}
             onClick={() => draft.mutate({ ...request, dryRun: false }, { onSuccess: onQueued })}
           >
-            {draft.isPending ? "Queuing drafts..." : `Draft ${plural(total, "asset")}`}
+            {draft.isPending
+              ? "Queuing drafts..."
+              : `Draft ${plural(total, "asset")}${real ? " with Claude" : ""}`}
           </Button>
         </DialogFooter>
       </DialogContent>

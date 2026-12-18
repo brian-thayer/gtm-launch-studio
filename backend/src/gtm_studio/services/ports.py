@@ -32,6 +32,7 @@ from gtm_studio.domain.solution import (
     Snapshot,
     Solution,
 )
+from gtm_studio.domain.workers import WorkerBeat, WorkerProvider
 
 
 class IdentityRepository(Protocol):
@@ -164,6 +165,35 @@ class LlmCallRepository(Protocol):
 
     def describe(self, call_ids: Collection[str]) -> dict[str, LlmCallInfo]:
         """The model and prompt hash of each call that exists, by ID (an unknown ID is left out)."""
+        ...
+
+
+class WorkerHeartbeatRepository(Protocol):
+    """The workers' own reports (``worker_heartbeats``, S46e). Operational, so none of it is audited."""
+
+    def beat(
+        self,
+        worker_id: str,
+        provider: WorkerProvider,
+        model_label: str | None,
+        *,
+        started_at: datetime,
+        at: datetime,
+    ) -> None:
+        """Write the worker's row, or refresh it: provider, label and ``last_seen_at`` follow the latest beat,
+        ``started_at`` is kept from the first."""
+        ...
+
+    def all(self) -> list[WorkerBeat]:
+        """Every row, newest report first."""
+        ...
+
+    def remove(self, worker_id: str) -> None:
+        """Delete the worker's row (a clean stop). An unknown ID is nothing."""
+        ...
+
+    def prune_before(self, cutoff: datetime) -> int:
+        """Delete the rows last seen before ``cutoff`` (a killed worker's leftovers) and say how many."""
         ...
 
 
@@ -662,6 +692,9 @@ class UnitOfWork(Protocol):
 
     @property
     def jobs(self) -> JobRepository: ...
+
+    @property
+    def workers(self) -> WorkerHeartbeatRepository: ...
 
     def __enter__(self) -> Self: ...
 

@@ -1,6 +1,6 @@
 # S46e: Real Claude mode: one switch, a preflight, and the UI says when a call costs money
 
-Status: todo
+Status: done (the by-hand real check with the user's AWS sign-in is still to do, see Notes)
 Milestone: ML
 Depends on: S46a
 Human in the loop: yes (the free parts need nobody; checking the real path needs the user's AWS sign-in and their explicit say-so for one small real call, invariant 8)
@@ -42,14 +42,14 @@ Checkpoint L2 needed hand-set environment variables (`GTM_LLM_PROVIDER`, `GTM_AL
 - Migration: `worker_heartbeats`. Default behaviour is unchanged: with no setting the provider is mock and nothing real is called.
 
 ## Acceptance criteria
-- [ ] With the default settings the shell line says mock and every generate action says drafts are placeholder text.
-- [ ] With the worker started in real mode, the shell line names the model and every generate action asks first and names the number of calls. This holds even when the API process itself was started without the setting.
-- [ ] With no worker running, the UI says drafts will wait.
-- [ ] A draft written by the mock says so in the viewer, and one written by a model names it.
-- [ ] `gtm bedrock check` succeeds with working credentials and says which setting is wrong otherwise; it makes no model call unless `--call`.
-- [ ] `scripts/dev.ps1 -Llm bedrock` refuses to start when the check fails, and the real-mode banner and window title appear when it starts. `-Llm mock` (or nothing) starts as before.
-- [ ] An expired AWS sign-in fails a job with the plain message and no secret in it.
-- [ ] No test makes a real call (invariant 8). The one real call the user may approve is `gtm bedrock check --call`.
+- [x] With the default settings the shell line says mock and every generate action says drafts are placeholder text. (`RealMode.test.tsx`; e2e `solution-flow.spec.ts`)
+- [x] With the worker started in real mode, the shell line names the model and every generate action asks first and names the number of calls. This holds even when the API process itself was started without the setting. (`test_a_real_worker_is_bedrock_..._even_though_this_api_runs_the_defaults`, `test_a_worker_built_for_real_calls_reports_it_even_when_the_settings_say_mock`, `RealMode.test.tsx`)
+- [x] With no worker running, the UI says drafts will wait.
+- [x] A draft written by the mock says so in the viewer, and one written by a model names it.
+- [~] `gtm bedrock check` says which setting is wrong otherwise and makes no model call unless `--call` (tested with fake STS and `MockLLM` clients). **Not yet shown to succeed with real credentials: that needs the user.**
+- [~] `scripts/dev.ps1 -Llm bedrock` refuses to start when the check fails, and the real-mode banner and window title appear when it starts. `-Llm mock` (or nothing) starts as before. (Read and parsed, **not run**: starting it in real mode needs the user's AWS sign-in.)
+- [x] An expired AWS sign-in fails a job with the plain message and no secret in it. (`test_bedrock_adapter.py` and `test_worker.py::test_an_expired_aws_sign_in_fails_the_job_...`)
+- [x] No test makes a real call (invariant 8). The one real call the user may approve is `gtm bedrock check --call`: **it has not been made.**
 
 ## Verification
 ```bash
@@ -66,3 +66,25 @@ Then by hand, with the user: `aws sso login`, `powershell -File scripts/dev.ps1 
 - Moving the e2e off the mock.
 
 ## Notes
+**Still to do with the user (not done, nothing real was called):** `aws sso login`, then `powershell -File scripts/dev.ps1 -Llm bedrock` (read the banner, the `gtm-worker (REAL)` window title and the shell line), and, only with the user's explicit say-so, one `GTM_LLM_PROVIDER=bedrock GTM_ALLOW_BEDROCK=1 uv run gtm bedrock check --call` (a few tokens).
+
+**Deviations**
+- `PlanResponse.to_draft` (a required int) was added beyond the card's interface list, so the UI gets the number of calls from the API and computes nothing (`JobService.undrafted_count`). `frontend/openapi.json` and `schema.d.ts` were regenerated.
+- The SDK raises a **bare `RuntimeError("Could not resolve AWS credentials from session")`** when boto3 finds no credentials. The adapter reads that message's start (`SDK_NO_CREDENTIALS`), an exception to "never match error strings". A test runs the SDK's own `get_auth_headers`, so a changed message fails a test. The botocore sign-in errors (`SIGN_IN_ERRORS`) are matched by type.
+- A **401** stays "Bedrock answered 401 (AuthenticationError)": an existing test pins it, and the card only names botocore credential errors. The preflight assumes AWS credentials (an STS identity check), not an API-key mode.
+- The heartbeat is beaten by a **daemon thread every 10 s** (the card said "at most every 10 seconds"), so a model call that takes minutes does not make a working worker look dead. A clean stop deletes the row, and start-up prunes rows older than a day.
+- The shell line is `aria-live="polite"`, not `role="status"`: page tests find the page's status by role and expect one.
+- `LLM_STATUS_POLL_MS` is in `hooks/useLlmStatus.ts`, not `lib/polling.ts`: many tests replace that module with a factory that has only `JOBS_POLL_MS`, and vitest throws on any other export the shell reads.
+- `gtm bedrock check --call` uses the `writer` route (the worker's) and is **not recorded in `llm_calls`**.
+- `-Llm mock` sets `GTM_LLM_PROVIDER=mock` and removes `GTM_ALLOW_BEDROCK` explicitly, so a variable left in the user's shell cannot start a real run without the banner.
+- When the model status is not known (still loading, or could not be read), a generate action **asks first** as if real (reviewer nit, fixed): not knowing counts as real, as in the backend.
+
+**Follow-ups**
+- One table for the status hints: `adapters/llm/preflight.py` `_HINTS` repeats `scripts/smoke_bedrock.py`'s.
+- The preflight's AWS identity check covers credentials, not an API key (bearer token) set-up.
+- A real action asks only when `calls` is not 0, and the count comes from the cached plan's `to_draft`, which may be up to 30 s old (the default `staleTime`): refetch the plan when the Generate button is pressed, or ask whenever the mode is real.
+- `GET .../plan` calls two service methods (`plan_for`, then `undrafted_count`), so two units of work: one `JobService` method returning both would keep the router thinner.
+- Dollar cost is S29b's: this step says only that a call costs money.
+- The launch dialogs ("Draft missing assets", "Update drafts") note the mode but `mode === "bedrock"` only changes their button; a `mixed` worker shows the warning note and the plain button.
+- Reviewer nits fixed: the preflight now hides an assumed role's session name (an SSO session is often an email) as well as the account ID; `dev.ps1` warns when `-Models` is given without `-Llm bedrock`; a job-level test feeds the sign-in message through the worker; a comment named a test file that does not exist.
+- The e2e `solution-flow.spec.ts` had a race (its "N/M drafts ready" check matched "0/22", then `count()` did not wait for the tabs): it now waits for "N/N" and `toHaveCount(N)`. It still must run on a fresh database (`--repeat-each` shares one and fails at "Note added").

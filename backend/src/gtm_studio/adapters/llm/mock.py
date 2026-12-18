@@ -14,13 +14,13 @@ from pydantic import BaseModel
 
 from gtm_studio.domain.llm import (
     FACT_ID_PATTERN,
+    MOCK_MODEL,
     GenerationRequest,
     LLMError,
     LLMResult,
     Usage,
 )
 
-MOCK_MODEL = "mock"
 MAX_CITED_FACTS = 2
 _MAX_DEPTH = 24  # a schema nested deeper than this is recursive, and no finite instance is "minimal"
 
@@ -46,6 +46,8 @@ class MockLLM:
 
     Token counts are a deterministic estimate (four characters a token), so a test can rely on them.
     """
+
+    provider = "mock"  # what a worker's heartbeat reports (``describe_client``)
 
     def __init__(self, responder: Responder | Sequence[Canned] | None = None) -> None:
         self.calls: list[GenerationRequest] = []

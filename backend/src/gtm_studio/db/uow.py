@@ -15,6 +15,7 @@ from gtm_studio.db.repositories.launch import SqlLaunchRepository
 from gtm_studio.db.repositories.llm import SqlLlmCallRepository
 from gtm_studio.db.repositories.review import SqlReviewRepository
 from gtm_studio.db.repositories.solution import SqlContextRepository, SqlSolutionRepository
+from gtm_studio.db.repositories.worker import SqlWorkerHeartbeatRepository
 
 
 class SqlUnitOfWork:
@@ -25,7 +26,7 @@ class SqlUnitOfWork:
 
     Repositories and the audit log are built over ``session`` and exposed as properties (``identity``,
     ``audit``, ``llm_calls``, ``solutions``, ``launches``, ``context``, ``aha_uploads``, ``aha_imports``,
-    ``assets``, ``reviews``, ``deferrals``, ``jobs``), so an
+    ``assets``, ``reviews``, ``deferrals``, ``jobs``, ``workers``), so an
     audit event commits or rolls back with the change it records. Not reusable while entered, and not
     thread-safe: make one per use case through a ``UnitOfWorkFactory``.
     """
@@ -87,6 +88,10 @@ class SqlUnitOfWork:
     @property
     def jobs(self) -> SqlJobRepository:
         return SqlJobRepository(self.session)
+
+    @property
+    def workers(self) -> SqlWorkerHeartbeatRepository:
+        return SqlWorkerHeartbeatRepository(self.session)
 
     def __enter__(self) -> Self:
         if self._session is not None:

@@ -49,6 +49,7 @@ import type {
   Source,
   TierSummary,
   UserEntry,
+  WrittenBy,
 } from "@/api/types";
 
 /** `GET /api/branding` with no catalog theme: the default every test gets (`server.ts`). */
@@ -425,11 +426,13 @@ export const noTierPlan: Plan = {
   tier_key: null,
   items: [planItem("classify", "Classify", "plannable")],
   available_later: [],
+  to_draft: 0,
 };
 
 /** A tier's plan with one asset in each state a row can show. */
 export const tierPlan: Plan = {
   tier_key: "tier_big",
+  to_draft: 2,
   items: [
     planItem("brief", "Brief", "plannable"),
     planItem("classify", "Classify", "plannable"),
@@ -468,6 +471,9 @@ export const job = (
   version: status === "succeeded" ? 1 : null,
   ...overrides,
 });
+
+/** Who wrote a draft in the fixtures: the mock, as the API says it for a placeholder draft. */
+export const MOCK_WRITTEN_BY: WrittenBy = { kind: "mock", label: "mock" };
 
 export const draftSummary = (
   asset_key: string,
@@ -529,7 +535,9 @@ export const draftSummary = (
       review_state: "ready_for_review",
       reviewed_by: null,
       reviewed_at: null,
+      written_by: MOCK_WRITTEN_BY,
     },
+    written_by: MOCK_WRITTEN_BY,
     ...overrides,
   };
 };

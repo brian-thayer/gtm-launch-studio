@@ -23,6 +23,7 @@ from typing import Any
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from gtm_studio.domain.errors import DomainError
+from gtm_studio.domain.llm import public_model_label
 from gtm_studio.domain.pack import PackAsset, PackContents, PackFormats, PackMissing
 from gtm_studio.domain.solution import slugify
 from gtm_studio.render.model import Rendered, RenderInput, Theme
@@ -32,18 +33,11 @@ ZIP_TYPE = "application/zip"
 MANIFEST = "manifest.json"
 _FALLBACK_FOLDER = "solution"
 _UNSAFE = re.compile(r"[^a-z0-9-]+")
-_ACCOUNT_ID = re.compile(r"(?<=:)\d{12}(?=:)")  # the account part of an ARN
 
 
 def _file_stem(asset_key: str) -> str:
     """An asset type's key as a file name: the same characters as the folder, so no key can make a path."""
     return _UNSAFE.sub("-", asset_key.lower().replace("_", "-")).strip("-") or "asset"
-
-
-def _public_model(model: str | None) -> str | None:
-    """The model as the manifest shows it. A route that names an inference-profile ARN holds the AWS account
-    ID, and a pack is meant to be passed around, so the account part is masked."""
-    return _ACCOUNT_ID.sub("************", model) if model else model
 
 
 def pack_folder(solution_name: str) -> str:
@@ -128,7 +122,7 @@ def _asset_entry(asset: PackAsset, files: list[str], not_rendered: list[dict[str
         "snapshot_hash": version.snapshot_hash,
         "catalog_version_hash": version.catalog_version_hash,
         "generated_at": version.created_at.isoformat(),
-        "model": _public_model(asset.model),
+        "model": public_model_label(asset.model),
         "prompt_hash": asset.prompt_hash,
         "freshness": asdict(asset.freshness),
         "checks": asdict(asset.checks),

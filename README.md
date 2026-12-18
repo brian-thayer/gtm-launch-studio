@@ -122,7 +122,7 @@ Configuration comes from `GTM_*` environment variables, or from a git-ignored `b
 | `GTM_STORAGE_DIR` | `<repo>/storage` | Local runtime data. |
 | `GTM_CATALOG_DIR` | `<repo>/gtm_catalog` | The GTM framework as data. A relative value resolves against the repo root (for example `fixtures/demo/catalog`). The `--path` option of `gtm catalog` commands is different: it resolves against the working directory. |
 | `GTM_CONFIG_DIR` | `<repo>/config` | App configuration (dev users, model routes, pricing). |
-| `GTM_LLM_PROVIDER` | `mock` | `mock` or `bedrock`. `bedrock` also needs `GTM_ALLOW_BEDROCK=1`, and reads the model routes from `config/models.yaml`. |
+| `GTM_LLM_PROVIDER` | `mock` | `mock` or `bedrock`. `bedrock` also needs `GTM_ALLOW_BEDROCK=1`, and reads the model routes from `config/models.yaml`. `scripts/dev.ps1 -Llm bedrock` sets both for the API and worker windows and runs `gtm bedrock check` first (see "Use real Claude" below). |
 | `GTM_ALLOW_BEDROCK` | `false` | Bedrock calls cost money. Leave off unless you have decided to run them: with it off, `bedrock` is refused when the client is built. AWS credentials are never a `GTM_` setting; they come from the standard AWS chain (environment, profile or role). |
 | `GTM_AWS_REGION` | unset | Region for Bedrock, used when `config/models.yaml` has no `region` (one there wins). |
 | `GTM_MODELS_PATH` | `models.yaml` in `GTM_CONFIG_DIR` | The model routes file: which Bedrock model or inference-profile ARN answers each route (`writer`, `smoke`) and its `max_tokens` ceiling. A relative value resolves against the repo root. |
@@ -168,3 +168,15 @@ powershell -File scripts/dev.ps1 -Catalog fixtures/demo/catalog   # pick the cat
 ```
 
 It refuses to start if ports 8000 or 5173 are in use, migrates the database and seeds the demo users, waits until the frontend can reach the API, then prints the URLs. Open http://localhost:5173 and pick a demo user on the login page; the home page then shows an "API: ok" badge when the whole chain works. `uv` doesn't have to be on PATH: the script finds it in `%APPDATA%\Python\Python3*\Scripts`.
+
+### Use real Claude (Amazon Bedrock)
+
+The worker writes **mock** drafts (placeholder text, free) unless you start the stack in real mode. Real mode **costs money**. Sign in to AWS first, then add `-Llm bedrock`:
+
+```powershell
+aws sso login
+powershell -File scripts/dev.ps1 -Llm bedrock                                   # real Claude
+powershell -File scripts/dev.ps1 -Llm bedrock -Models storage/models.local.yaml # your own routes file
+```
+
+The script sets `GTM_LLM_PROVIDER=bedrock` and `GTM_ALLOW_BEDROCK=1` for the API and worker windows, runs the free preflight `uv run gtm bedrock check` (no model call, no account ID printed) and stops if it fails, names the setting to change, prints "REAL MODE: drafting calls Claude on Amazon Bedrock and costs money" and titles the worker window `gtm-worker (REAL)`. The app shows the mode under its menu, asks before each action that queues model calls, and says "Written by {model}" on each real draft. `uv run gtm bedrock check --call` makes one tiny real call; run it only when you mean to spend. Stop and start again without `-Llm` to return to mock. The steps are in `docs/running-the-app.md`.

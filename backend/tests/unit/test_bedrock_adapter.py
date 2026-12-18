@@ -8,12 +8,21 @@ from typing import Any, Self
 import anthropic
 import httpx2
 import pytest
-from botocore.exceptions import NoCredentialsError
+from anthropic.lib.aws import _auth as aws_auth  # pyright: ignore[reportPrivateUsage]
+from botocore.exceptions import (
+    CredentialRetrievalError,
+    NoAuthTokenError,
+    NoCredentialsError,
+    PartialCredentialsError,
+    SSOTokenLoadError,
+    TokenRetrievalError,
+    UnauthorizedSSOTokenError,
+)
 from pydantic import BaseModel
 
 from gtm_studio.adapters.llm import BEDROCK_DISABLED
 from gtm_studio.adapters.llm import bedrock as bedrock_module
-from gtm_studio.adapters.llm.bedrock import BedrockLLM
+from gtm_studio.adapters.llm.bedrock import SDK_NO_CREDENTIALS, SIGN_IN_MESSAGE, BedrockLLM
 from gtm_studio.adapters.llm.routes import ModelRoute, ModelRoutes
 from gtm_studio.domain.llm import (
     GenerationRequest,
@@ -301,8 +310,82 @@ def test_an_aws_credentials_problem_becomes_a_provider_error() -> None:
     with pytest.raises(LLMProviderError) as caught:
         _llm(FakeSdk(NoCredentialsError())).generate(_request())
 
-    assert "NoCredentialsError" in caught.value.message
+    assert caught.value.message == SIGN_IN_MESSAGE
     assert "Unable to locate credentials" not in caught.value.message
+
+
+# ------------------------------------------------------------- a missing or expired AWS sign-in (S46e)
+@pytest.mark.parametrize(
+    "error",
+    [
+        NoCredentialsError(),
+        PartialCredentialsError(provider="env", cred_var="AWS_SECRET_ACCESS_KEY"),
+        CredentialRetrievalError(provider="sso", error_msg="the SSO session has expired"),
+        TokenRetrievalError(provider="sso", error_msg="the SSO token has expired"),
+        SSOTokenLoadError(error_msg="the SSO token file is missing"),
+        UnauthorizedSSOTokenError(),
+        NoAuthTokenError(),
+    ],
+    ids=lambda error: type(error).__name__,
+)
+def test_a_missing_or_expired_sign_in_gets_one_plain_message_with_no_secret_in_it(
+    error: Exception,
+) -> None:
+    with pytest.raises(LLMProviderError) as caught:
+        _llm(FakeSdk(error)).generate(_request())
+
+    assert caught.value.message == SIGN_IN_MESSAGE
+    assert "aws sso login" in caught.value.message
+    assert PROMPT_MARKER not in caught.value.message
+    assert caught.value.model == "anthropic.claude-sonnet-test"
+    assert isinstance(caught.value.__cause__, type(error))
+
+
+def test_an_http_status_answer_is_not_a_sign_in_problem_even_a_403() -> None:
+    with pytest.raises(LLMProviderError) as caught:
+        _llm(FakeSdk(_status_error(anthropic.PermissionDeniedError, 403, "not allowed"))).generate(_request())
+
+    assert caught.value.message != SIGN_IN_MESSAGE
+    assert "403" in caught.value.message
+
+
+def test_the_sdks_no_credentials_error_is_a_sign_in_problem_and_any_other_runtime_error_is_not() -> None:
+    no_credentials = RuntimeError(f"{SDK_NO_CREDENTIALS} from session")
+    with pytest.raises(LLMProviderError) as caught:
+        _llm(FakeSdk(no_credentials)).generate(_request())
+    assert caught.value.message == SIGN_IN_MESSAGE
+
+    with pytest.raises(RuntimeError, match="something else"):  # a bug is not dressed up as a sign-in problem
+        _llm(FakeSdk(RuntimeError("something else"))).generate(_request())
+
+
+def test_the_anthropic_sdk_still_says_what_the_adapter_listens_for(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The SDK has no typed error for "no credentials": it raises a bare ``RuntimeError``. Run its own signing
+    code with a session that finds none, so a new SDK that rewords it fails here, not in front of a user."""
+
+    class NoCredentialsSession:
+        region_name = "us-east-1"
+
+        def get_credentials(self) -> None:
+            return None
+
+    monkeypatch.setattr(aws_auth, "_get_session", lambda **_kwargs: NoCredentialsSession())
+
+    with pytest.raises(RuntimeError) as caught:
+        aws_auth.get_auth_headers(
+            method="POST",
+            url="https://bedrock-mantle.us-east-1.api.aws/anthropic/v1/messages",
+            headers=httpx2.Headers({}),
+            aws_access_key=None,
+            aws_secret_key=None,
+            aws_session_token=None,
+            region="us-east-1",
+            profile=None,
+            data=b"{}",
+            service_name="bedrock-mantle",
+        )
+
+    assert str(caught.value).startswith(SDK_NO_CREDENTIALS)
 
 
 # ------------------------------------------------------------------------------- the guards

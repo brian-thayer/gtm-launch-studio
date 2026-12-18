@@ -95,7 +95,7 @@ def test_a_fresh_database_is_not_migrated_and_asking_does_not_create_it(
 
 
 def test_upgrade_creates_app_meta_with_an_install_id(settings: Settings, migrated_engine: Engine) -> None:
-    assert migrate.current(settings) == "0016_freshness_actions" == migrate.head(settings)
+    assert migrate.current(settings) == "0017_worker_heartbeats" == migrate.head(settings)
     assert {
         "app_meta",
         "alembic_version",
@@ -108,10 +108,39 @@ def test_upgrade_creates_app_meta_with_an_install_id(settings: Settings, migrate
         "launches",
         "launch_members",
         "launch_aliases",
+        "worker_heartbeats",
     } <= _tables(migrated_engine)
     with Session(migrated_engine) as session:
         install_id = session.scalars(select(AppMeta.value).where(AppMeta.key == INSTALL_ID_KEY)).one()
     assert uuid.UUID(install_id).version == 4
+
+
+def test_a_database_at_0016_upgrades_to_0017_and_gains_an_empty_worker_table(settings: Settings) -> None:
+    migrate.upgrade(settings, "0016_freshness_actions")
+    engine = make_engine(settings)
+    try:
+        assert "worker_heartbeats" not in _tables(engine)
+
+        migrate.upgrade(settings)
+
+        assert migrate.current(settings) == "0017_worker_heartbeats"
+        assert "worker_heartbeats" in _tables(engine)
+        with engine.connect() as connection:
+            assert connection.execute(text("SELECT count(*) FROM worker_heartbeats")).scalar() == 0
+        columns = {column["name"] for column in inspect(engine).get_columns("worker_heartbeats")}
+        assert {"worker_id", "started_at", "last_seen_at", "provider", "model_label"} <= columns
+        # One row per worker process: a second row for the same worker is refused.
+        insert = (
+            "INSERT INTO worker_heartbeats (id, worker_id, started_at, last_seen_at, provider, created_at, "
+            "updated_at) VALUES (:id, 'w-1', '2026-12-18 09:00:00', '2026-12-18 09:00:00', 'mock', "
+            "'2026-12-18 09:00:00', '2026-12-18 09:00:00')"
+        )
+        with engine.begin() as connection:
+            connection.execute(text(insert), {"id": "row-1"})
+        with engine.begin() as connection, pytest.raises(DBAPIError):
+            connection.execute(text(insert), {"id": "row-2"})
+    finally:
+        engine.dispose()
 
 
 def test_upgrade_is_idempotent_and_keeps_the_install_id(settings: Settings, migrated_engine: Engine) -> None:
@@ -320,7 +349,7 @@ def test_a_database_at_0011_upgrades_to_0012_and_its_solutions_stay_in_no_launch
 
         migrate.upgrade(settings)
 
-        assert migrate.current(settings) == "0016_freshness_actions"
+        assert migrate.current(settings) == "0017_worker_heartbeats"
         with engine.connect() as connection:
             assert connection.execute(text("SELECT count(*) FROM solutions")).scalar() == 1  # (0013 keeps it)
             assert connection.execute(text("SELECT id, launch_id FROM solutions")).all() == [
@@ -376,7 +405,7 @@ def test_a_database_at_0012_upgrades_to_0013_and_its_solutions_have_no_aha_ids(s
 
         migrate.upgrade(settings)
 
-        assert migrate.current(settings) == "0016_freshness_actions"
+        assert migrate.current(settings) == "0017_worker_heartbeats"
         with engine.connect() as connection:
             assert connection.execute(
                 text("SELECT id, aha_solution_id, aha_reference FROM solutions")
@@ -426,7 +455,7 @@ def test_a_database_at_0013_upgrades_to_0014_and_its_facts_are_not_retired(setti
 
         migrate.upgrade(settings)
 
-        assert migrate.current(settings) == "0016_freshness_actions"
+        assert migrate.current(settings) == "0017_worker_heartbeats"
         with engine.connect() as connection:
             assert connection.execute(text("SELECT id, import_id FROM context_sources")).all() == [
                 (source_id, None)
@@ -495,7 +524,7 @@ def test_a_database_at_0015_upgrades_to_0016_and_its_reviews_stay_append_only(se
 
         migrate.upgrade(settings)
 
-        assert migrate.current(settings) == "0016_freshness_actions"
+        assert migrate.current(settings) == "0017_worker_heartbeats"
         with engine.connect() as connection:
             assert connection.execute(
                 text("SELECT id, decision, baseline_snapshot_id, baseline_tier_key FROM asset_reviews")

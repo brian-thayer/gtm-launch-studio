@@ -451,6 +451,17 @@
           "version_count": {
             "title": "Version Count",
             "type": "integer"
+          },
+          "written_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WrittenByResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who wrote the latest version."
           }
         },
         "required": [
@@ -468,6 +479,7 @@
           "review_state",
           "reviewed_by",
           "reviewed_at",
+          "written_by",
           "approver_roles",
           "can_review"
         ],
@@ -3843,6 +3855,53 @@
         "title": "LaunchRowResponse",
         "type": "object"
       },
+      "LlmStatusResponse": {
+        "properties": {
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the newest worker reported in. With `none`, when one last did; null if none ever has.",
+            "title": "Last Seen At"
+          },
+          "mode": {
+            "description": "What a draft queued now would use, as the running worker reports it. `mock`: placeholder text, free. `bedrock`: Claude on Amazon Bedrock, which costs money. `none`: no worker is running, so queued drafts wait. `mixed`: the running workers disagree.",
+            "enum": [
+              "mock",
+              "bedrock",
+              "none",
+              "mixed"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "model_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The writer's model when `mode` is `bedrock` (an account ID in an ARN is masked). Null otherwise.",
+            "title": "Model Label"
+          }
+        },
+        "required": [
+          "mode",
+          "model_label",
+          "last_seen_at"
+        ],
+        "title": "LlmStatusResponse",
+        "type": "object"
+      },
       "MatrixGateOut": {
         "properties": {
           "key": {
@@ -4527,12 +4586,18 @@
               }
             ],
             "title": "Tier Key"
+          },
+          "to_draft": {
+            "description": "How many drafts a plain Generate (no asset named) would queue now: the plannable assets that have no draft yet. Each is one model call. 0 when no tier is set.",
+            "title": "To Draft",
+            "type": "integer"
           }
         },
         "required": [
           "tier_key",
           "items",
-          "available_later"
+          "available_later",
+          "to_draft"
         ],
         "title": "PlanResponse",
         "type": "object"
@@ -6204,6 +6269,17 @@
           "version": {
             "title": "Version",
             "type": "integer"
+          },
+          "written_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WrittenByResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who wrote this version: the mock (placeholder text) or a named model. Null when no model call was logged for it."
           }
         },
         "required": [
@@ -6217,7 +6293,8 @@
           "missing_inputs",
           "review_state",
           "reviewed_by",
-          "reviewed_at"
+          "reviewed_at",
+          "written_by"
         ],
         "title": "VersionSummaryResponse",
         "type": "object"
@@ -6353,6 +6430,30 @@
           }
         },
         "title": "VisualUi",
+        "type": "object"
+      },
+      "WrittenByResponse": {
+        "properties": {
+          "kind": {
+            "description": "`mock`: placeholder text from the mock model. `model`: a real model wrote it.",
+            "enum": [
+              "mock",
+              "model"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "description": "The model's name (an account ID in an ARN is masked), or `mock`.",
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "label"
+        ],
+        "title": "WrittenByResponse",
         "type": "object"
       }
     }
@@ -8540,6 +8641,28 @@
         "summary": "Create Solution",
         "tags": [
           "launches"
+        ]
+      }
+    },
+    "/api/llm/status": {
+      "get": {
+        "description": "Which model drafting will use: `mock`, `bedrock` (a real call that costs money), `none` (no worker is\nrunning, so drafts wait in the queue) or `mixed`. Any signed-in person may ask.",
+        "operationId": "llm_get_llm_status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LlmStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Llm Status",
+        "tags": [
+          "llm"
         ]
       }
     },

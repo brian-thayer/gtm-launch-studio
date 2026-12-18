@@ -52,6 +52,17 @@ class JobService:
         ``ConflictError`` when the solution's tier is no longer in the loaded catalog."""
         return self._plan(self._solution(solution_id))
 
+    def undrafted_count(self, solution_id: str, plan: Plan) -> int:
+        """How many drafts a plain ``enqueue_generation`` (no ``asset_keys``, no ``regenerate``) would queue
+        for ``plan`` now: its plannable assets that have no draft yet, whatever tier or facts a draft was
+        written for. 0 with no tier (a plain request is refused then). It is what a screen names before it
+        asks, so the UI never works the rule out for itself (S46e)."""
+        if plan.tier_key is None:
+            return 0
+        with self._uow_factory() as uow:
+            drafted = uow.assets.drafted_asset_keys(solution_id)
+        return sum(1 for item in plan.plannable if item.asset_key not in drafted)
+
     def latest_jobs(self, solution_id: str) -> list[JobView]:
         """The newest job of each asset, newest first. ``NotFoundError`` for an unknown solution."""
         self._solution(solution_id)

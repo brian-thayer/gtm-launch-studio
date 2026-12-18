@@ -6,16 +6,20 @@ import {
   Copy,
   Download,
   FileWarning,
+  FlaskConical,
   MessageSquareMore,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   type LucideIcon,
 } from "lucide-react";
-import type { AssetDetail, AssetSummary, Fact, Job, Solution } from "@/api/types";
+import type { AssetDetail, AssetSummary, Fact, Job, Solution, WrittenBy } from "@/api/types";
 import { FreshnessPanel } from "@/components/drafts/FreshnessPanel";
 import { ReviewPanel } from "@/components/drafts/ReviewPanel";
 import { TierRecommendationPanel } from "@/components/drafts/TierRecommendationPanel";
 import { CompareVersions } from "@/components/drafts/VersionCompare";
+import { ModelCallNote } from "@/components/llm/ModelCallNote";
+import { useConfirmModelCalls } from "@/components/llm/ConfirmModelCalls";
 import { Markdown } from "@/components/Markdown";
 import { ErrorAlert, PermissionNote } from "@/components/solutions/shared";
 import { Badge } from "@/components/ui/badge";
@@ -55,6 +59,24 @@ const COPIED_MS = 4000;
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/**
+ * Who wrote this version (S46e): the mock's placeholder text, or a named model. An icon and words, so a mock
+ * draft is never taken for a real one. The API says which; null (no model call was logged) shows nothing.
+ */
+function WrittenByBadge({ writtenBy }: { writtenBy: WrittenBy }) {
+  return writtenBy.kind === "mock" ? (
+    <Badge variant="outline">
+      <FlaskConical aria-hidden />
+      Mock draft: placeholder text, not written by a model
+    </Badge>
+  ) : (
+    <Badge variant="outline">
+      <Sparkles aria-hidden />
+      Written by {writtenBy.label}
+    </Badge>
+  );
+}
 
 /** A check result: text with an icon, never colour alone. */
 function CheckBadge({ ok, children }: { ok: boolean; children: ReactNode }) {
@@ -368,6 +390,7 @@ export function DraftViewer({
   const asset = useAsset(solution.id, assetKey);
   const facts = useFacts(solution.id);
   const generate = useGenerate(solution.id);
+  const { ask, dialog: confirmDialog } = useConfirmModelCalls();
   const download = useDownloadDraft();
   const { tierLabel } = useTiers();
   const [copied, setCopied] = useState<"copied" | "failed" | null>(null);
@@ -393,6 +416,14 @@ export function DraftViewer({
     detail.asset.primary_format !== null &&
     detail.asset.primary_format_label !== null &&
     detail.asset.renderable_formats.includes(detail.asset.primary_format);
+  // Writing a new version is one model call: in real mode the person is asked first (S46e).
+  const regenerate = (title: string, confirmLabel: string) =>
+    ask({
+      title,
+      confirmLabel,
+      calls: 1,
+      run: () => generate.mutate({ assetKeys: [assetKey], regenerate: true }),
+    });
   // `navigator.clipboard` is missing outside a secure context (plain HTTP on a hosted address).
   const copy = () => {
     setCopied(null);
@@ -423,6 +454,7 @@ export function DraftViewer({
             {latest.tier_key ? `Tier: ${tierLabel(latest.tier_key)}` : "No tier"}
           </Badge>
           <Badge variant="outline">Version {latest.version}</Badge>
+          {latest.written_by && <WrittenByBadge writtenBy={latest.written_by} />}
           {badge && (
             <Badge variant="outline">
               <RefreshCw aria-hidden />
@@ -442,7 +474,9 @@ export function DraftViewer({
             variant="outline"
             disabled={!canGenerate || generate.isPending || drafting}
             aria-describedby={canGenerate ? undefined : ids("permission")}
-            onClick={() => generate.mutate({ assetKeys: [assetKey], regenerate: true })}
+            onClick={() =>
+              regenerate("Write this draft again with Claude?", "Regenerate with Claude")
+            }
           >
             <RefreshCw aria-hidden />
             {generate.isPending || drafting ? "Regenerating draft..." : "Regenerate draft"}
@@ -461,6 +495,7 @@ export function DraftViewer({
         {!canGenerate && (
           <PermissionNote id={ids("permission")}>{NO_GENERATE_PERMISSION}</PermissionNote>
         )}
+        {canGenerate && <ModelCallNote calls={1} />}
         <p role="status" className="text-sm">
           {copied === "copied" ? "Copied to clipboard" : ""}
         </p>
@@ -492,7 +527,7 @@ export function DraftViewer({
         asset={detail.asset}
         drafting={drafting}
         updating={generate.isPending}
-        onUpdate={() => generate.mutate({ assetKeys: [assetKey], regenerate: true })}
+        onUpdate={() => regenerate("Update this draft with Claude?", "Update with Claude")}
         idPrefix={`draft-${assetKey}`}
       />
 
@@ -542,6 +577,7 @@ export function DraftViewer({
       {detail.older_versions.length > 0 && detail.asset.renderable_formats.includes("md") && (
         <CompareVersions key={`compare-${latest.id}`} detail={detail} headingId={ids("compare")} />
       )}
+      {confirmDialog}
     </article>
   );
 }

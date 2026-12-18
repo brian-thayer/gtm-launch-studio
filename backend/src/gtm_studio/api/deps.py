@@ -29,6 +29,7 @@ from gtm_studio.services.packs import PackService
 from gtm_studio.services.ports import LLMClient, UnitOfWorkFactory
 from gtm_studio.services.reviews import ReviewService
 from gtm_studio.services.solutions import SolutionService
+from gtm_studio.services.workers import WorkerStatus
 from gtm_studio.settings import Settings
 
 
@@ -37,6 +38,17 @@ def get_settings(request: Request) -> Settings:
     ``app.dependency_overrides``."""
     settings: Settings = request.app.state.settings
     return settings
+
+
+def get_worker_status(
+    uow_factory: Annotated[UnitOfWorkFactory, Depends(get_uow_factory)],
+) -> WorkerStatus:
+    """What the workers say they are doing (S46e). Read from their heartbeat rows, never from the API's own
+    settings: the worker is another process and may have been started differently."""
+    return WorkerStatus(uow_factory)
+
+
+WorkerStatusDep = Annotated[WorkerStatus, Depends(get_worker_status)]
 
 
 def get_activity_service(

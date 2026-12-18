@@ -19,6 +19,7 @@ from gtm_studio.domain.drafting import TierRecommendation
 from gtm_studio.domain.errors import NotFoundError
 from gtm_studio.domain.freshness import FreshnessSummary
 from gtm_studio.domain.identity import Actor, can_approve
+from gtm_studio.domain.llm import WrittenBy, written_by
 from gtm_studio.domain.readiness import RoleRef
 from gtm_studio.domain.review import (
     DECISIONS_OPEN_TO_A_REVIEWER,
@@ -44,6 +45,8 @@ class VersionSummary:
     checks: ChecksSummary
     missing_inputs: int
     review: ReviewStamp = field(default_factory=ReviewStamp)
+    # Who wrote it (S46e): the mock or a named model; None when no call was logged for it.
+    written_by: WrittenBy | None = None
 
     @property
     def review_state(self) -> ReviewState:
@@ -78,6 +81,10 @@ class AssetSummary:
     def review_state(self) -> ReviewState:
         """The latest version's review: what the asset is, as far as its reviewers are concerned."""
         return self.latest.review_state
+
+    @property
+    def written_by(self) -> WrittenBy | None:
+        return self.latest.written_by
 
     @property
     def reviewed_by(self) -> PersonRef | None:
@@ -168,9 +175,13 @@ class DraftService:
             versions = uow.assets.list_versions(solution_id)
             stamps = review_stamps(uow, [version.id for version in versions])
             labels = role_labels_by_key(uow)
+            calls = uow.llm_calls.describe({v.llm_call_id for v in versions if v.llm_call_id})
         # Measured against the context as it is now, with the shared competitor profile in it when the
         # solution's plan needs it: editing the profile changes a draft that cited it.
-        return _Read(versions, self._freshness.for_versions(versions), stamps, labels)
+        authors = {
+            v.id: written_by(calls[v.llm_call_id].model) if v.llm_call_id in calls else None for v in versions
+        }
+        return _Read(versions, self._freshness.for_versions(versions), stamps, labels, authors)
 
     def _summary(self, group: list[AssetVersionView], read: "_Read", actor: Actor | None) -> AssetSummary:
         latest = group[-1]
@@ -204,6 +215,7 @@ class _Read:
     measured: dict[str, Measured]
     stamps: dict[str, ReviewStamp]
     labels: dict[str, str]
+    authors: dict[str, WrittenBy | None]
 
 
 def _version_summary(version: AssetVersionView, read: _Read) -> VersionSummary:
@@ -218,6 +230,7 @@ def _version_summary(version: AssetVersionView, read: _Read) -> VersionSummary:
         checks=summarize_checks(version.checks),
         missing_inputs=len(version.missing_inputs),
         review=read.stamps.get(version.id, ReviewStamp()),
+        written_by=read.authors.get(version.id),
     )
 
 

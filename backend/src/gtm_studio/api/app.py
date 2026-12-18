@@ -34,6 +34,7 @@ from gtm_studio.api.routes import (
     health,
     imports,
     launches,
+    llm,
     packs,
     reviews,
     solutions,
@@ -154,4 +155,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(launches.router, prefix=API_PREFIX)
     app.include_router(imports.router, prefix=API_PREFIX)
     app.include_router(users.router, prefix=API_PREFIX)
+    app.include_router(llm.router, prefix=API_PREFIX)
     return app

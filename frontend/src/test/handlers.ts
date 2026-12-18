@@ -21,6 +21,7 @@ import type {
   LaunchGenerateResult,
   LaunchImportResult,
   LaunchPreview,
+  LlmStatus,
   Me,
   NameWarning,
   PackSummary,
@@ -74,6 +75,25 @@ const NOT_SIGNED_IN = { detail: "Not authenticated" };
 /** `GET /api/branding`. Every page asks for it, so `server.ts` installs the empty theme by default. */
 export function brandingHandler(branding: Branding = emptyBranding): HttpHandler {
   return http.get("*/api/branding", () => HttpResponse.json(branding));
+}
+
+/** What a mock worker reports: placeholder drafts. `server.ts` installs it, so every page has an answer. */
+export const mockLlmStatus: LlmStatus = {
+  mode: "mock",
+  model_label: null,
+  last_seen_at: "2026-12-18T12:00:00Z",
+};
+
+/** What a worker started for real calls reports. */
+export const bedrockLlmStatus: LlmStatus = {
+  mode: "bedrock",
+  model_label: "anthropic.claude-test",
+  last_seen_at: "2026-12-18T12:00:00Z",
+};
+
+/** `GET /api/llm/status` (S46e): which model the worker drafts with. A test passes `bedrockLlmStatus`, a `none`... */
+export function llmStatusHandler(status: LlmStatus = mockLlmStatus): HttpHandler {
+  return http.get("*/api/llm/status", () => HttpResponse.json(status));
 }
 
 export const healthHandler = http.get("*/api/health", () =>
@@ -307,7 +327,19 @@ export function solutionHandlers(world: SolutionWorld, calls: Call[] = []): Http
     }),
     http.get(base, () => HttpResponse.json(world.solution)),
     http.get(`${base}/facts`, () => HttpResponse.json(world.facts)),
-    http.get(`${base}/plan`, () => HttpResponse.json(world.plan)),
+    // `to_draft` is the API's count of what a plain Generate drafts: the plannable assets with no draft yet.
+    http.get(`${base}/plan`, () =>
+      HttpResponse.json({
+        ...world.plan,
+        to_draft: world.plan.tier_key
+          ? world.plan.items.filter(
+              (item) =>
+                item.status === "plannable" &&
+                !world.assets.some((asset) => asset.asset_key === item.asset_key),
+            ).length
+          : 0,
+      }),
+    ),
     http.get(`${base}/jobs`, () => HttpResponse.json(world.jobs)),
     http.get(`${base}/assets`, () => HttpResponse.json(world.assets)),
     http.get(`${base}/pack/summary`, () =>

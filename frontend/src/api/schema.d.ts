@@ -866,6 +866,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/llm/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Llm Status
+         * @description Which model drafting will use: `mock`, `bedrock` (a real call that costs money), `none` (no worker is
+         *     running, so drafts wait in the queue) or `mixed`. Any signed-in person may ask.
+         */
+        get: operations["llm_get_llm_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/solutions": {
         parameters: {
             query?: never;
@@ -1402,6 +1423,8 @@ export interface components {
             tier_recommendation: components["schemas"]["TierRecommendation"] | null;
             /** Version Count */
             version_count: number;
+            /** @description Who wrote the latest version. */
+            written_by: components["schemas"]["WrittenByResponse"] | null;
         };
         /** AssetTypeResponse */
         AssetTypeResponse: {
@@ -2735,6 +2758,25 @@ export interface components {
             /** Tier Hint */
             tier_hint: string | null;
         };
+        /** LlmStatusResponse */
+        LlmStatusResponse: {
+            /**
+             * Last Seen At
+             * @description When the newest worker reported in. With `none`, when one last did; null if none ever has.
+             */
+            last_seen_at: string | null;
+            /**
+             * Mode
+             * @description What a draft queued now would use, as the running worker reports it. `mock`: placeholder text, free. `bedrock`: Claude on Amazon Bedrock, which costs money. `none`: no worker is running, so queued drafts wait. `mixed`: the running workers disagree.
+             * @enum {string}
+             */
+            mode: "mock" | "bedrock" | "none" | "mixed";
+            /**
+             * Model Label
+             * @description The writer's model when `mode` is `bedrock` (an account ID in an ARN is masked). Null otherwise.
+             */
+            model_label: string | null;
+        };
         /** MatrixGateOut */
         MatrixGateOut: {
             /** Key */
@@ -2980,6 +3022,11 @@ export interface components {
             items: components["schemas"]["PlanItemResponse"][];
             /** Tier Key */
             tier_key: string | null;
+            /**
+             * To Draft
+             * @description How many drafts a plain Generate (no asset named) would queue now: the plannable assets that have no draft yet. Each is one model call. 0 when no tier is set.
+             */
+            to_draft: number;
         };
         /** PlannedJobResponse */
         PlannedJobResponse: {
@@ -3664,6 +3711,8 @@ export interface components {
             tier_key: string | null;
             /** Version */
             version: number;
+            /** @description Who wrote this version: the mock (placeholder text) or a named model. Null when no model call was logged for it. */
+            written_by: components["schemas"]["WrittenByResponse"] | null;
         };
         /** Visual */
         Visual: {
@@ -3765,6 +3814,20 @@ export interface components {
             icons: {
                 [key: string]: string;
             };
+        };
+        /** WrittenByResponse */
+        WrittenByResponse: {
+            /**
+             * Kind
+             * @description `mock`: placeholder text from the mock model. `model`: a real model wrote it.
+             * @enum {string}
+             */
+            kind: "mock" | "model";
+            /**
+             * Label
+             * @description The model's name (an account ID in an ARN is masked), or `mock`.
+             */
+            label: string;
         };
     };
     responses: never;
@@ -5442,6 +5505,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    llm_get_llm_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LlmStatusResponse"];
                 };
             };
         };

@@ -3,6 +3,7 @@ import { Link, Navigate, useRouterState } from "@tanstack/react-router";
 import { BookOpen, ChevronsUpDown, History, House, Layers, type LucideIcon } from "lucide-react";
 import type { Me } from "@/api/types";
 import { BrandLogo } from "@/components/brand";
+import { DraftingStatus } from "@/components/llm/DraftingStatus";
 import { RoleBadge } from "@/components/RoleBadge";
 import { Button } from "@/components/ui/button";
 import {
@@ -133,7 +134,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
             {can(me, "audit:read") && <NavItem to="/activity" icon={History} label="Activity" />}
           </ul>
         </nav>
-        <div className="border-t p-3">
+        <div className="space-y-3 border-t p-3">
+          <DraftingStatus />
           <UserMenu me={me} />
         </div>
       </header>

@@ -390,3 +390,30 @@ def test_reading_never_queues_anything(login_as: LoginAs, migrated_engine: Engin
     assert pmm.get(f"/api/solutions/{solution_id}{path}").status_code == 200
 
     assert _job_count(migrated_engine) == 0
+
+
+# --------------------------------------------------- how many calls a plain Generate would make (S46e)
+def test_the_plan_names_how_many_drafts_a_plain_generate_would_queue(
+    login_as: LoginAs, settings: Settings
+) -> None:
+    """A screen asks before a real call and names the number, so the number is the API's, and it is the number
+    the request then queues."""
+    pmm = login_as("pmm")
+    solution_id = _solution(pmm)
+    plan_path = f"/api/solutions/{solution_id}/plan"
+    plannable = [i for i in pmm.get(plan_path).json()["items"] if i["status"] == "plannable"]
+
+    to_draft = pmm.get(plan_path).json()["to_draft"]
+
+    assert to_draft == len(plannable) > 1
+    queued = _generate(pmm, solution_id).json()["jobs"]
+    assert len(queued) == to_draft
+    _work(settings, times=len(queued))
+    assert pmm.get(plan_path).json()["to_draft"] == 0  # every planned asset has a draft now
+    assert _generate(pmm, solution_id).json()["jobs"] == []  # and a plain request queues nothing
+
+
+def test_the_plan_counts_only_what_has_no_draft_and_nothing_without_a_tier(login_as: LoginAs) -> None:
+    pmm = login_as("pmm")
+
+    assert pmm.get(f"/api/solutions/{_solution(pmm, tier=None)}/plan").json()["to_draft"] == 0

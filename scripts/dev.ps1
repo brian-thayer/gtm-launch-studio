@@ -11,18 +11,32 @@
   -Catalog <path>: the catalog folder the API and worker load (GTM_CATALOG_DIR), relative to the current
   directory or absolute. Default: gtm_catalog/ once it has a lifecycle.yaml, otherwise the synthetic demo
   catalog in fixtures/demo/catalog. The script prints which one it chose.
+  -Llm mock|bedrock: which model writes drafts (S46e). Default `mock`: placeholder text, free, and it sets
+  GTM_LLM_PROVIDER=mock itself, so a variable left in your shell can't start a real run by accident.
+  `bedrock` is REAL MODE: drafting calls Claude on Amazon Bedrock and COSTS MONEY. Sign in first
+  (`aws sso login`). The script sets GTM_LLM_PROVIDER=bedrock and GTM_ALLOW_BEDROCK=1 for the API and worker
+  windows, runs `gtm bedrock check` (free: no model call) and stops if it fails, prints a banner, and titles the
+  worker window `gtm-worker (REAL)`. The app's status line shows the same thing.
+  -Models <path>: the model routes file for `-Llm bedrock` (GTM_MODELS_PATH), for example a git-ignored file that
+  holds an application inference profile ARN. Default: storage/models.local.yaml when it exists, otherwise
+  config/models.yaml.
 
   Keep the ports in step with frontend/vite.config.ts and frontend/playwright.config.ts.
 
 .EXAMPLE
   powershell -File scripts/dev.ps1
   powershell -File scripts/dev.ps1 -Catalog fixtures/demo/catalog
+  aws sso login; powershell -File scripts/dev.ps1 -Llm bedrock
+  powershell -File scripts/dev.ps1 -Llm bedrock -Models storage/models.local.yaml
   powershell -File scripts/dev.ps1 -Stop
 #>
 [CmdletBinding()]
 param(
     [switch]$Stop,
-    [string]$Catalog
+    [string]$Catalog,
+    [ValidateSet('mock', 'bedrock')]
+    [string]$Llm = 'mock',
+    [string]$Models
 )
 
 $Root = Split-Path -Parent $PSScriptRoot
@@ -149,6 +163,45 @@ if (-not (Add-UvToPath)) {
     exit 1
 }
 
+# Which model writes drafts (S46e). The mode is always set here, so a GTM_LLM_PROVIDER left in your shell can't
+# start a real run without the banner below. The windows inherit these variables.
+$RealMode = $Llm -eq 'bedrock'
+if ($RealMode) {
+    if ($Models) {
+        if (-not (Test-Path -LiteralPath $Models -PathType Leaf)) {
+            Write-Error "-Models '$Models' is not a file."
+            exit 1
+        }
+        $env:GTM_MODELS_PATH = (Resolve-Path -LiteralPath $Models).Path
+    } elseif (Test-Path (Join-Path $Root 'storage\models.local.yaml')) {
+        $env:GTM_MODELS_PATH = Join-Path $Root 'storage\models.local.yaml'
+    }
+    if ($env:GTM_MODELS_PATH) { Write-Host "Model routes: $env:GTM_MODELS_PATH" }
+    $env:GTM_LLM_PROVIDER = 'bedrock'
+    $env:GTM_ALLOW_BEDROCK = '1'
+
+    # Free: it reads the settings and asks AWS who you are. It makes no model call and prints no account ID.
+    Write-Host 'Checking the Bedrock set-up (free: no model call)...'
+    Push-Location $BackendDir
+    try {
+        & uv run gtm bedrock check
+        $checkExit = $LASTEXITCODE
+    } finally {
+        Pop-Location
+    }
+    if ($checkExit -ne 0) {
+        Write-Error 'The Bedrock check failed, so nothing was started. Fix what it names (run `aws sso login` if your sign-in expired) and start again.'
+        exit 1
+    }
+    Write-Host ''
+    Write-Host 'REAL MODE: drafting calls Claude on Amazon Bedrock and costs money' -ForegroundColor Yellow
+    Write-Host ''
+} else {
+    if ($Models) { Write-Warning '-Models only applies with -Llm bedrock, so it is ignored.' }
+    $env:GTM_LLM_PROVIDER = 'mock'
+    Remove-Item Env:GTM_ALLOW_BEDROCK -ErrorAction SilentlyContinue
+}
+
 # `gtm db upgrade` arrives in S05. Until the command exists there is nothing to migrate.
 Push-Location $BackendDir
 try {
@@ -172,9 +225,10 @@ try {
     Pop-Location
 }
 
+$WorkerName = if ($RealMode) { 'gtm-worker (REAL)' } else { 'gtm-worker' }
 $windows = @(
     Start-DevWindow 'gtm-api' $BackendDir "uv run uvicorn gtm_studio.api.app:create_app --factory --reload --port $ApiPort"
-    Start-DevWindow 'gtm-worker' $BackendDir 'uv run gtm worker'
+    Start-DevWindow $WorkerName $BackendDir 'uv run gtm worker'
     Start-DevWindow 'gtm-web' $FrontendDir 'npm run dev'
 )
 New-Item -ItemType Directory -Force -Path (Split-Path $PidFile) | Out-Null
@@ -186,6 +240,11 @@ $apiUp = Wait-ForUrl "http://127.0.0.1:$ApiPort/api/health" 90
 $webUp = Wait-ForUrl "http://localhost:$WebPort/api/health" 30
 
 Write-Host ''
+if ($RealMode) {
+    Write-Host '  Drafting  REAL MODE: Claude on Amazon Bedrock, costs money (the app shows it under the menu)' -ForegroundColor Yellow
+} else {
+    Write-Host '  Drafting  mock model: placeholder text, free'
+}
 Write-Host "  Web       http://localhost:$WebPort"
 Write-Host "  API       http://127.0.0.1:$ApiPort/api/health"
 Write-Host "  API docs  http://localhost:$WebPort/api/docs"

@@ -56,18 +56,28 @@ test("import, add context, set a tier, generate and read the drafts", async ({ p
   await page.getByRole("combobox", { name: "Select a tier" }).selectOption({ label: "Tier 3" });
   await page.getByRole("button", { name: "Set tier" }).click();
   await expect(page.getByText("Tier set to Tier 3")).toBeVisible();
+  // The worker on this stack writes mock drafts (S46e): the shell says so, and Generate asks for nothing extra.
+  await expect(page.getByText("Drafts: mock model (placeholder text, free)")).toBeVisible();
+  await expect(page.getByText("Mock mode: drafts are placeholder text.").first()).toBeVisible();
   await page.getByRole("button", { name: "Generate drafts" }).click();
-  await expect(page.getByText(/^\d+\/\d+ drafts ready$/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // "3/3 drafts ready": every job is done (the same number twice), not just the first ones.
+  const allReady = page.getByText(/^(\d+)\/\1 drafts ready$/);
+  await expect(allReady).toBeVisible({ timeout: 60_000 });
+  const count = Number((await allReady.textContent())?.split("/")[0]);
+  expect(count).toBeGreaterThan(0);
 
   // Every draft is labelled as not approved and cites fact IDs. Nothing is approved until someone does it in
   // the draft's review panel (review.spec.ts), so nothing says so.
   await page.getByRole("tab", { name: "Drafts" }).click();
   const drafts = page.getByRole("tablist", { name: "Drafts" }).getByRole("tab");
-  const count = await drafts.count();
-  expect(count).toBeGreaterThan(0);
+  await expect(drafts).toHaveCount(count); // the list is read again when the last job finishes
   for (let index = 0; index < count; index++) {
     await drafts.nth(index).click();
     await expect(page.getByRole("note")).toContainText("Draft, not approved");
+    await expect(
+      page.getByText("Mock draft: placeholder text, not written by a model"),
+    ).toBeVisible();
     const citations = page.getByRole("region", { name: "Citations" });
     await expect(citations.getByText(/^F:/).first()).toBeVisible();
   }

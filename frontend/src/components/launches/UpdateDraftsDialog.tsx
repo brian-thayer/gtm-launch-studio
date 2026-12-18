@@ -1,5 +1,6 @@
 import type { LaunchGenerateResult, Severity } from "@/api/types";
 import { SkippedList } from "@/components/launches/DraftMissingDialog";
+import { ModelCallNote } from "@/components/llm/ModelCallNote";
 import { ErrorAlert } from "@/components/solutions/shared";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useUpdateDrafts } from "@/hooks/useBoard";
+import { useLlmStatus } from "@/hooks/useLlmStatus";
 import { errorMessage } from "@/lib/errors";
 import { plural } from "@/lib/text";
 
@@ -50,6 +52,7 @@ export function UpdateDraftsDialog({
   onCloseAutoFocus: (event: Event) => void;
 }) {
   const update = useUpdateDrafts(launchId);
+  const real = useLlmStatus().data?.mode === "bedrock";
   const total = preview?.total ?? 0;
   const solutions = Object.keys(preview?.counts_by_solution ?? {}).length;
 
@@ -73,6 +76,7 @@ export function UpdateDraftsDialog({
             starts as ready for review, so an approved draft needs approving again.
           </DialogDescription>
         </DialogHeader>
+        <ModelCallNote calls={total} />
         {preview?.capped && (
           <ErrorAlert>
             {plural(total, "draft")} is more than one request can queue. The limit is {preview.cap}.
@@ -91,7 +95,9 @@ export function UpdateDraftsDialog({
             disabled={update.isPending || preview?.capped !== false || total === 0}
             onClick={() => update.mutate({ ...selection, dryRun: false }, { onSuccess: onQueued })}
           >
-            {update.isPending ? "Queuing updates..." : `Update ${plural(total, "draft")}`}
+            {update.isPending
+              ? "Queuing updates..."
+              : `Update ${plural(total, "draft")}${real ? " with Claude" : ""}`}
           </Button>
         </DialogFooter>
       </DialogContent>

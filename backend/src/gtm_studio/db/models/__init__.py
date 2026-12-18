@@ -20,6 +20,7 @@ from gtm_studio.db.models.solution import (
     Solution,
     SolutionOptionalAsset,
 )
+from gtm_studio.db.models.worker import WorkerHeartbeat
 
 __all__ = [
     "AhaImport",
@@ -46,4 +47,5 @@ __all__ = [
     "SolutionOptionalAsset",
     "User",
     "UserRole",
+    "WorkerHeartbeat",
 ]

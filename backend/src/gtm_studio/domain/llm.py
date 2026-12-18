@@ -22,6 +22,35 @@ FACT_ID_PATTERN = re.compile(r"(?<![\w:])F:[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*")
 Effort = Literal["low", "medium", "high"]
 LlmCallStatus = Literal["ok", "refusal", "truncated", "error"]
 
+# The model name ``MockLLM`` reports. It is what ``llm_calls.model`` holds for a placeholder draft, so a
+# reader can tell a mock draft from a real one (``written_by``).
+MOCK_MODEL = "mock"
+_ACCOUNT_ID = re.compile(r"(?<=:)\d{12}(?=:)")  # the account part of an ARN
+
+
+def public_model_label(model: str | None) -> str | None:
+    """A model as a screen, a manifest or a status line may show it. A route that names an inference-profile
+    ARN holds the AWS account ID, and what we show is passed around, so the account part is masked."""
+    return _ACCOUNT_ID.sub("************", model) if model else model
+
+
+@dataclass(frozen=True)
+class WrittenBy:
+    """Who wrote a draft: the placeholder ``MockLLM`` (``mock``) or a real model (``model``, by name)."""
+
+    kind: Literal["mock", "model"]
+    label: str
+
+
+def written_by(model: str | None) -> WrittenBy | None:
+    """The author of a draft from the model its ``llm_calls`` row names. None when there is no row (the
+    log write may fail without losing a paid-for draft), because then nobody can say."""
+    if not model:
+        return None
+    if model == MOCK_MODEL:
+        return WrittenBy(kind="mock", label=MOCK_MODEL)
+    return WrittenBy(kind="model", label=public_model_label(model) or model)
+
 
 class PromptBlock(BaseModel):
     """One piece of the system prompt. ``cache=True`` ends a cache breakpoint after this block: everything up

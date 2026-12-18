@@ -44,7 +44,8 @@ def get_plan(solution_id: SolutionId, actor: Reader, jobs: JobServiceDep) -> Pla
     """The assets the solution's tier asks for, and which can be drafted now. With no tier set, only the asset
     that recommends one. An applied trigger adds its assets and an opted-in optional asset joins them, each
     with its reason. The other optional and when-needed assets are listed as available later."""
-    return PlanResponse.from_plan(jobs.plan_for(solution_id))
+    plan = jobs.plan_for(solution_id)
+    return PlanResponse.from_plan(plan, to_draft=jobs.undrafted_count(solution_id, plan))
 
 
 @router.post(

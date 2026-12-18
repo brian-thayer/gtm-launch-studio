@@ -65,10 +65,21 @@ class PlanResponse(_FromDomain):
     tier_key: str | None
     items: list[PlanItemResponse]
     available_later: list[AvailableLaterResponse]
+    to_draft: int = Field(
+        description="How many drafts a plain Generate (no asset named) would queue now: the plannable assets "
+        "that have no draft yet. Each is one model call. 0 when no tier is set."
+    )
 
     @classmethod
-    def from_plan(cls, plan: Plan) -> "PlanResponse":
-        return cls.model_validate(plan)
+    def from_plan(cls, plan: Plan, *, to_draft: int) -> "PlanResponse":
+        return cls.model_validate(
+            {
+                "tier_key": plan.tier_key,
+                "items": plan.items,
+                "available_later": plan.available_later,
+                "to_draft": to_draft,
+            }
+        )
 
 
 # ---------------------------------------------------------------------------- jobs
@@ -133,6 +144,13 @@ class ChecksResponse(_FromDomain):
     tier_ok: bool | None
 
 
+class WrittenByResponse(_FromDomain):
+    kind: Literal["mock", "model"] = Field(
+        description="`mock`: placeholder text from the mock model. `model`: a real model wrote it."
+    )
+    label: str = Field(description="The model's name (an account ID in an ARN is masked), or `mock`.")
+
+
 class VersionSummaryResponse(_FromDomain):
     id: str
     version: int
@@ -148,6 +166,10 @@ class VersionSummaryResponse(_FromDomain):
     review_state: ReviewState = Field(description="Where this version stands with its reviewers.")
     reviewed_by: PersonResponse | None = Field(description="Who decided last. Null until someone has.")
     reviewed_at: datetime | None
+    written_by: WrittenByResponse | None = Field(
+        description="Who wrote this version: the mock (placeholder text) or a named model. Null when no "
+        "model call was logged for it."
+    )
 
 
 class AssetSummaryResponse(_FromDomain):
@@ -172,6 +194,7 @@ class AssetSummaryResponse(_FromDomain):
     )
     reviewed_by: PersonResponse | None = Field(description="Who decided last on the latest version.")
     reviewed_at: datetime | None
+    written_by: WrittenByResponse | None = Field(description="Who wrote the latest version.")
     approver_roles: list[RoleRefResponse] = Field(
         description="The roles that may review this asset: a person who holds any one of them can. Empty "
         "when the catalog no longer defines the asset type."
