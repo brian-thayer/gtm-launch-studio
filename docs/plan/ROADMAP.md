@@ -110,7 +110,7 @@ The dashboard lists the user's launches with aggregate readiness. Every signed-i
 | S46b | Orientation from checkpoint L2: who approves what on the board, a way back from a solution to its launch, and the file type of every asset | done (2026-12-17) | S46a, S46f | |
 | S46c | Board layout design: mockups, no code (from checkpoint L2: too much horizontal scrolling) | done (2026-12-17; the user picked option A, the compact matrix, with option B's summary above each launch; mockups in `docs/design/board/`) | S46a | |
 | S46d | Board layout build | done (2026-12-17: the compact matrix plus the launch summary; part 2 adds `by_tier` and `by_role` to the board API) | S46c, S46b | |
-| S46e | Real Claude mode: one switch, a preflight, and the UI says when a call costs money (from checkpoint L2) | done | S46a | **an AWS sign-in and the user's say-so for one small real call** (the by-hand check is still to do) |
+| S46e | Real Claude mode: one switch, a preflight, and the UI says when a call costs money (from checkpoint L2) | done | S46a | **an AWS sign-in and the user's say-so for one small real call** (done by the user on 2026-12-18; the tiny `--call` was not run) |
 | S46f | Two approver roles: PMM and Enablement, plus admin (ADR-0012, the user's mapping of 2026-12-16) | done | S46a | |
 | S46g | Drop the `viewer` system role (user's decision, 2026-12-16; read the card's consequences) | todo | S46f | |
 

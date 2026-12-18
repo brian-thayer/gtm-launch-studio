@@ -171,7 +171,7 @@ It refuses to start if ports 8000 or 5173 are in use, migrates the database and 
 
 ### Use real Claude (Amazon Bedrock)
 
-The worker writes **mock** drafts (placeholder text, free) unless you start the stack in real mode. Real mode **costs money**. Sign in to AWS first, then add `-Llm bedrock`:
+The worker writes **mock** drafts (placeholder text, free) unless you start the stack in real mode. Real mode **costs money**. Sign in to AWS first (the first time on a machine, run `aws configure sso` once: see `docs/running-the-app.md`), then add `-Llm bedrock`:
 
 ```powershell
 aws sso login

@@ -30,6 +30,8 @@ By default the worker writes **mock** drafts: placeholder text, free. Real Claud
    aws sso login
    ```
 
+   The first time, `aws sso login` may say "Missing the following required SSO configuration values": the AWS CLI has no SSO profile yet. Run `aws configure sso` once (it asks for your company's SSO start URL and region, then opens a browser to pick the account and role), and name the profile. Then, in the PowerShell window you will start the stack from, run `$env:AWS_PROFILE = "<profile name>"` and `aws sso login`. The windows the script opens inherit `AWS_PROFILE`.
+
 2. Start the stack in real mode:
 
    ```powershell

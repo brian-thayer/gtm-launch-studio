@@ -1,6 +1,6 @@
 # S46e: Real Claude mode: one switch, a preflight, and the UI says when a call costs money
 
-Status: done (the by-hand real check with the user's AWS sign-in is still to do, see Notes)
+Status: done
 Milestone: ML
 Depends on: S46a
 Human in the loop: yes (the free parts need nobody; checking the real path needs the user's AWS sign-in and their explicit say-so for one small real call, invariant 8)
@@ -46,8 +46,8 @@ Checkpoint L2 needed hand-set environment variables (`GTM_LLM_PROVIDER`, `GTM_AL
 - [x] With the worker started in real mode, the shell line names the model and every generate action asks first and names the number of calls. This holds even when the API process itself was started without the setting. (`test_a_real_worker_is_bedrock_..._even_though_this_api_runs_the_defaults`, `test_a_worker_built_for_real_calls_reports_it_even_when_the_settings_say_mock`, `RealMode.test.tsx`)
 - [x] With no worker running, the UI says drafts will wait.
 - [x] A draft written by the mock says so in the viewer, and one written by a model names it.
-- [~] `gtm bedrock check` says which setting is wrong otherwise and makes no model call unless `--call` (tested with fake STS and `MockLLM` clients). **Not yet shown to succeed with real credentials: that needs the user.**
-- [~] `scripts/dev.ps1 -Llm bedrock` refuses to start when the check fails, and the real-mode banner and window title appear when it starts. `-Llm mock` (or nothing) starts as before. (Read and parsed, **not run**: starting it in real mode needs the user's AWS sign-in.)
+- [x] `gtm bedrock check` says which setting is wrong otherwise and makes no model call unless `--call` (tested with fake STS and `MockLLM` clients). By hand, 2026-12-18: with no AWS sign-in it failed on `credentials` and started nothing; after the user signed in it let the stack start. `--call` itself was **not run** (the user said it wasn't needed).
+- [x] `scripts/dev.ps1 -Llm bedrock` refuses to start when the check fails, and the real-mode banner and window title appear when it starts. `-Llm mock` (or nothing) starts as before. By hand, 2026-12-18: the refusal was seen (the first start, before a sign-in); the user then started it in real mode and reported that drafting works. The banner text and window title were not shown to me.
 - [x] An expired AWS sign-in fails a job with the plain message and no secret in it. (`test_bedrock_adapter.py` and `test_worker.py::test_an_expired_aws_sign_in_fails_the_job_...`)
 - [x] No test makes a real call (invariant 8). The one real call the user may approve is `gtm bedrock check --call`: **it has not been made.**
 
@@ -66,7 +66,8 @@ Then by hand, with the user: `aws sso login`, `powershell -File scripts/dev.ps1 
 - Moving the e2e off the mock.
 
 ## Notes
-**Still to do with the user (not done, nothing real was called):** `aws sso login`, then `powershell -File scripts/dev.ps1 -Llm bedrock` (read the banner, the `gtm-worker (REAL)` window title and the shell line), and, only with the user's explicit say-so, one `GTM_LLM_PROVIDER=bedrock GTM_ALLOW_BEDROCK=1 uv run gtm bedrock check --call` (a few tokens).
+**The by-hand check (2026-12-18, done by the user).** The first `scripts/dev.ps1 -Llm bedrock` stopped at `FAIL credentials` and started nothing, as designed. The machine had no SSO profile (`aws sso login` answered "Missing the following required SSO configuration values"), so the user ran `aws configure sso` and `aws sso login` with a profile, started the stack again in real mode and generated a few real drafts in the app, reporting that it works. I did not see the banner, the window title or the shell line, and no tool of mine called AWS or Bedrock. The tiny `gtm bedrock check --call` was **not run**: the user said it wasn't needed, and the real drafts show the route works.
+- **Finding:** "run `aws sso login`" (the preflight's and the adapter's sign-in message) is not enough on a first set-up: with no SSO profile that command itself fails. `docs/running-the-app.md` now says to run `aws configure sso` once, or to set `AWS_PROFILE` to an SSO profile, first. Follow-up: say so in the message too ("or `aws configure sso` the first time").
 
 **Deviations**
 - `PlanResponse.to_draft` (a required int) was added beyond the card's interface list, so the UI gets the number of calls from the API and computes nothing (`JobService.undrafted_count`). `frontend/openapi.json` and `schema.d.ts` were regenerated.
